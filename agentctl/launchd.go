@@ -144,8 +144,10 @@ func stop(p project) error {
 	if _, err := os.Stat(p.plistPath(labelGW)); err == nil {
 		_ = launchctl("kill", "SIGTERM", domain()+"/"+labelGW)
 	}
-	if err := launchctl("kill", "SIGTERM", domain()+"/"+labelAgent); err != nil {
-		if err := launchctl("bootout", domain(), p.plistPath(labelAgent)); err != nil {
+	// The agent exits 1 when nothing asked it to stop (src/main.ts), which is what makes launchd
+	// relaunch it after a bare kill — so a stop unloads the job instead of only signalling it.
+	if err := launchctl("bootout", domain(), p.plistPath(labelAgent)); err != nil {
+		if err := launchctl("kill", "SIGTERM", domain()+"/"+labelAgent); err != nil {
 			return fmt.Errorf("launchctl bootout %s: %w", labelAgent, err)
 		}
 	}

@@ -8,6 +8,7 @@ import {
   clearBoot,
   formatCrashNotice,
   formatRestartNotice,
+  hasRestartNote,
   markBoot,
   readBootMark,
   takeRestartNote,
@@ -51,6 +52,20 @@ test("a note is read once and consumed", () => {
     writeFileSync(join(dir, "restart-pending.json"), JSON.stringify({ kind: "queued", reason: "r", at: now }));
     assert.equal(takeRestartNote(dir)?.reason, "r");
     assert.equal(takeRestartNote(dir), undefined);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("peeking at the note leaves it for the next boot", () => {
+  const dir = mkdtempSync(join(tmpdir(), "restart-"));
+  try {
+    assert.equal(hasRestartNote(dir), false);
+    writeFileSync(join(dir, "restart-pending.json"), JSON.stringify({ kind: "manual", at: now }));
+    assert.equal(hasRestartNote(dir), true);
+    // A shutdown reads this to decide its exit code; consuming it would eat the next boot's card.
+    assert.equal(hasRestartNote(dir), true);
+    assert.equal(takeRestartNote(dir)?.kind, "manual");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

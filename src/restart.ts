@@ -55,6 +55,11 @@ export function takeRestartNote(dir: string): RestartNote | undefined {
   return note;
 }
 
+/** Whether a restart was requested and its note is still waiting for the next boot. */
+export function hasRestartNote(dir: string): boolean {
+  return existsSync(notePath(dir));
+}
+
 /** The previous process's marker, if it never got to remove it. */
 export function readBootMark(dir: string): BootMark | undefined {
   const path = bootPath(dir);

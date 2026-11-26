@@ -2,7 +2,7 @@ import { config, requireFeishuOwner } from "./config.ts";
 import { openRuntime } from "./harness.ts";
 import { startFeishuBridge } from "./feishu.ts";
 import { startAgentServer } from "./server.ts";
-import { bootNews, clearBoot, markBoot } from "./restart.ts";
+import { bootNews, clearBoot, hasRestartNote, markBoot } from "./restart.ts";
 import { dirname } from "node:path";
 
 // Next to the database, so a test database and a real one keep their own notes.
@@ -62,13 +62,23 @@ void runtime.harness.closed.then((end) => {
   clearBoot(stateDir);
   bridge.stop();
   void server.close().catch(() => {});
-  process.exit(end.kind === "failed" ? 1 : 0);
+  // A shutdown in progress already decided the code this process owes launchd.
+  process.exit(closing ? exitCode : end.kind === "failed" ? 1 : 0);
 });
 
+// A SIGTERM nobody asked for is someone killing us by hand, not a planned switch: every planned
+// restart leaves a note first (agentctl restart / restart-later). launchd only relaunches a
+// non-zero exit, so a bare kill that exits 0 leaves the bot silently down — 2026-11-26 it sat dead
+// for seven minutes with two turns stuck in `placed`.
+let exitCode = 0;
 let closing = false;
 async function shutdown(signal: string): Promise<void> {
   if (closing) return;
   closing = true;
+  if (signal === "SIGTERM" && !hasRestartNote(stateDir)) {
+    exitCode = 1;
+    console.error("[agent] SIGTERM without a restart request; exiting 1 so launchd starts a clean process");
+  }
   console.log(`[agent] ${signal}, closing`);
   clearBoot(stateDir);
   bridge.stop();
@@ -77,7 +87,7 @@ async function shutdown(signal: string): Promise<void> {
     // Waits for running task code to return, so in-flight turns settle cleanly.
     await runtime.close();
   } finally {
-    process.exit(0);
+    process.exit(exitCode);
   }
 }
 
