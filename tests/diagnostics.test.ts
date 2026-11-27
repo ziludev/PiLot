@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { cliFailure, expandHome, parseDbQuery, parseLogsQuery, searchRoot } from "../src/diagnostics.ts";
+import { cliFailure, expandHome, nearestLogstores, parseDbQuery, parseLogsQuery, searchRoot } from "../src/diagnostics.ts";
 
 /**
  * The two read-only tools exist so a colleague can search the code and look at logs without a
@@ -34,6 +34,16 @@ test("logs_query refuses a bad environment, a suspicious logstore, and an empty 
   }
   assert.match(String(parseLogsQuery({ query: "   " })), /不能为空/);
   assert.match(String(parseLogsQuery({ query: "x".repeat(501) })), /太长/);
+});
+
+// The failure that lists nothing sends the model back to guessing; the same service under a
+// different suffix has to come first.
+test("a missing logstore is answered with the names that do exist, closest first", () => {
+  const real = ["dora-prod-stdout", "grpc-prod-stdout", "internal-alert-history", "logging_service"];
+  assert.equal(nearestLogstores("grpc-prod-stdout", real)[0], "grpc-prod-stdout");
+  assert.equal(nearestLogstores("dora-api-prod-stdout", real)[0], "dora-prod-stdout");
+  assert.equal(nearestLogstores("chat-service-prod-stdout", real)[0], "dora-prod-stdout");
+  assert.deepEqual(nearestLogstores("x", real, 2).length, 2);
 });
 
 test("project_search stays inside the chat's own project", () => {

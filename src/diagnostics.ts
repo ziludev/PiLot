@@ -186,6 +186,35 @@ function formatRows(columns: readonly string[], items: readonly Record<string, u
   return [header, ...rows].join("\n");
 }
 
+/**
+ * A guessed logstore name costs a round trip and teaches nothing. On 11-27 20:16 one turn spent six
+ * `LogStoreNotExist` answers guessing `chat-service-prod-stdout`, `devops-app-stdout` … before it ran
+ * out of time and wrapped up with nothing. The real names are one CLI call away, so the failure now
+ * carries them. Ordered by how much a name overlaps the guess, since the right one is usually the
+ * same service under a different suffix.
+ */
+export function nearestLogstores(wanted: string, items: readonly string[], limit = 8): string[] {
+  const tokens = wanted.split("-").filter((token) => token.length >= 3);
+  const score = (name: string): number => tokens.filter((token) => name.includes(token)).length;
+  return items
+    .map((name) => ({ name, score: score(name) }))
+    .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
+    .slice(0, limit)
+    .map((entry) => entry.name);
+}
+
+/** The list itself is best-effort: a failed listing must not replace the real error. */
+async function logstoreHint(env: Environment, wanted: string): Promise<string> {
+  try {
+    const data = await presence(["log", "logstores", env]);
+    const names = (Array.isArray(data["items"]) ? data["items"] : []).map(String);
+    if (names.length === 0) return "";
+    return `\n${env} 现有 logstore：${nearestLogstores(wanted, names).join("、")}（照这个传 logstore，别猜名字）`;
+  } catch {
+    return "";
+  }
+}
+
 const logsQuery = defineTool({
   name: "logs_query",
   description:
@@ -234,7 +263,12 @@ const logsQuery = defineTool({
     } catch (error) {
       logError("logs", "sls query failed", error);
       const detail = (error as { stderr?: string; message?: string }).stderr ?? (error as Error).message;
-      return { output: [{ type: "text" as const, text: `日志查询失败：${clip(String(detail))}` }] };
+      // The SDK error is one long line ending in a stack; the verdict is the first clause.
+      const head = String(detail).replace(/\s+/g, " ").split(" | ")[0]?.slice(0, 240) ?? "";
+      const hint = String(detail).includes("LogStoreNotExist")
+        ? await logstoreHint(parsed.env, parsed.logstore)
+        : "";
+      return { output: [{ type: "text" as const, text: `日志查询失败：${head}${hint}` }] };
     }
   },
 });
