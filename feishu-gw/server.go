@@ -73,6 +73,7 @@ func (s *server) healthz(writer http.ResponseWriter, _ *http.Request) {
 		"events":    s.state.events.Load(),
 		"cards":     s.state.cards.Load(),
 		"reactions": s.state.reactions.Load(),
+		"botAdded":  s.state.botAdded.Load(),
 		"delivered": s.state.delivered.Load(),
 		"dropped":   s.state.dropped.Load(),
 		"lastEvent": s.state.lastEvent.Load(),

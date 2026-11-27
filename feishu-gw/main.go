@@ -45,6 +45,7 @@ type stats struct {
 	events    atomic.Int64 // message events seen on the long connection
 	cards     atomic.Int64 // card actions seen
 	reactions atomic.Int64 // emoji reactions seen (counted, not acted on)
+	botAdded  atomic.Int64 // "bot added to a chat" seen (counted, not acted on)
 	delivered atomic.Int64 // events the bridge accepted
 	dropped   atomic.Int64 // events no retry could deliver
 	lastEvent atomic.Int64 // unix seconds, 0 = never
@@ -65,6 +66,18 @@ func wireReactions(events *dispatcher.EventDispatcher, state *stats) {
 	})
 	events.OnP2MessageReactionDeletedV1(func(ctx context.Context, event *larkim.P2MessageReactionDeletedV1) error {
 		state.reactions.Add(1)
+		return nil
+	})
+}
+
+// wireMembership answers the "bot was added to this chat" event. Like a reaction it is subscribed
+// but has nothing to act on, and an unregistered subscription comes back as "not found handler"
+// with the SDK logging each one as [Error] — nine lines in two days, the same way reactions did
+// before 11-20. Counting keeps the event visible and keeps the error log for real failures.
+func wireMembership(events *dispatcher.EventDispatcher, state *stats) {
+	events.OnP2ChatMemberBotAddedV1(func(ctx context.Context, event *larkim.P2ChatMemberBotAddedV1) error {
+		state.botAdded.Add(1)
+		state.lastEvent.Store(time.Now().Unix())
 		return nil
 	})
 }
@@ -121,6 +134,7 @@ func main() {
 		return nil
 	})
 	wireReactions(events, state)
+	wireMembership(events, state)
 	events.OnP2CardActionTrigger(func(ctx context.Context, event *callback.CardActionTriggerEvent) (*callback.CardActionTriggerResponse, error) {
 		state.cards.Add(1)
 		state.lastEvent.Store(time.Now().Unix())

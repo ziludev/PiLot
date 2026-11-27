@@ -70,3 +70,23 @@ func TestAReactionIsCountedAndNotAnError(t *testing.T) {
 		t.Fatalf("counted %d reactions, want 1", got)
 	}
 }
+
+// Being added to a group was the next subscription without a handler: nine [Error] lines in two
+// days. Nothing acts on it yet, but it must not read as a failure.
+func TestBotAddedIsCountedAndNotAnError(t *testing.T) {
+	state := &stats{}
+	events := dispatcher.NewEventDispatcher("", "")
+	wireMembership(events, state)
+
+	payload := []byte(`{
+		"schema": "2.0",
+		"header": {"event_id": "e2", "event_type": "im.chat.member.bot.added_v1", "create_time": "1700000000", "token": "", "app_id": "cli_x", "tenant_key": "t"},
+		"event": {"chat_id": "oc_1", "operator_id": {"open_id": "ou_1"}}
+	}`)
+	if _, err := events.Do(context.Background(), payload); err != nil {
+		t.Fatalf("being added to a chat errored: %v", err)
+	}
+	if got := state.botAdded.Load(); got != 1 {
+		t.Fatalf("counted %d bot-added events, want 1", got)
+	}
+}
