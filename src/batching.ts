@@ -30,14 +30,14 @@ export const BLOCK_LIMIT = 2;
 /** A pause this long between two calls is a new run, not the same streak. */
 const STALE_MS = 10 * 60_000;
 
-type Streak = { reads: number; at: number; refusals: number; lastRound: number; refusedThisRound: boolean };
+type Streak = { reads: number; at: number; refusals: number; refusedThisRound: boolean };
 
 const streaks = new Map<number, Streak>();
 
 function streakOf(conversationId: number, now: number): Streak {
   const previous = streaks.get(conversationId);
   if (previous === undefined || now - previous.at > STALE_MS) {
-    const fresh: Streak = { reads: 0, at: now, refusals: 0, lastRound: 1, refusedThisRound: false };
+    const fresh: Streak = { reads: 0, at: now, refusals: 0, refusedThisRound: false };
     streaks.set(conversationId, fresh);
     return fresh;
   }
@@ -48,8 +48,12 @@ function streakOf(conversationId: number, now: number): Streak {
 /**
  * What the round that just ended looked like, which is the only honest signal of compliance: two
  * calls in one request is the behaviour this guard exists to produce, so it ends the streak and
- * nothing is refused next round no matter how many points the streak had reached. A round of one
- * call is what a refusal is aimed at, and `beforeTool` can only see the round before this one.
+ * nothing is refused next round no matter how many points the streak had reached.
+ *
+ * This used to keep a `lastRound` size and skip the refusal when it was two or more. That field was
+ * never assigned, so the branch never ran, and it could not have: resetting the count here already
+ * drops `reads` under `READ_BLOCK`, which is the check that comes first. The remembered size was a
+ * second copy of the same fact, so it is gone rather than wired up.
  */
 export function noteRound(conversationId: number, calls: number, now = Date.now()): void {
   const streak = streakOf(conversationId, now);
@@ -90,10 +94,11 @@ export function blockSerialRead(conversationId: number, tool: string, now = Date
   const streak = streaks.get(conversationId);
   if (streak === undefined || now - streak.at > STALE_MS) return undefined;
   if (streak.reads < READ_BLOCK) return undefined;
-  // The last round held one call, so the habit is real. A guard cannot see the calls of the round
-  // it is in yet, so a refusal costs the first call of a batch the model would have sent anyway;
-  // once per round is as narrow as that can be made, and the round that follows proves compliance.
-  if (streak.lastRound >= 2 || streak.refusedThisRound) return undefined;
+  // A guard cannot see the calls of the round it is in yet, so a refusal may cost the first call of
+  // a batch the model would have sent anyway. Nothing records the size of the round that just ended
+  // any more (see noteRound): a batch already zeroes the count this check reads, so the only thing
+  // left to bound here is the budget -- twice per streak, then let it run.
+  if (streak.refusedThisRound) return undefined;
   if (streak.refusals >= BLOCK_LIMIT) return undefined;
   streak.refusals += 1;
   streak.refusedThisRound = true;

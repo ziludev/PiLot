@@ -77,6 +77,25 @@ test("a round of two calls is compliance: it ends the streak and nothing is refu
   assert.equal(blockSerialRead(12, "read", 4_102), undefined);
 });
 
+test("a batch hands the refusal budget back, so a later run can be refused again", () => {
+  forgetReads(13);
+  for (let index = 0; index < READ_BLOCK + 2; index += 1) noteReadCall(13, "read", 5_000 + index);
+  noteRound(13, 1, 5_100);
+  assert.match(blockSerialRead(13, "read", 5_101) ?? "", /没执行/);
+  noteRound(13, 1, 5_102);
+  assert.match(blockSerialRead(13, "read", 5_103) ?? "", /没执行/);
+  noteRound(13, 1, 5_104);
+  assert.equal(blockSerialRead(13, "read", 5_105), undefined, "the budget is spent");
+
+  // Two calls in one request is compliance: nothing is left over for the next streak.
+  noteRound(13, 2, 5_106);
+  assert.equal(blockSerialRead(13, "read", 5_107), undefined);
+  assert.equal(serialReads(13, 5_107), 0);
+  for (let index = 0; index < READ_BLOCK; index += 1) noteReadCall(13, "read", 5_200 + index);
+  noteRound(13, 1, 5_300);
+  assert.match(blockSerialRead(13, "read", 5_301) ?? "", /没执行/, "a fresh streak can be refused again");
+});
+
 test("a progress tool is never refused, however long the streak", () => {
   forgetReads(11);
   for (let index = 0; index < READ_BLOCK + 4; index += 1) noteReadCall(11, "read", 3_000 + index);
