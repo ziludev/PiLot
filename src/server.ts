@@ -31,6 +31,7 @@ import { healthReport } from "./health.ts";
 import { topicTitle, type ThreadInfo } from "./threads.ts";
 import { TaskSpend } from "./spend.ts";
 import { Routine, parseSchedule } from "./routines.ts";
+import { buildEntry, buildStray, buildSurface, buildTask } from "./wire.ts";
 import { taskTitle } from "./task-title.ts";
 
 /**
@@ -354,7 +355,7 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
             const own = meta[surfaceId];
             const spend = await usageOf(conversationId).catch(() => ({ cost: 0, tokens: 0 }));
             const thread = threads[String(conversationId)];
-            return {
+            return buildSurface({
               surfaceId,
               conversationId,
               kind,
@@ -371,7 +372,7 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
               topic: own?.topic === true,
               projectId: projectByConv[String(conversationId)],
               lastStop: stops.get(conversationId as unknown as number),
-            };
+            });
           }),
         );
         // A topic fork shares its parent's surface, so the chat map only ever names the
@@ -391,21 +392,23 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
           const title = info.title ?? (await latestAsk(conversationId, conversation));
           const spend = await usageOf(conversationId).catch(() => ({ cost: 0, tokens: 0 }));
           const own = meta[info.surfaceId];
-          surfaces.push({
-            surfaceId: info.surfaceId,
-            conversationId,
-            kind: "feishu",
-            threadKey: info.key,
-            threadParent: info.parent,
-            cost: spend.cost,
-            tokens: spend.tokens,
-            title: title.length > 0 ? title : `话题 ${info.key.slice(-6)}`,
-            archived: own?.archived === true,
-            chatType: own?.chatType,
-            topic: true,
-            projectId: projectByConv[String(conversationId)],
-            lastStop: stops.get(conversationId),
-          });
+          surfaces.push(
+            buildSurface({
+              surfaceId: info.surfaceId,
+              conversationId,
+              kind: "feishu",
+              threadKey: info.key,
+              threadParent: info.parent,
+              cost: spend.cost,
+              tokens: spend.tokens,
+              title: title.length > 0 ? title : `话题 ${info.key.slice(-6)}`,
+              archived: own?.archived === true,
+              chatType: own?.chatType,
+              topic: true,
+              projectId: projectByConv[String(conversationId)],
+              lastStop: stops.get(conversationId),
+            }),
+          );
         }
 
         return send(res, 200, {
@@ -598,7 +601,9 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
       if (req.method === "GET" && path === "/api/worktrees") {
         const projectId = url.searchParams.get("projectId") ?? undefined;
         const rows = await runtime.strays(projectId);
-        return send(res, 200, { worktrees: rows });
+        // Built at the wire boundary: the store keeps `conversationId` optional, the
+        // client's struct has an int, and the fixture should show the key either way.
+        return send(res, 200, { worktrees: rows.map(buildStray) });
       }
 
       if (req.method === "POST" && path === "/api/worktrees/adopt") {
@@ -690,12 +695,14 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
           usage: { ...spend, turns: await countTurns(conversation.id as unknown as number) },
           model: agent?.model ?? null,
           thinkingLevel: agent?.thinkingLevel ?? null,
-          entries: newestFirst.map((entry) => ({
-            id: entry.id,
-            kind: entry.kind,
-            model: entry.model ?? null,
-            data: entry.data ?? null,
-          })),
+          entries: newestFirst.map((entry) =>
+            buildEntry({
+              id: entry.id as unknown as number,
+              kind: entry.kind,
+              model: entry.model,
+              data: entry.data,
+            }),
+          ),
         });
       }
 
@@ -1127,20 +1134,24 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
         const inspection = await runtime.harness.inspect(context);
         const spend = (await runtime.harness.snapshot(TaskSpend, context).catch(() => undefined))?.tasks ?? {};
         return send(res, 200, {
-          tasks: inspection.tasks.map((task) => ({
-            id: task.record.id,
-            kind: task.record.kind,
-            conversationId: task.record.conversationId,
-            owner: task.record.owner ?? null,
-            state: (task.state as unknown as { kind?: string }).kind ?? "?",
-            until: (task.state as unknown as { until?: number }).until,
-            title: taskTitle(task.record.kind, task.record.input),
-            // When the harness took the work, so the window can time the turn it
-            // is watching instead of guessing from the last commit.
-            startedAt: (task.record as unknown as { startedAt?: number }).startedAt ?? null,
-            // What the task's last run cost, for the rows nobody watches go by.
-            spend: spend[String(task.record.id)] ?? null,
-          })),
+          tasks: inspection.tasks.map((task) =>
+            buildTask({
+              id: task.record.id,
+              kind: task.record.kind,
+              conversationId: task.record.conversationId,
+              owner: task.record.owner,
+              background: task.record.background === true,
+              state: (task.state as unknown as { kind?: string }).kind ?? "?",
+              // Sleeping tasks know when they wake; reminders carry their own text.
+              until: (task.state as unknown as { until?: number }).until,
+              title: taskTitle(task.record.kind, task.record.input),
+              // When the harness took the work, so the window can time the turn it
+              // is watching instead of guessing from the last commit.
+              startedAt: (task.record as unknown as { startedAt?: number }).startedAt,
+              // What the task's last run cost, for the rows nobody watches go by.
+              spend: spend[String(task.record.id)],
+            }),
+          ),
         });
       }
 

@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import type { Context } from "@earendil-works/chord/context";
 import { getFeishuStatus } from "./feishu.ts";
 import { ChatsToken, type AgentRuntime } from "./harness.ts";
+import { buildHealth } from "./wire.ts";
 
 /**
  * What the bridge says about itself, in the shape the desktop client watches it.
@@ -43,7 +44,21 @@ export type Health = {
    * the gateway now, so this is the bridge's read of that process, refreshed every 30s — the one
    * field that tells a silent bot apart from a quiet chat.
    */
-  feishu: ReturnType<typeof getFeishuStatus>;
+  /**
+   * The Feishu transport's own health, as the footer's second row draws it. `lastError`
+   * is normalised to null so the key is always on the wire: the Go struct types it as a
+   * string, and a missing key and an empty one look the same only because nothing checks.
+   */
+  feishu: {
+    ready: boolean;
+    /** Epoch ms of the last successful connect (or of process start). */
+    since: number;
+    /** Connect failures since start; a flapping link drops events while it is down. */
+    flaps: number;
+    lastError?: string | null;
+    started: boolean;
+    downMs: number;
+  };
 };
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -66,38 +81,23 @@ export async function healthReport(
   now: number = Date.now(),
 ): Promise<Health> {
   const inspection = await runtime.harness.inspect(context).catch(() => undefined);
-  // `submissions` is "queued and placed submissions" — the queue itself, so the
-  // depth needs no SQLite read of its own.
-  const submissions = inspection?.submissions ?? [];
-  const queueDepth = submissions.length;
-  const queued: Record<string, number> = {};
-  for (const submission of submissions) {
-    if (submission.status !== "queued") continue;
-    const conversation = String(submission.conversationId);
-    queued[conversation] = (queued[conversation] ?? 0) + 1;
-  }
-  const runningTasks = inspection?.tasks.filter((task) => task.state.kind === "running") ?? [];
-  const runningTurns = runningTasks.length;
-  const running: Record<string, true> = {};
-  for (const task of runningTasks) {
-    const conversation = Number(task.record?.conversationId);
-    if (Number.isFinite(conversation) && conversation > 0) running[String(conversation)] = true;
-  }
   const chats = (await runtime.harness.snapshot(ChatsToken, context).catch(() => undefined)) as
     | { chats: Record<string, number> }
     | undefined;
-  return {
+  // The shape itself is built in wire.ts, where the contract test can reach it
+  // without a runtime: reading the numbers is all this function still does.
+  return buildHealth({
     pid: process.pid,
-    startedAt: new Date(startedAt).toISOString(),
-    uptimeMs: Math.max(0, now - startedAt),
+    startedAt,
+    now,
     version: bridgeVersion(),
-    queueDepth,
-    queued,
-    running,
-    runningTurns,
+    // `submissions` is "queued and placed submissions" — the queue itself, so the
+    // depth needs no SQLite read of its own.
+    submissions: inspection?.submissions ?? [],
+    tasks: inspection?.tasks ?? [],
     // One surface can be counted twice only if two chats share a conversation,
     // which is how a thread and its parent look: count the conversations.
     conversations: new Set(Object.values(chats?.chats ?? {})).size,
     feishu: getFeishuStatus(),
-  };
+  });
 }

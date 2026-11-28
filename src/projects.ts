@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { defineDoc, type Harness } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
 import { log } from "./log.ts";
+import { buildProject } from "./wire.ts";
 
 const run = promisify(execFile);
 
@@ -110,7 +111,9 @@ export async function setWorkflow(
 }
 
 export async function listProjects(harness: Harness, context: Context): Promise<Project[]> {
-  return (await harness.snapshot(ProjectsDoc, context))?.projects ?? [];
+  // Through the builder so that a project the store has never normalised still
+  // reaches the wire with every key the client's struct declares.
+  return ((await harness.snapshot(ProjectsDoc, context))?.projects ?? []).map(buildProject);
 }
 
 export async function projectOf(
