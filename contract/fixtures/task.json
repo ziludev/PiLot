@@ -1,0 +1,15 @@
+{
+  "id": 41,
+  "kind": "reminder",
+  "conversationId": 12,
+  "owner": 12,
+  "background": false,
+  "state": "sleeping",
+  "until": 1764380000000,
+  "title": "提醒 alex 看 MR",
+  "startedAt": 1764331400000,
+  "spend": {
+    "cost": 0.0123,
+    "tokens": 1420
+  }
+}

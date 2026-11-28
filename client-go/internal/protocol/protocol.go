@@ -58,6 +58,9 @@ type Health struct {
 	// spins on those rows rather than making the user open each chat to see
 	// whether the agent is still working.
 	RunningNow map[string]bool `json:"running"`
+	// Feishu is the transport's own health: the footer draws it next to the bridge's,
+	// because a bridge that is up while the bot is deaf reads as "answered nothing".
+	Feishu Feishu `json:"feishu"`
 }
 
 // Task is a background or sleeping task the agent runs.
@@ -65,7 +68,10 @@ type Task struct {
 	ID             int    `json:"id"`
 	Kind           string `json:"kind"`
 	ConversationID int    `json:"conversationId"`
-	Background     bool   `json:"background"`
+	// Owner is the chat the work was filed from, when it was filed by one: a task
+	// without it belongs to nobody and cannot report back.
+	Owner      *int   `json:"owner"`
+	Background bool   `json:"background"`
 	State          string `json:"state"`
 	Until          int64  `json:"until"`
 	Title          string `json:"title"`
@@ -127,7 +133,12 @@ type Worktrees struct {
 
 // Feishu is the bridge's health view of the Feishu transport.
 type Feishu struct {
-	Ready     bool   `json:"ready"`
+	Ready bool `json:"ready"`
+	// Since is when the link last came up, so a footer can say how long it has held.
+	Since int64 `json:"since"`
+	// Started is whether the bridge ever tried to connect at all: an unconfigured
+	// bot is not a broken one.
+	Started   bool   `json:"started"`
 	DownMs    int64  `json:"downMs"`
 	Flaps     int    `json:"flaps"`
 	LastError string `json:"lastError"`

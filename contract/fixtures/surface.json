@@ -1,0 +1,15 @@
+{
+  "surfaceId": "oc_5f2a9c1b7d",
+  "conversationId": 12,
+  "kind": "feishu",
+  "threadKey": null,
+  "threadParent": null,
+  "cost": 0.4182,
+  "tokens": 51240,
+  "title": "把 client-go 的 wire 契约钉住",
+  "archived": false,
+  "chatType": "group",
+  "topic": false,
+  "projectId": "pi-durable-agent",
+  "lastStop": null
+}

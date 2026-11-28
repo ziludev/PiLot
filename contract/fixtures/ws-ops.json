@@ -1,0 +1,21 @@
+{
+  "type": "ops",
+  "ops": [
+    [
+      "p",
+      ["entries"],
+      1,
+      0,
+      [
+        {
+          "id": 3,
+          "kind": "pi.user",
+          "model": null,
+          "data": {
+            "text": "two"
+          }
+        }
+      ]
+    ]
+  ]
+}

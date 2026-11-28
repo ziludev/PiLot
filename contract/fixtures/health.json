@@ -1,0 +1,24 @@
+{
+  "pid": 63291,
+  "startedAt": "2026-11-28T14:02:11.480Z",
+  "uptimeMs": 9183427,
+  "version": "0.4.2",
+  "queueDepth": 3,
+  "queued": {
+    "12": 1,
+    "15": 1
+  },
+  "running": {
+    "12": true
+  },
+  "runningTurns": 1,
+  "conversations": 3,
+  "feishu": {
+    "ready": true,
+    "since": 1764331331480,
+    "flaps": 0,
+    "lastError": null,
+    "started": true,
+    "downMs": 0
+  }
+}

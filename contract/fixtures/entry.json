@@ -1,0 +1,11 @@
+{
+  "id": 811,
+  "kind": "pi.assistant",
+  "model": {
+    "provider": "anthropic",
+    "modelId": "claude-sonnet-4-5"
+  },
+  "data": {
+    "text": "契约钉住了：Go 侧严格解码这些 fixture。"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "entries": [
+    {
+      "id": 1,
+      "kind": "pi.user",
+      "model": null,
+      "data": {
+        "text": "one"
+      }
+    },
+    {
+      "id": 2,
+      "kind": "pi.assistant",
+      "model": {
+        "provider": "anthropic",
+        "modelId": "claude-sonnet-4-5"
+      },
+      "data": {
+        "text": "契约钉住了"
+      }
+    }
+  ],
+  "docs": {
+    "pi.live": {
+      "run": null,
+      "generation": {
+        "note": "a"
+      },
+      "tools": [],
+      "items": [
+        {
+          "id": 7,
+          "mode": "steer",
+          "content": {
+            "text": "再看一眼 go 侧"
+          }
+        }
+      ]
+    }
+  }
+}
