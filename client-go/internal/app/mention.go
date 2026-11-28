@@ -183,7 +183,7 @@ func (a *App) mentionList(c *ui.Context, t theme.Tokens) {
 		return
 	}
 	ui.Column(c).FillWidth().Radius(theme.RadiusControl).Border(1, t.Border).Background(t.Background).
-		Padding(3, 4).Gap(1).Children(func() {
+		Padding(4, 4).Gap(2).Children(func() {
 		for i, hit := range a.mention.hits {
 			hot := i == a.mention.index
 			row := ui.ButtonBase(c).FillWidth().Height(24).Radius(theme.RadiusChip).Padding(0, 6).

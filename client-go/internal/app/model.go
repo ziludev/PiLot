@@ -524,7 +524,7 @@ func (a *App) modelRow(c *ui.Context, t theme.Tokens, entry protocol.ModelEntry,
 // models are folded under it.
 func (a *App) pickHeaderRow(c *ui.Context, t theme.Tokens, row pickRow) {
 	key := row.key
-	ui.ButtonBase(c).FillWidth().Height(26).Radius(theme.RadiusChip).Padding(0, 6).Gap(5).
+	ui.ButtonBase(c).FillWidth().Height(26).Radius(theme.RadiusChip).Padding(0, 6).Gap(6).
 		AlignItems(ui.Center).Cursor(ui.CursorPointer).
 		OnClick(func() { a.togglePick(key) }).Children(func() {
 		icon := icons.ChevronRight
@@ -532,9 +532,9 @@ func (a *App) pickHeaderRow(c *ui.Context, t theme.Tokens, row pickRow) {
 			icon = icons.ChevronDown
 		}
 		ui.Icon(c, icon).Size(12, 12).TextColor(t.Ink3)
-		ui.Text(c, clip(row.label, 28)).FontSize(9.5).FontWeight(600).TextColor(t.MutedFg)
+		ui.Text(c, clip(row.label, 28)).FontSize(theme.TextFine).FontWeight(600).TextColor(t.MutedFg)
 		ui.Spacer(c)
-		ui.Text(c, itoa(row.count)).FontSize(9.5).TextColor(t.MutedFg).Opacity(0.8)
+		ui.Text(c, itoa(row.count)).FontSize(theme.TextFine).TextColor(t.MutedFg).Opacity(0.8)
 	})
 }
 
@@ -572,7 +572,7 @@ func (a *App) levelSlider(c *ui.Context, t theme.Tokens) {
 	// Chips, not a slider: the levels are a handful of named steps, and a
 	// track that starts near black reads as a rule across the panel rather than
 	// as a control. One chip per level, the current one filled with ink.
-	ui.Row(c).FillWidth().Gap(5).AlignItems(ui.Center).Padding(4, 2).Children(func() {
+	ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Padding(4, 2).Children(func() {
 		ui.Text(c, i18n.T("thinking")).FontSize(theme.TextMicro).TextColor(t.Ink3)
 		ui.Spacer(c)
 		levels := entry.ThinkingLevels

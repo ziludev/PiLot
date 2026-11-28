@@ -257,13 +257,13 @@ func (a *App) projectRow(c *ui.Context, t theme.Tokens, p protocol.Project) {
 	row.OnClick(func() { a.openProjectChat(p) })
 	row.Children(func() {
 		ui.Icon(c, icons.Folder).Size(12, 12).TextColor(t.MutedFg)
-		ui.Column(c).Grow(1).Shrink(1).Gap(1).Children(func() {
+		ui.Column(c).Grow(1).Shrink(1).Gap(2).Children(func() {
 			name := p.Name
 			if p.Builtin {
 				name += " · " + i18n.T("projectBuiltin")
 			}
 			ui.Text(c, name).FontSize(theme.TextSmall).TextColor(t.Foreground).MaxLines(1)
-			ui.Text(c, p.Path).FontSize(9.5).TextColor(t.MutedFg).MaxLines(1)
+			ui.Text(c, p.Path).FontSize(theme.TextFine).TextColor(t.MutedFg).MaxLines(1)
 		})
 		if p.Builtin {
 			return

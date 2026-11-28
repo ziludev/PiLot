@@ -278,7 +278,7 @@ func (a *App) mergeCard(c *ui.Context, t theme.Tokens, mr *protocol.MergeRequest
 
 // mergeFlag is a checkbox the width of its label: a small box, then the word.
 func (a *App) mergeFlag(c *ui.Context, t theme.Tokens, key string, on *bool) {
-	ui.ButtonBase(c).Height(22).Radius(theme.RadiusChip).Padding(0, 6).Gap(5).
+	ui.ButtonBase(c).Height(22).Radius(theme.RadiusChip).Padding(0, 6).Gap(6).
 		AlignItems(ui.Center).Cursor(ui.CursorPointer).OnClick(func() {
 		*on = !*on
 		a.invalidate()

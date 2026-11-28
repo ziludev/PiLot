@@ -119,7 +119,7 @@ func taskProgress(c *ui.Context, t theme.Tokens, children []api.TaskSubAgent) {
 		case done == total:
 			color = t.Success
 		}
-		ui.Text(c, label).Font(monoFont).FontSize(9.5).
+		ui.Text(c, label).Font(monoFont).FontSize(theme.TextFine).
 			TextColor(color).MaxLines(1)
 	})
 }

@@ -96,7 +96,7 @@ func (a *App) zoomDialog(c *ui.Context, t theme.Tokens) {
 				ui.Image(c, a.zoom.bitmap).Size(w, h).Radius(theme.RadiusChip).Clip()
 			}
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-				ui.Text(c, a.zoom.caption).FontSize(9.5).TextColor(t.MutedFg).Grow(1)
+				ui.Text(c, a.zoom.caption).FontSize(theme.TextFine).TextColor(t.MutedFg).Grow(1)
 				a.dialogButton(c, t, i18n.T("close"), true, func() { a.zoom.open = false })
 			})
 		})

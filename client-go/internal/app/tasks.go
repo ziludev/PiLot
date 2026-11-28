@@ -214,7 +214,7 @@ func (a *App) railTaskRow(c *ui.Context, t theme.Tokens, row railRow) {
 			}
 			ui.Icon(c, tone.icon).Size(14, 14).TextColor(tone.color)
 		})
-		ui.Column(c).Grow(1).Gap(1).Children(func() {
+		ui.Column(c).Grow(1).Gap(2).Children(func() {
 			ui.Text(c, name).FontSize(theme.TextBody).FontWeight(500).TextColor(t.Ink).MaxLines(1)
 			if sub != "" {
 				ui.Text(c, sub).FontSize(theme.TextMicro).TextColor(t.Ink3).MaxLines(1)

@@ -93,7 +93,7 @@ func (a *App) sideHeader(c *ui.Context, t theme.Tokens) {
 			a.avatarView(c, 20)
 			ui.Text(c, "PiLot").FontSize(theme.TextTitle).FontWeight(500).TextColor(t.Ink2).MaxLines(1)
 			if n := len(a.pending); n > 0 {
-				badge := ui.Box(c).Radius(theme.RadiusChip).Padding(1, 6).Background(t.Red)
+				badge := ui.Box(c).Radius(theme.RadiusChip).Padding(2, 6).Background(t.Red)
 				badge.Children(func() {
 					ui.Text(c, itoa(n)).FontSize(theme.TextMicro).FontWeight(600).TextColor(t.Surface)
 				})
@@ -118,7 +118,7 @@ func (a *App) sideHeader(c *ui.Context, t theme.Tokens) {
 // is first because it is what the rail is for on a quiet afternoon; 会话 and
 // 任务 are the two lists, and the drawer of projects is a place too.
 func (a *App) sideNav(c *ui.Context, t theme.Tokens) {
-	ui.Column(c).FillWidth().Gap(1).Padding(0, 8, 0, 8).Children(func() {
+	ui.Column(c).FillWidth().Gap(2).Padding(0, 8, 0, 8).Children(func() {
 		a.sideRow(c, t, icons.Pencil, i18n.T("newChat"), 0, false, a.newChat)
 		a.sideRow(c, t, icons.MessagePlus, i18n.T("chats"), len(a.surfaceSnapshot()),
 			a.rail == railChats, func() { a.setRail(railChats) })
@@ -234,7 +234,7 @@ func (a *App) sideSearch(c *ui.Context, t theme.Tokens) {
 			return
 		}
 		ui.Text(c, name).FontSize(theme.TextRow).FontWeight(500).TextColor(t.Ink3).
-			MaxLines(1).Grow(1).Padding(7, 0)
+			MaxLines(1).Grow(1).Padding(8, 0)
 		// The calendar belongs to the task tab: that is the tab whose rows are
 		// the work, and the work is what the calendar counts.
 		if a.rail == railTasks {

@@ -201,9 +201,9 @@ func (a *App) extensionGroup(c *ui.Context, t theme.Tokens, label string) {
 	}
 	ui.Row(c).FillWidth().Height(28).Padding(4, 6, 2, 6).Gap(6).AlignItems(ui.Center).
 		Children(func() {
-		ui.Text(c, label).FontSize(theme.TextMicro).FontWeight(600).TextColor(t.Ink3)
-		ui.Text(c, itoa(count)).FontSize(theme.TextMicro).TextColor(t.Ink3).Opacity(0.8)
-	})
+			ui.Text(c, label).FontSize(theme.TextMicro).FontWeight(600).TextColor(t.Ink3)
+			ui.Text(c, itoa(count)).FontSize(theme.TextMicro).TextColor(t.Ink3).Opacity(0.8)
+		})
 }
 
 // extensionRow is one extension: its name, what it brings, and the switch.

@@ -591,13 +591,13 @@ func (a *App) taskAsked(c *ui.Context, t theme.Tokens, task *api.TaskDetail) {
 	}
 	ui.Column(c).FillWidth().Gap(8).Children(func() {
 		if asked != "" {
-			ui.Column(c).FillWidth().Gap(3).Children(func() {
+			ui.Column(c).FillWidth().Gap(4).Children(func() {
 				ui.Text(c, i18n.T("taskAsked")).FontSize(theme.TextMicro).TextColor(t.Ink3)
 				ui.Text(c, asked).FontSize(theme.TextSmall).TextColor(t.Ink).MaxLines(16)
 			})
 		}
 		if watch != "" {
-			ui.Column(c).FillWidth().Gap(3).Children(func() {
+			ui.Column(c).FillWidth().Gap(4).Children(func() {
 				ui.Text(c, i18n.T("taskWatch")).FontSize(theme.TextMicro).TextColor(t.Ink3)
 				ui.Text(c, watch).Font(monoFont).FontSize(theme.TextMicro).TextColor(t.Ink2).
 					MaxLines(6).Padding(8).Radius(theme.RadiusControl).Background(t.Field)
@@ -621,7 +621,7 @@ func (a *App) taskRawInput(c *ui.Context, t theme.Tokens, task *api.TaskDetail) 
 		})
 		return
 	}
-	ui.Column(c).FillWidth().Gap(3).Children(func() {
+	ui.Column(c).FillWidth().Gap(4).Children(func() {
 		a.foldLink(c, t, icons.ChevronDown, i18n.T("taskRawHide"), func() {
 			a.detail.rawInput = false
 		})
@@ -637,7 +637,7 @@ func (a *App) taskRawInput(c *ui.Context, t theme.Tokens, task *api.TaskDetail) 
 // the word, so it reads as a link rather than as a third button in the row.
 func (a *App) foldLink(c *ui.Context, t theme.Tokens, caret *ui.SVG, label string, onToggle func()) {
 	link := ui.ButtonBase(c).Height(20).Padding(0, 4).Radius(theme.RadiusChip).
-		Justify(ui.Start).AlignItems(ui.Center).Gap(3).Cursor(ui.CursorPointer)
+		Justify(ui.Start).AlignItems(ui.Center).Gap(4).Cursor(ui.CursorPointer)
 	if link.Hovered() {
 		link = link.Background(t.Field)
 	}
@@ -659,7 +659,7 @@ func (a *App) taskOutcome(c *ui.Context, t theme.Tokens, task *api.TaskDetail) {
 	if text == "" {
 		return
 	}
-	ui.Column(c).FillWidth().Gap(3).Children(func() {
+	ui.Column(c).FillWidth().Gap(4).Children(func() {
 		ui.Text(c, i18n.T("taskOutcome")).FontSize(theme.TextMicro).TextColor(t.Ink3)
 		ui.Text(c, clipLines(text, 120)).Font(monoFont).FontSize(theme.TextMicro).
 			TextColor(t.Ink).MaxLines(120).Padding(8).Radius(theme.RadiusControl).
@@ -698,7 +698,7 @@ func (a *App) taskStages(c *ui.Context, t theme.Tokens, task *api.TaskDetail) {
 	if len(rows) == 0 {
 		return
 	}
-	ui.Column(c).FillWidth().Gap(3).Children(func() {
+	ui.Column(c).FillWidth().Gap(4).Children(func() {
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			// Indented to where the stage titles start, so the heading names the
 			// list under it instead of sitting 18 points out in the margin.
@@ -707,7 +707,7 @@ func (a *App) taskStages(c *ui.Context, t theme.Tokens, task *api.TaskDetail) {
 				if a.anyClickable(rows) {
 					// The dot keeps the hint from reading as one sentence with the label
 					// ("步骤点一行看它做了什么") — same size and colour, 8pt apart.
-					ui.Text(c, "· "+i18n.T("taskStepsHint")).FontSize(9.5).TextColor(t.Ink3).MaxLines(1)
+					ui.Text(c, "· "+i18n.T("taskStepsHint")).FontSize(theme.TextFine).TextColor(t.Ink3).MaxLines(1)
 				}
 			})
 			// The count sits at the row's end, on the same edge as the badge above
@@ -744,7 +744,7 @@ func (a *App) taskStages(c *ui.Context, t theme.Tokens, task *api.TaskDetail) {
 						glyph = "▾"
 					}
 				}
-				ui.Text(c, glyph).FontSize(9).TextColor(t.Ink3).Width(8)
+				ui.Text(c, glyph).FontSize(theme.TextFine).TextColor(t.Ink3).Width(8)
 				ui.Text(c, row.title).FontSize(theme.TextRow).TextColor(t.Ink).MaxLines(1).Grow(1)
 				// The state word is the only thing on this row that says whether
 				// to stop reading, so it carries the colour the bar gives it. All
@@ -756,14 +756,14 @@ func (a *App) taskStages(c *ui.Context, t theme.Tokens, task *api.TaskDetail) {
 				case stageRunning:
 					color = t.Warning
 				}
-				ui.Text(c, row.state).FontSize(9.5).TextColor(color).MaxLines(1).
+				ui.Text(c, row.state).FontSize(theme.TextFine).TextColor(color).MaxLines(1).
 					Width(stageStateWidth).TextAlign(ui.End).Shrink(0)
 				failures := failedSteps(row.steps)
 				mark := ""
 				if failures > 0 {
 					mark = "✗ " + itoa(failures)
 				}
-				ui.Text(c, mark).FontSize(9.5).TextColor(t.Destructive).MaxLines(1).
+				ui.Text(c, mark).FontSize(theme.TextFine).TextColor(t.Destructive).MaxLines(1).
 					Width(stageFailWidth).TextAlign(ui.End).Shrink(0)
 			})
 			if row.open || row.inline {
@@ -873,7 +873,7 @@ func (a *App) taskStepList(c *ui.Context, t theme.Tokens, steps []api.TaskLogSte
 		}
 		if more > 0 {
 			ui.Text(c, i18n.TF("taskStepMore", map[string]any{"n": more})).
-				FontSize(9.5).TextColor(t.Ink3)
+				FontSize(theme.TextFine).TextColor(t.Ink3)
 		}
 	})
 }
@@ -903,13 +903,13 @@ func (a *App) taskStepRow(c *ui.Context, t theme.Tokens, step api.TaskLogStep) {
 		case "running":
 			glyph, color = "·", t.Warning
 		}
-		ui.Text(c, glyph).FontSize(9.5).TextColor(color).Width(10)
+		ui.Text(c, glyph).FontSize(theme.TextFine).TextColor(color).Width(10)
 		if step.Kind == "say" {
 			ui.Text(c, step.Text).FontSize(theme.TextMicro).TextColor(t.Ink3).MaxLines(2).Grow(1)
 			return
 		}
-		ui.Text(c, step.Tool).Font(monoFont).FontSize(9.5).TextColor(t.Ink).MaxLines(1)
-		ui.Text(c, step.Label).Font(monoFont).FontSize(9.5).
+		ui.Text(c, step.Tool).Font(monoFont).FontSize(theme.TextFine).TextColor(t.Ink).MaxLines(1)
+		ui.Text(c, step.Label).Font(monoFont).FontSize(theme.TextFine).
 			TextColor(t.Ink3).MaxLines(1).Grow(1)
 		caret := " "
 		if openable {
@@ -934,8 +934,8 @@ func (a *App) taskStepRow(c *ui.Context, t theme.Tokens, step api.TaskLogStep) {
 	// the row they belong to rather than as another step.
 	ui.Column(c).FillWidth().Gap(4).Padding(2, 0, 2, 32).Children(func() {
 		if step.Args != "" {
-			ui.Text(c, i18n.T("taskStepArgs")).FontSize(9).TextColor(t.Ink3)
-			ui.Text(c, clipLines(step.Args, 10)).Font(monoFont).FontSize(9).
+			ui.Text(c, i18n.T("taskStepArgs")).FontSize(theme.TextFine).TextColor(t.Ink3)
+			ui.Text(c, clipLines(step.Args, 10)).Font(monoFont).FontSize(theme.TextFine).
 				TextColor(t.Ink3).MaxLines(10).FillWidth().
 				Padding(6).Radius(theme.RadiusChip).Background(t.Field)
 		}
@@ -944,8 +944,8 @@ func (a *App) taskStepRow(c *ui.Context, t theme.Tokens, step api.TaskLogStep) {
 			if step.State == "failed" {
 				label, color = i18n.T("taskStepError"), t.Destructive
 			}
-			ui.Text(c, label).FontSize(9).TextColor(color)
-			ui.Text(c, clipLines(step.Output, 12)).Font(monoFont).FontSize(9).
+			ui.Text(c, label).FontSize(theme.TextFine).TextColor(color)
+			ui.Text(c, clipLines(step.Output, 12)).Font(monoFont).FontSize(theme.TextFine).
 				TextColor(t.Ink3).MaxLines(12).FillWidth().
 				Padding(6).Radius(theme.RadiusChip).Background(t.Field)
 		}

@@ -289,9 +289,9 @@ func (a *App) memoryNotes(c *ui.Context, t theme.Tokens) {
 }
 
 func (a *App) memoryNote(c *ui.Context, t theme.Tokens, note protocol.Note) {
-	ui.Column(c).FillWidth().Gap(3).Padding(7, 0).Children(func() {
+	ui.Column(c).FillWidth().Gap(4).Padding(8, 0).Children(func() {
 		ui.Text(c, note.Text).FontSize(theme.TextSmall).TextColor(t.Foreground).MaxLines(memNoteLines)
-		ui.Row(c).FillWidth().Gap(5).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, memWhen(note.At)).FontSize(theme.TextMicro).TextColor(t.MutedFg).MaxLines(1)
 			a.memoryReceipt(c, t, note.Source)
 		})
@@ -313,7 +313,7 @@ func (a *App) memoryReceipt(c *ui.Context, t theme.Tokens, source string) {
 		ui.Text(c, "· "+label).FontSize(theme.TextMicro).TextColor(t.MutedFg).MaxLines(1)
 		return
 	}
-	btn := ui.ButtonBase(c).Height(16).Radius(theme.RadiusChip).Padding(0, 3).Cursor(ui.CursorPointer)
+	btn := ui.ButtonBase(c).Height(16).Radius(theme.RadiusChip).Padding(0, 4).Cursor(ui.CursorPointer)
 	btn.Children(func() {
 		ui.Text(c, "· "+label).FontSize(theme.TextMicro).TextColor(t.MutedFg).MaxLines(1)
 	})
@@ -365,7 +365,7 @@ func (a *App) memoryProposal(c *ui.Context, t theme.Tokens) {
 
 func (a *App) memoryPick(c *ui.Context, t theme.Tokens, row int) {
 	line := a.mem.sugg[row]
-	ui.Row(c).FillWidth().Gap(8).Padding(7, 0).AlignItems(ui.Start).Children(func() {
+	ui.Row(c).FillWidth().Gap(8).Padding(8, 0).AlignItems(ui.Start).Children(func() {
 		box := ui.ButtonBase(c).Width(15).Height(15).Radius(theme.RadiusChip).Border(1, t.Border).
 			Cursor(ui.CursorPointer)
 		if row < len(a.mem.picked) && a.mem.picked[row] {
@@ -381,7 +381,7 @@ func (a *App) memoryPick(c *ui.Context, t theme.Tokens, row int) {
 				a.mem.picked[row] = !a.mem.picked[row]
 			}
 		})
-		ui.Column(c).Grow(1).Gap(3).Children(func() {
+		ui.Column(c).Grow(1).Gap(4).Children(func() {
 			ui.Text(c, line.Text).FontSize(theme.TextSmall).TextColor(t.Foreground).MaxLines(memNoteLines)
 			ui.Text(c, memScope(line.Scope)).FontSize(theme.TextMicro).TextColor(t.MutedFg).MaxLines(1)
 		})

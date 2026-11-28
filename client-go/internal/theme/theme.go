@@ -252,19 +252,24 @@ const (
 	RadiusWindow float32 = 14
 )
 
-// Type sizes, in DIPs, from the sizes the site actually draws with (it uses
-// arbitrary values rather than the default scale).
+// Type sizes, in DIPs. One ladder, every step an integer: the size a painter
+// asks for is the only thing that carries hierarchy, so the steps have to be
+// far enough apart to be read as steps. Two half-pixel neighbours (12.5 next to
+// 11.5) read as one size, and a 14 against a 13 reads as nothing at all.
 const (
-	// TextTitle is the workspace name in the rail.
-	TextTitle float32 = 14
-	// TextBody is an answer in the transcript.
-	TextBody float32 = 13
+	// TextTitle is a panel or workspace title.
+	TextTitle float32 = 16
+	// TextBody is an answer in the transcript, and the composer's input.
+	TextBody float32 = 14
 	// TextRow is a rail row or a tool chip header.
-	TextRow float32 = 12.5
+	TextRow float32 = 13
 	// TextSmall is a step inside a chip.
-	TextSmall float32 = 11.5
+	TextSmall float32 = 12
 	// TextMicro is metadata: timestamps, counters, key hints.
 	TextMicro float32 = 11
+	// TextFine is dense mono detail inside a tool step. Ten is the floor; below
+	// it the CJK fallback stops being legible at 100% zoom.
+	TextFine float32 = 10
 )
 
 // Use installs the palette for this frame and flips the light/dark flag that

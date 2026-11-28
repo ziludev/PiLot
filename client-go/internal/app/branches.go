@@ -371,7 +371,7 @@ func (a *App) branchesBody(c *ui.Context, t theme.Tokens) {
 // request goes to another. Both are a project's, not a chat's, and both are
 // editable here because this is the tab about branches.
 func (a *App) workflowTargets(c *ui.Context, t theme.Tokens) {
-	ui.Column(c).FillWidth().Gap(1).Children(func() {
+	ui.Column(c).FillWidth().Gap(2).Children(func() {
 		a.workflowTargetRow(c, t, i18n.T("flowTest"), "testBase", a.changes.flow.TestBase)
 		a.workflowTargetRow(c, t, i18n.T("flowRelease"), "releaseTarget", a.changes.flow.ReleaseTarget)
 	})

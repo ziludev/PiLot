@@ -212,9 +212,9 @@ func (a *App) statusStrip(c *ui.Context, t theme.Tokens) {
 	if len(inbox) == 0 && a.notice == "" && !running {
 		return
 	}
-	ui.Column(c).FillWidth().Padding(0, gutter, 0, gutter).Gap(3).Children(func() {
+	ui.Column(c).FillWidth().Padding(0, gutter, 0, gutter).Gap(4).Children(func() {
 		if running {
-			ui.Row(c).FillWidth().Gap(5).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, icons.Clock).Size(10, 10).TextColor(t.MutedFg)
 				ui.Text(c, i18n.TF("runElapsed", map[string]any{"t": shortDuration(elapsed)})).
 					FontSize(theme.TextMicro).TextColor(t.MutedFg)
@@ -222,7 +222,7 @@ func (a *App) statusStrip(c *ui.Context, t theme.Tokens) {
 		}
 		for index, item := range inbox {
 			if index == queueRows {
-				ui.Row(c).FillWidth().Gap(5).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 					ui.Icon(c, icons.Clock).Size(10, 10).TextColor(t.MutedFg)
 					ui.Text(c, i18n.TF("queueMore", map[string]any{"n": len(inbox) - index})).
 						FontSize(theme.TextMicro).TextColor(t.MutedFg)
@@ -256,7 +256,7 @@ func (a *App) statusStrip(c *ui.Context, t theme.Tokens) {
 			if a.noticeOK {
 				color, icon = t.MutedFg, icons.Check
 			}
-			ui.Row(c).FillWidth().Gap(5).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, icon).Size(10, 10).TextColor(color)
 				ui.Text(c, a.notice).FontSize(theme.TextMicro).TextColor(color).MaxLines(2)
 			})

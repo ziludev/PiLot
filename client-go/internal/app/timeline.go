@@ -211,7 +211,7 @@ func (a *App) timelineList(c *ui.Context, t theme.Tokens, events []timelineEvent
 // transcript and the timeline are two views of the same messages, and clicking
 // one is how a reader gets from "when" to "which".
 func (a *App) timelineRow(c *ui.Context, t theme.Tokens, event timelineEvent) {
-	row := ui.ButtonBase(c).FillWidth().Padding(3, 4).Gap(8).AlignItems(ui.Start).
+	row := ui.ButtonBase(c).FillWidth().Padding(4, 4).Gap(8).AlignItems(ui.Start).
 		Radius(theme.RadiusChip).Cursor(ui.CursorPointer)
 	if row.Hovered() {
 		row = row.Background(t.Field)
@@ -220,7 +220,7 @@ func (a *App) timelineRow(c *ui.Context, t theme.Tokens, event timelineEvent) {
 		ui.Text(c, clockTime(event.at)).FontSize(theme.TextMicro).TextColor(t.Ink3).MaxLines(1)
 		ui.Box(c).Width(6).Height(6).Radius(3).Background(timelineTone(t, event.kind)).
 			Margin(5, 0, 0, 0)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
+		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 			ui.Text(c, event.label).FontSize(theme.TextRow).FontWeight(500).
 				TextColor(t.Ink).MaxLines(1)
 			if event.detail != "" {

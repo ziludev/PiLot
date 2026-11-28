@@ -132,7 +132,7 @@ func (a *App) usageGrid(c *ui.Context, t theme.Tokens) {
 		// Weekday labels: every other row, because seven labels next to 17-point
 		// squares is more ink than grid. They sit on the same 20-point pitch as
 		// the squares, or the column drifts against the rows it names.
-		ui.Column(c).Gap(3).Padding(0, 0, 0, 2).Children(func() {
+		ui.Column(c).Gap(4).Padding(0, 0, 0, 2).Children(func() {
 			for row := 0; row < 7; row++ {
 				label := ""
 				switch row {
@@ -148,7 +148,7 @@ func (a *App) usageGrid(c *ui.Context, t theme.Tokens) {
 		})
 		for week := 0; week < usageWeeks; week++ {
 			first := start.AddDate(0, 0, week*7)
-			ui.Column(c).Gap(3).Children(func() {
+			ui.Column(c).Gap(4).Children(func() {
 				for row := 0; row < 7; row++ {
 					date := first.AddDate(0, 0, row)
 					day, ok := byDate[date.Format("2006-01-02")]
@@ -214,7 +214,7 @@ func (a *App) usageTotals(c *ui.Context, t theme.Tokens) {
 }
 
 func (a *App) usageStat(c *ui.Context, t theme.Tokens, label, value string) {
-	ui.Column(c).Gap(1).Children(func() {
+	ui.Column(c).Gap(2).Children(func() {
 		ui.Text(c, label).FontSize(theme.TextMicro).TextColor(t.Ink3)
 		ui.Text(c, value).FontSize(theme.TextSmall).FontWeight(600).TextColor(t.Ink)
 	})
