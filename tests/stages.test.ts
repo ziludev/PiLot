@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { deriveStages } from "../src/stages.ts";
+import { countRounds, deriveStages } from "../src/stages.ts";
 
 // The strip is only ever as honest as its inputs, so the inputs here are a real
 // repository plus a stub glab: git answers commits, the stub answers reviews.
@@ -137,4 +137,64 @@ test("the merge refusal only fires at the cap, and says what to do instead", asy
   const said = reviewCapRefusal({ rounds: 3, roundLimit: 3 });
   assert.match(said ?? "", /3 轮/);
   assert.match(said ?? "", /人工 review/);
+});
+
+// The review bot posts as an ordinary user with no diff position, so anything that
+// counts comments or commits reports one round for a request reviewed a dozen times,
+// and the cap of three never fires. Its run stamp is the round.
+test("each run of the review bot is a round, however many notes it left", () => {
+  const rows = [
+    {
+      notes: [{ system: false, author: { username: "ci-bot" }, body: "<!-- ocr-summary-run:12178-19742 --> 总结" }],
+    },
+    {
+      notes: [{ system: false, author: { username: "ci-bot" }, body: "<!-- ocr-12178-19742-03bc58046700bb85 --> [bug]" }],
+    },
+    {
+      notes: [{ system: false, author: { username: "ci-bot" }, body: "<!-- ocr-12200-19800-aa11 --> [security]" }],
+    },
+  ];
+  const counted = countRounds(rows);
+  assert.equal(counted.rounds, 2);
+  assert.deepEqual(counted.reviewers, ["ci-bot"]);
+});
+
+test("a person commenting on two commits counts two rounds, and one plain note counts once", () => {
+  const counted = countRounds([
+    { notes: [{ system: false, author: { username: "zhou" } }], position: { head_sha: "shaA" } },
+    { notes: [{ system: false, author: { username: "zhou" } }], position: { head_sha: "shaB" } },
+    { notes: [{ system: false, author: { username: "alex" }, body: "LGTM" }] },
+    // System notes ("added 1 commit") are not reviews and must not count.
+    { notes: [{ system: true, author: { username: "zhou" }, body: "added 1 commit" }] },
+  ]);
+  assert.equal(counted.rounds, 3);
+});
+
+test("a request the bot reviewed three times is blocked from the tool", async () => {
+  const dir = repo();
+  const glabs = mkdtempSync(join(tmpdir(), "pilot-glabs-ocr-"));
+  const path = join(glabs, "glab");
+  const discussions = [12000, 12100, 12200].map((id) => ({
+    notes: [{ system: false, author: { username: "ci-bot" }, body: `<!-- ocr-${id}-19000-abc --> [bug]` }],
+  }));
+  writeFileSync(
+    path,
+    `#!/bin/sh
+case "$2" in
+  *merge_requests\\?state=opened*) echo '[{"iid":3165,"source_branch":"feat/work","target_branch":"release/online"}]' ;;
+  *discussions*) echo '${JSON.stringify(discussions)}' ;;
+  *) echo '[]' ;;
+esac
+`,
+  );
+  chmodSync(path, 0o755);
+  process.env["PILOT_GLAB"] = path;
+  const report = await deriveStages(dir, dir, {
+    base: "release/test",
+    branch: "feat/work",
+    target: "release/online",
+    roundLimit: 3,
+  });
+  assert.equal(report.rounds, 3);
+  assert.equal(report.stages.find((s) => s.key === "release")?.state, "blocked");
 });

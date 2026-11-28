@@ -53,36 +53,58 @@ async function distance(cwd: string, base: string, branch: string): Promise<{ ah
   }
 }
 
-type RawNote = { system?: boolean; created_at?: string; author?: { username?: string } };
-type RawDiscussion = { notes?: RawNote[] };
+type RawNote = { system?: boolean; created_at?: string; author?: { username?: string }; body?: string };
+type RawDiscussion = { notes?: RawNote[]; position?: { head_sha?: string } };
 
 /**
- * Review rounds: the distinct commits a person (not the system) has commented on.
- * Counting heads rather than comments is what makes it a round: a bot that reviews
- * once per push produces one round per push, however many notes it leaves.
+ * Every note the review bot writes is stamped with the run that produced it:
+ * `<!-- ocr-12129-19664-57cbccb2eb6e7db8 -->` on a line comment,
+ * `<!-- ocr-summary-run:12178-19742 -->` on the summary. Two notes from one run are
+ * one round however many of them there are.
  */
-async function reviewRounds(projectPath: string, iid: number): Promise<{ rounds: number; reviewers: string[] }> {
-  const result = await glab(projectPath, ["api", `projects/:id/merge_requests/${iid}/discussions?per_page=100`]);
-  if (classify(result) !== undefined) return { rounds: 0, reviewers: [] };
-  let rows: Array<RawDiscussion & { position?: { head_sha?: string } }>;
-  try {
-    rows = JSON.parse(result.stdout) as Array<RawDiscussion & { position?: { head_sha?: string } }>;
-  } catch {
-    return { rounds: 0, reviewers: [] };
-  }
+const OCR_RUN = /<!--\s*ocr-(?:summary-run:)?(\d+)-(\d+)/;
+
+/**
+ * Review rounds: one per run of the review bot, plus one per commit a person has
+ * commented on. The bot posts as an ordinary user with no diff position, so counting
+ * comments or commits alone reported a single round for every merge request however
+ * many times it had been reviewed — and a cap of three that no request could reach.
+ * Exported so the rule can be checked against real merge requests, not only a stub.
+ */
+export function countRounds(rows: RawDiscussion[]): { rounds: number; reviewers: string[] } {
+  const runs = new Set<string>();
   const heads = new Set<string>();
   const people = new Set<string>();
+  // A plain "LGTM" with no diff position and no bot stamp still counts once.
+  let bare = false;
   for (const row of rows) {
     for (const note of row.notes ?? []) {
       if (note.system === true) continue;
       const who = note.author?.username;
       if (who !== undefined && who.length > 0) people.add(who);
-      // A discussion carries the commit it was written on; without one it still
-      // counts once, under the empty sha.
-      heads.add(row.position?.head_sha ?? "");
+      const stamp = OCR_RUN.exec(note.body ?? "");
+      if (stamp !== null) {
+        runs.add(`${stamp[1]}-${stamp[2]}`);
+      } else if (row.position?.head_sha !== undefined && row.position.head_sha.length > 0) {
+        heads.add(row.position.head_sha);
+      } else {
+        bare = true;
+      }
     }
   }
-  return { rounds: heads.size, reviewers: [...people] };
+  return { rounds: runs.size + heads.size + (bare ? 1 : 0), reviewers: [...people] };
+}
+
+async function reviewRounds(projectPath: string, iid: number): Promise<{ rounds: number; reviewers: string[] }> {
+  const result = await glab(projectPath, ["api", `projects/:id/merge_requests/${iid}/discussions?per_page=100`]);
+  if (classify(result) !== undefined) return { rounds: 0, reviewers: [] };
+  let rows: RawDiscussion[];
+  try {
+    rows = JSON.parse(result.stdout) as RawDiscussion[];
+  } catch {
+    return { rounds: 0, reviewers: [] };
+  }
+  return countRounds(rows);
 }
 
 /** The open merge request from `branch` into `target`, if there is one. */
