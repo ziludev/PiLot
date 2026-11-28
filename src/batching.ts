@@ -1,4 +1,4 @@
-import { defineExtension, hook, GenerationTask, ToolTask } from "@earendil-works/pi-durable";
+import { defineExtension, hook, GenerationTask, LiveDoc, ToolTask } from "@earendil-works/pi-durable";
 import { PROGRESS_TOOLS } from "./stall.ts";
 import { log } from "./log.ts";
 
@@ -86,6 +86,23 @@ export function serialReads(conversationId: number, now = Date.now()): number {
 }
 
 /**
+ * Count one call the way the streak means it, which is by round rather than by call: a request that
+ * carried several calls is the behaviour this guard exists to produce, so it is read as compliance
+ * and counts as nothing. Only a round of one call extends the streak. Counting calls instead made a
+ * single request of six parallel reads look like six serial ones, and said so out loud.
+ *
+ * `round` undefined means the size could not be read; the call is then counted the old way, because
+ * a guard that cannot see the round is still right more often counting than dropping the streak.
+ */
+export function noteCall(conversationId: number, tool: string, round: number | undefined, now = Date.now()): number {
+  if (round !== undefined && round > 1) {
+    noteRound(conversationId, round, now);
+    return 0;
+  }
+  return noteReadCall(conversationId, tool, now);
+}
+
+/**
  * Ask the question that a refusal has to answer: is *this* call one more single read in a long
  * streak? Returns the reason to block with, or undefined to let the call run.
  */
@@ -168,10 +185,13 @@ export const batchingExtension = defineExtension({
         });
         return { block: reason };
       },
-      afterTool: (call, result, api) => {
+      afterTool: async (call, result, api, context) => {
         const conversationId = api.conversationId as unknown as number;
         if (isBlocked(result)) return undefined;
-        const reads = noteReadCall(conversationId, call.name);
+        // The round's slots are still live while its calls settle: their count is how many calls the
+        // request carried, which is the difference between one read after another and one of several.
+        const live = await api.snapshot(LiveDoc, api.conversationId, context).catch(() => undefined);
+        const reads = noteCall(conversationId, call.name, live?.tools?.length);
         if (reads !== READ_RUN) return undefined;
         log("batching", "suggested sending independent reads together", { tool: call.name, reads });
         return {

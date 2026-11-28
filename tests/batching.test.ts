@@ -7,6 +7,7 @@ import {
   batchingHint,
   blockSerialRead,
   forgetReads,
+  noteCall,
   noteReadCall,
   noteRound,
   serialReads,
@@ -33,6 +34,33 @@ test("a progress tool ends the run, so a long turn is not warned about forever",
   assert.equal(noteReadCall(8, "edit", 1_020), 0);
   assert.equal(serialReads(8, 1_021), 0);
   assert.equal(noteReadCall(8, "read", 1_021), 1);
+});
+
+test("a round of six calls is one round, not six serial reads", () => {
+  forgetReads(14);
+  const counts = [1, 2, 3, 4, 5, 6].map((index) => noteCall(14, "read", 6, 6_000 + index));
+  assert.deepEqual(counts, [0, 0, 0, 0, 0, 0], "no call of a batch extends the streak");
+  assert.equal(serialReads(14, 6_010), 0);
+});
+
+test("a batch ends a streak that was already long, and counts as nothing itself", () => {
+  forgetReads(15);
+  for (let index = 0; index < READ_RUN - 1; index += 1) noteCall(15, "read", 1, 7_000 + index);
+  assert.equal(serialReads(15, 7_010), READ_RUN - 1);
+  assert.equal(noteCall(15, "read", 3, 7_011), 0);
+  assert.equal(serialReads(15, 7_012), 0, "the batch is the behaviour asked for, so the streak is over");
+});
+
+test("six rounds of one call still reach the hint", () => {
+  forgetReads(16);
+  const counts = Array.from({ length: READ_RUN }, (_, index) => noteCall(16, "read", 1, 8_000 + index));
+  assert.deepEqual(counts, [1, 2, 3, 4, 5, 6]);
+});
+
+test("a round whose size could not be read still counts the call", () => {
+  forgetReads(17);
+  assert.equal(noteCall(17, "read", undefined, 9_000), 1);
+  assert.equal(noteCall(17, "read", undefined, 9_001), 2);
 });
 
 test("a pause longer than the staleness window is a new run", () => {
