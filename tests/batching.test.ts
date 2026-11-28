@@ -8,6 +8,7 @@ import {
   blockSerialRead,
   forgetReads,
   noteReadCall,
+  noteRound,
   serialReads,
   serialReminder,
 } from "../src/batching.ts";
@@ -41,29 +42,45 @@ test("a pause longer than the staleness window is a new run", () => {
   assert.equal(serialReads(9, 1_001 + 11 * 60_000), 0);
 });
 
-test("past READ_BLOCK a single read is refused, a limited number of times per streak", () => {
+test("past READ_BLOCK a round of one read is refused, once per round and twice per streak", () => {
   forgetReads(10);
   for (let index = 0; index < READ_BLOCK - 1; index += 1) noteReadCall(10, "read", 2_000 + index);
   assert.equal(blockSerialRead(10, "read", 2_100), undefined, "still under the limit");
 
   noteReadCall(10, "read", 2_101);
-  const blocked = Array.from({ length: BLOCK_LIMIT + 1 }, (_, index) => blockSerialRead(10, "bash", 2_102 + index));
-  assert.match(blocked[0] ?? "", /没执行/);
-  assert.equal(blocked[0]?.includes(String(READ_BLOCK)), true);
-  assert.equal(blocked.filter((reason) => reason !== undefined).length, BLOCK_LIMIT);
-  assert.equal(blocked.at(-1), undefined, "the budget is spent, so the call goes through");
+  noteRound(10, 1, 2_102);
+  const first = blockSerialRead(10, "read", 2_103) ?? "";
+  assert.match(first, /没执行/);
+  assert.equal(first.includes(String(READ_BLOCK)), true);
+  // The second call of the same round is the answer arriving, not another single read.
+  assert.equal(blockSerialRead(10, "read", 2_104), undefined);
+
+  noteRound(10, 1, 2_105);
+  assert.match(blockSerialRead(10, "read", 2_106) ?? "", /没执行/);
+  noteRound(10, 1, 2_107);
+  assert.equal(blockSerialRead(10, "read", 2_108), undefined, "the budget is spent, so it runs");
 
   // A refusal is not a read: the streak that the reason quotes is the one that was already there.
   assert.equal(serialReads(10, 2_110), READ_BLOCK);
   // A progress tool hands the budget back for the next streak.
   noteReadCall(10, "write", 2_111);
   for (let index = 0; index < READ_BLOCK; index += 1) noteReadCall(10, "read", 2_200 + index);
-  assert.match(blockSerialRead(10, "read", 2_300) ?? "", /没执行/);
+  noteRound(10, 1, 2_300);
+  assert.match(blockSerialRead(10, "read", 2_301) ?? "", /没执行/);
+});
+
+test("a round of two calls is compliance: it ends the streak and nothing is refused after it", () => {
+  forgetReads(12);
+  for (let index = 0; index < READ_BLOCK + 3; index += 1) noteReadCall(12, "read", 4_000 + index);
+  noteRound(12, 3, 4_100);
+  assert.equal(serialReads(12, 4_101), 0, "a batch is the behaviour the guard exists for");
+  assert.equal(blockSerialRead(12, "read", 4_102), undefined);
 });
 
 test("a progress tool is never refused, however long the streak", () => {
   forgetReads(11);
   for (let index = 0; index < READ_BLOCK + 4; index += 1) noteReadCall(11, "read", 3_000 + index);
+  noteRound(11, 1, 3_050);
   assert.equal(blockSerialRead(11, "edit", 3_100), undefined);
 });
 

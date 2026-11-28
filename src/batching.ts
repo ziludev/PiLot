@@ -30,19 +30,34 @@ export const BLOCK_LIMIT = 2;
 /** A pause this long between two calls is a new run, not the same streak. */
 const STALE_MS = 10 * 60_000;
 
-type Streak = { reads: number; at: number; refusals: number };
+type Streak = { reads: number; at: number; refusals: number; lastRound: number; refusedThisRound: boolean };
 
 const streaks = new Map<number, Streak>();
 
 function streakOf(conversationId: number, now: number): Streak {
   const previous = streaks.get(conversationId);
   if (previous === undefined || now - previous.at > STALE_MS) {
-    const fresh: Streak = { reads: 0, at: now, refusals: 0 };
+    const fresh: Streak = { reads: 0, at: now, refusals: 0, lastRound: 1, refusedThisRound: false };
     streaks.set(conversationId, fresh);
     return fresh;
   }
   previous.at = now;
   return previous;
+}
+
+/**
+ * What the round that just ended looked like, which is the only honest signal of compliance: two
+ * calls in one request is the behaviour this guard exists to produce, so it ends the streak and
+ * nothing is refused next round no matter how many points the streak had reached. A round of one
+ * call is what a refusal is aimed at, and `beforeTool` can only see the round before this one.
+ */
+export function noteRound(conversationId: number, calls: number, now = Date.now()): void {
+  const streak = streakOf(conversationId, now);
+  streak.refusedThisRound = false;
+  if (calls >= 2) {
+    streak.reads = 0;
+    streak.refusals = 0;
+  }
 }
 
 /**
@@ -59,7 +74,6 @@ export function noteReadCall(conversationId: number, tool: string, now = Date.no
   streak.reads += 1;
   return streak.reads;
 }
-
 /** The streak as it stands, without counting a call or moving its clock. */
 export function serialReads(conversationId: number, now = Date.now()): number {
   const streak = streaks.get(conversationId);
@@ -76,8 +90,13 @@ export function blockSerialRead(conversationId: number, tool: string, now = Date
   const streak = streaks.get(conversationId);
   if (streak === undefined || now - streak.at > STALE_MS) return undefined;
   if (streak.reads < READ_BLOCK) return undefined;
+  // The last round held one call, so the habit is real. A guard cannot see the calls of the round
+  // it is in yet, so a refusal costs the first call of a batch the model would have sent anyway;
+  // once per round is as narrow as that can be made, and the round that follows proves compliance.
+  if (streak.lastRound >= 2 || streak.refusedThisRound) return undefined;
   if (streak.refusals >= BLOCK_LIMIT) return undefined;
   streak.refusals += 1;
+  streak.refusedThisRound = true;
   return blockReason(streak.reads);
 }
 
@@ -163,6 +182,10 @@ export const batchingExtension = defineExtension({
         // A trailing user message, not an edit of the system prompt: the prefix stays byte-identical
         // so the prompt cache still hits, and the note sits after the last result the model read.
         return { messages: [...request.messages, { role: "user" as const, content: text, timestamp: Date.now() }] };
+      },
+      afterTools: (_assistant, results, api) => {
+        noteRound(api.conversationId as unknown as number, results.length);
+        return undefined;
       },
     }),
   ],
