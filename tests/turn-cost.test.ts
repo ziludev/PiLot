@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { forgetSlices, noteSlice, parseSliceRead } from "../src/toolbox/tools/bash-read.ts";
-import { batchingHint, forgetReads, noteReadCall, READ_RUN } from "../src/batching.ts";
+import { batchingHint, forgetReads, noteReadCall, READ_RUN, serialReads } from "../src/batching.ts";
 import { shapeOf, turnRow } from "../src/turn-log.ts";
 
 /**
@@ -55,12 +55,14 @@ test("the second read of one file is the one that widens", () => {
   assert.equal(noteSlice(1, "src/main.ts", 40 + 11 * 60_000), 1);
 });
 
-test("six reads in a row earn one hint, and the streak restarts", () => {
+test("six reads in a row earn one hint, and the streak keeps its number", () => {
   forgetReads(7);
   for (let i = 1; i < READ_RUN; i += 1) assert.equal(noteReadCall(7, "read", i), i);
   assert.equal(noteReadCall(7, "read", READ_RUN), READ_RUN);
-  // Restarting keeps a hint the model ignored from landing on every following result.
-  assert.equal(noteReadCall(7, "read", READ_RUN + 1), 1);
+  // The run keeps counting instead of restarting: that number is what the next request is told how
+  // deep the habit is, and the result line stays a once-per-run reminder rather than wallpaper.
+  assert.equal(noteReadCall(7, "read", READ_RUN + 1), READ_RUN + 1);
+  assert.equal(serialReads(7, READ_RUN + 2), READ_RUN + 1);
 });
 
 test("a write, or a different conversation, breaks the streak", () => {
