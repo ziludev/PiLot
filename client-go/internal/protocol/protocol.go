@@ -72,9 +72,9 @@ type Task struct {
 	// without it belongs to nobody and cannot report back.
 	Owner      *int   `json:"owner"`
 	Background bool   `json:"background"`
-	State          string `json:"state"`
-	Until          int64  `json:"until"`
-	Title          string `json:"title"`
+	State      string `json:"state"`
+	Until      int64  `json:"until"`
+	Title      string `json:"title"`
 	// StartedAt is when the harness took the work (ms), so the window can time
 	// the turn it is watching.
 	StartedAt int64 `json:"startedAt"`
@@ -349,11 +349,11 @@ type Branches struct {
 	// to; the path is not an id and the two are not interchangeable.
 	ProjectID string      `json:"projectId"`
 	Worktree  string      `json:"worktree"`
-	Named    string      `json:"named"`
-	Base     string      `json:"base"`
-	Current  string      `json:"current"`
-	Branches []BranchRef `json:"branches"`
-	Error    string      `json:"error"`
+	Named     string      `json:"named"`
+	Base      string      `json:"base"`
+	Current   string      `json:"current"`
+	Branches  []BranchRef `json:"branches"`
+	Error     string      `json:"error"`
 }
 
 // Workflow is where this project's work walks: the branch 提测 hands to, the
