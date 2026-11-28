@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { readFile, stat } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
@@ -21,7 +21,13 @@ export type GateStage = "feature-design" | "feature-implement" | "feature-test" 
 type FileState = { path: string; mtimeMs: number; size: number };
 
 export type StageSnapshot = {
-  /** False when the cwd is not a git work tree: hard checks degrade to warnings instead of lying. */
+  /**
+   * How the tree was read. `files` is a cwd git cannot see (an ignored subdirectory such as
+   * `workspace/`): there the snapshot is the tree itself, because `git status` reports nothing at
+   * all for a file written there — which used to read as "the stage wrote nothing".
+   */
+  mode: "git" | "files" | "none";
+  /** False when nothing can be observed at all: hard checks degrade to warnings instead of lying. */
   repo: boolean;
   head: string;
   dirty: FileState[];
@@ -56,6 +62,80 @@ async function git(cwd: string, args: string[]): Promise<string | undefined> {
   }
 }
 
+/** The exit code, for the questions git answers by exiting (`check-ignore`): -1 when it could not run. */
+async function gitExit(cwd: string, args: string[]): Promise<number> {
+  try {
+    await run("git", ["-C", cwd, ...args], { timeout: 15_000 });
+    return 0;
+  } catch (error) {
+    const code = (error as { code?: unknown }).code;
+    return typeof code === "number" ? code : -1;
+  }
+}
+
+/** Directories no stage delivers into: walking them would make the snapshot cost the tree instead of a listing. */
+const SKIP_DIRS = new Set([
+  ".git",
+  "node_modules",
+  ".venv",
+  "venv",
+  "dist",
+  "build",
+  "target",
+  "__pycache__",
+  ".next",
+  ".turbo",
+  ".cache",
+  ".data",
+  ".playwright-mcp",
+]);
+
+/** Upper bound on a filesystem snapshot: it only has to notice a stage's own output. */
+const MAX_FILES = 5000;
+
+/** True when git looks at this cwd and reports nothing, because an enclosing .gitignore hides it. */
+async function hiddenFromGit(cwd: string): Promise<boolean> {
+  // `--show-prefix` is git's own view of where the cwd sits, so a symlinked path (`/tmp` on macOS
+  // is `/private/tmp`) cannot make the comparison below read as "outside the repo".
+  const prefix = await git(cwd, ["rev-parse", "--show-prefix"]);
+  if (prefix === undefined) return false;
+  const path = prefix.trim().replace(/\/$/, "");
+  // At the root there is nothing above it to hide the tree.
+  if (path.length === 0) return false;
+  const top = await git(cwd, ["rev-parse", "--show-toplevel"]);
+  if (top === undefined) return false;
+  // Asked from the root: inside the ignored directory the path does not resolve to itself, so
+  // `check-ignore` from there answers "not ignored" for a directory that plainly is.
+  // 0 = ignored, 1 = not ignored, anything else = git cannot tell, so do not guess.
+  return (await gitExit(top.trim(), ["check-ignore", "-q", "--", path])) === 0;
+}
+
+/** Every file under the cwd with its mtime and size, cheap directories skipped. */
+async function walkFiles(cwd: string): Promise<FileState[]> {
+  const files: FileState[] = [];
+  const queue: string[] = [""];
+  while (queue.length > 0 && files.length < MAX_FILES) {
+    const dir = queue.shift() ?? "";
+    const entries = await readdir(join(cwd, dir), { withFileTypes: true }).catch(() => undefined);
+    if (entries === undefined) continue;
+    for (const entry of entries) {
+      const path = dir.length === 0 ? entry.name : `${dir}/${entry.name}`;
+      if (entry.isDirectory()) {
+        if (!SKIP_DIRS.has(entry.name)) queue.push(path);
+        continue;
+      }
+      if (entry.isSymbolicLink()) continue;
+      try {
+        const info = await stat(join(cwd, path));
+        if (info.isFile()) files.push({ path, mtimeMs: info.mtimeMs, size: info.size });
+      } catch {
+        // Vanished between the listing and the stat: next snapshot will not have it either.
+      }
+    }
+  }
+  return files.sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));
+}
+
 /**
  * The tree as it is now: HEAD plus every dirty path with its mtime. `git status` alone cannot tell
  * a file the stage edited from one that was already dirty before it started — this repository
@@ -64,10 +144,22 @@ async function git(cwd: string, args: string[]): Promise<string | undefined> {
 export async function collectSnapshot(cwd: string): Promise<StageSnapshot> {
   const at = Date.now();
   const head = await git(cwd, ["rev-parse", "HEAD"]);
-  if (head === undefined) return { repo: false, head: "", dirty: [], at };
+  if (head === undefined) return { mode: "none", repo: false, head: "", dirty: [], at };
+  if (await hiddenFromGit(cwd)) {
+    // Subagents write into the configured workspace, and this repository ignores that directory.
+    // Git answers "nothing changed" for every file a stage puts there, so the tree answers instead;
+    // without this the design check fails a stage that did write its document.
+    return { mode: "files", repo: true, head: "", dirty: await walkFiles(cwd), at };
+  }
   // `-uall`: an untracked directory is otherwise reported as `?? docs/`, and the file the
   // stage wrote would never appear in the diff.
-  const status = (await git(cwd, ["status", "--porcelain", "--untracked-files=all"])) ?? "";
+  const status = await git(cwd, ["status", "--porcelain", "--untracked-files=all"]);
+  if (status === undefined) {
+    // A held index (`index.lock` from a concurrent run) makes `git status` fail while HEAD still
+    // reads fine. Treating that as "no dirty files" would fail a stage that did the work, with the
+    // same misleading "改过：无" the ignored-cwd case used to produce.
+    return { mode: "files", repo: true, head: "", dirty: await walkFiles(cwd), at };
+  }
   const dirty: FileState[] = [];
   for (const line of status.split("\n")) {
     if (line.trim().length === 0) continue;
@@ -82,7 +174,7 @@ export async function collectSnapshot(cwd: string): Promise<StageSnapshot> {
       dirty.push({ path, mtimeMs: 0, size: -1 });
     }
   }
-  return { repo: true, head: head.trim(), dirty, at };
+  return { mode: "git", repo: true, head: head.trim(), dirty, at };
 }
 
 /** Paths a stage changed: its commits since the snapshot, plus dirty files whose mtime/size moved. */
@@ -100,10 +192,14 @@ export async function touchedFiles(
     }
   }
   const known = new Map(before.dirty.map((file) => [file.path, file]));
+  const now = new Set(after.dirty.map((file) => file.path));
   for (const file of after.dirty) {
     const old = known.get(file.path);
     if (old === undefined || old.mtimeMs !== file.mtimeMs || old.size !== file.size) touched.add(file.path);
   }
+  // A file that was there and is gone was changed by the stage: deleting counts. In git mode a
+  // deletion normally shows up as a dirty path with size -1, in the filesystem mode it just vanishes.
+  for (const file of before.dirty) if (!now.has(file.path)) touched.add(file.path);
   return [...touched].sort();
 }
 
@@ -148,6 +244,7 @@ async function checkDesign(
   cwd: string,
   touched: string[],
   text: string,
+  repo: boolean,
 ): Promise<GateCheck[]> {
   const docs = touched.filter(isDocPath);
   let chosen: { path: string; size: number; text: string } | undefined;
@@ -175,9 +272,15 @@ async function checkDesign(
     chosen === undefined
       ? {
           name: "设计文档落盘",
-          ok: false,
-          hard: true,
-          detail: docs.length === 0 ? `没有任何 .md 改动（改过：${touched.join(", ") || "无"}）` : `${docs.join(", ")} 存在但不足 300 字`,
+          // Outside a repository nothing can be observed, so say so instead of failing the stage: the
+          // same rule the implement and test checks already follow.
+          ok: !repo,
+          hard: repo,
+          detail: !repo
+            ? "不在 git 仓库里，无法核验改动"
+            : docs.length === 0
+              ? `没有任何 .md 改动（改过：${touched.join(", ") || "无"}）`
+              : `${docs.join(", ")} 存在但不足 300 字`,
         }
       : { name: "设计文档落盘", ok: true, hard: true, detail: `${chosen.path}（${Math.round(chosen.size / 100) / 10}k 字）` },
   ];
@@ -266,7 +369,7 @@ export async function evaluateGate(
 ): Promise<GateCheck[]> {
   switch (stage) {
     case "feature-design":
-      return checkDesign(input.cwd, input.touched, input.text);
+      return checkDesign(input.cwd, input.touched, input.text, input.repo);
     case "feature-implement":
       return checkImplement(input.touched, input.text, input.repo);
     case "feature-test":
