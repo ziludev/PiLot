@@ -30,7 +30,7 @@ func (a *App) settingsDialog(c *ui.Context, t theme.Tokens) {
 		return
 	}
 	ui.Modal(c, &a.settings.open, func() {
-		ui.Column(c).Width(340).Padding(14).Gap(12).Radius(theme.RadiusWindow).
+		ui.Column(c).Width(340).Padding(16).Gap(12).Radius(theme.RadiusWindow).
 			Background(t.Surface).Border(1, t.Line).
 			Shadow(0, 12, 40, 0, ui.RGBA(0, 0, 0, 0.22)).Children(func() {
 			ui.Text(c, i18n.T("settings")).FontSize(theme.TextTitle).FontWeight(600).TextColor(t.Ink)
@@ -107,9 +107,9 @@ func (a *App) settingsDialog(c *ui.Context, t theme.Tokens) {
 // raised, the same shape as the rail's 会话 | 任务 switch.
 func (a *App) settingsChoice(c *ui.Context, t theme.Tokens, label string, options []string,
 	current func() int, pick func(int)) {
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
 		ui.Text(c, label).FontSize(theme.TextMicro).TextColor(t.Ink3).MaxLines(1)
-		ui.Row(c).FillWidth().Height(28).Radius(theme.RadiusControl).Padding(2).Gap(2).
+		ui.Row(c).FillWidth().Height(28).Radius(theme.RadiusControl).Padding(4).Gap(4).
 			Background(t.Field).Children(func() {
 			on := current()
 			for index, text := range options {

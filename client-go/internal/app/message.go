@@ -23,7 +23,7 @@ import (
 // does not jump as the pointer moves.
 func (a *App) messageActions(c *ui.Context, t theme.Tokens, row threadRow, hovered, fromUser bool) {
 	// Streaming Text's action row: 24px squares with 6px corners, a hair apart.
-	bar := ui.Row(c).FillWidth().Height(24).Gap(2).AlignItems(ui.Center)
+	bar := ui.Row(c).FillWidth().Height(24).Gap(4).AlignItems(ui.Center)
 	if fromUser {
 		bar = bar.Justify(ui.End)
 	}

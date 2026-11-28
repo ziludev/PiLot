@@ -231,7 +231,7 @@ func (a *App) renameDialog(c *ui.Context, t theme.Tokens) {
 		return
 	}
 	ui.Modal(c, &a.rename.open, func() {
-		ui.Column(c).Width(300).Padding(16).Gap(10).Radius(theme.Radius).
+		ui.Column(c).Width(300).Padding(16).Gap(12).Radius(theme.Radius).
 			Background(t.Popover).Border(1, t.Border).Children(func() {
 			ui.Text(c, i18n.T("rename")).FontSize(theme.TextRow).FontWeight(600).TextColor(t.Foreground)
 			ui.TextInputBase(c, &a.rename.text).FontSize(theme.TextRow).Height(30).

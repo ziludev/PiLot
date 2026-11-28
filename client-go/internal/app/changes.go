@@ -386,8 +386,8 @@ func (a *App) changesHeader(c *ui.Context, t theme.Tokens) {
 
 // changesFileHead is the row above a patch: the way back, and what is open.
 func (a *App) changesFileHead(c *ui.Context, t theme.Tokens, title string) {
-	ui.Row(c).FillWidth().Height(32).Padding(0, 12).Gap(6).AlignItems(ui.Center).Children(func() {
-		back := ui.ButtonBase(c).Height(20).Radius(theme.RadiusChip).Padding(0, 6).Cursor(ui.CursorPointer)
+	ui.Row(c).FillWidth().Height(32).Padding(0, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+		back := ui.ButtonBase(c).Height(20).Radius(theme.RadiusChip).Padding(0, 8).Cursor(ui.CursorPointer)
 		back.Children(func() {
 			ui.Text(c, i18n.T("back")).FontSize(theme.TextMicro).TextColor(t.MutedFg)
 		})
@@ -401,7 +401,7 @@ func (a *App) changesFileHead(c *ui.Context, t theme.Tokens, title string) {
 			for index, label := range [2]string{i18n.T("changesPatch"), i18n.T("changesWhole")} {
 				at, text := index == 1, label
 				on := a.changes.whole == at
-				btn := ui.ButtonBase(c).Height(20).Radius(theme.RadiusChip).Padding(0, 6).
+				btn := ui.ButtonBase(c).Height(20).Radius(theme.RadiusChip).Padding(0, 8).
 					Cursor(ui.CursorPointer)
 				if on {
 					btn = btn.Background(t.Secondary)
@@ -542,7 +542,7 @@ func (a *App) changesTotals(c *ui.Context, t theme.Tokens) {
 		removed += file.Removed
 	}
 	ui.Box(c).FillWidth().Height(1).Background(t.Line)
-	ui.Row(c).FillWidth().Height(35).Padding(0, 12).Gap(6).AlignItems(ui.Center).
+	ui.Row(c).FillWidth().Height(35).Padding(0, 12).Gap(8).AlignItems(ui.Center).
 		Background(t.Inset).Children(func() {
 		ui.Text(c, i18n.TF("changeSum", map[string]any{"files": len(a.changes.files)})).
 			FontSize(theme.TextTitle).FontWeight(500).TextColor(t.Ink2).Grow(1).MaxLines(1)

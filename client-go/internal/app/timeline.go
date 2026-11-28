@@ -162,7 +162,7 @@ func (a *App) timelineView(c *ui.Context, t theme.Tokens) {
 			ui.Box(c).Width(timelineWidth).Height(1).Background(t.Line)
 			events := a.timelineEvents()
 			if len(events) == 0 {
-				ui.Box(c).Padding(14, 14).Children(func() {
+				ui.Box(c).Padding(16, 16).Children(func() {
 					ui.Text(c, i18n.T("timelineEmpty")).FontSize(theme.TextSmall).TextColor(t.Ink3).MaxLines(3)
 				})
 				return
@@ -190,7 +190,7 @@ func (a *App) timelineHeader(c *ui.Context, t theme.Tokens) {
 // timelineList draws the events newest last, so the bottom of the drawer is the
 // newest thing that happened — the same direction the transcript reads.
 func (a *App) timelineList(c *ui.Context, t theme.Tokens, events []timelineEvent) {
-	list := ui.Column(c).FillWidth().Grow(1).Padding(4, 8, 12, 8).Gap(2)
+	list := ui.Column(c).FillWidth().Grow(1).Padding(4, 8, 12, 8).Gap(4)
 	list.Children(func() {
 		lastDay := ""
 		for _, event := range events {
@@ -220,7 +220,7 @@ func (a *App) timelineRow(c *ui.Context, t theme.Tokens, event timelineEvent) {
 		ui.Text(c, clockTime(event.at)).FontSize(theme.TextMicro).TextColor(t.Ink3).MaxLines(1)
 		ui.Box(c).Width(6).Height(6).Radius(3).Background(timelineTone(t, event.kind)).
 			Margin(5, 0, 0, 0)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 			ui.Text(c, event.label).FontSize(theme.TextRow).FontWeight(500).
 				TextColor(t.Ink).MaxLines(1)
 			if event.detail != "" {

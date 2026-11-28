@@ -76,12 +76,12 @@ func (a *App) newChatDialog(c *ui.Context, t theme.Tokens) {
 		return
 	}
 	ui.Modal(c, &a.newChatPanel.open, func() {
-		ui.Column(c).Width(400).Padding(16).Gap(10).Radius(theme.RadiusWindow).
+		ui.Column(c).Width(400).Padding(16).Gap(12).Radius(theme.RadiusWindow).
 			Background(t.Surface).Border(1, t.Line).Shadow(0, 12, 40, 0, ui.RGBA(0, 0, 0, 0.18)).
 			Children(func() {
 				ui.Text(c, i18n.T("newChatTitle")).FontSize(theme.TextTitle).FontWeight(600).TextColor(t.Ink)
 				ui.Text(c, i18n.T("newChatProject")).FontSize(theme.TextMicro).FontWeight(600).TextColor(t.Ink3)
-				ui.Column(c).FillWidth().Gap(2).Children(func() {
+				ui.Column(c).FillWidth().Gap(4).Children(func() {
 					a.newChatProjectRow(c, t, "", i18n.T("newChatSandbox"))
 					for _, project := range a.projects.items {
 						a.newChatProjectRow(c, t, project.ID, project.Name)

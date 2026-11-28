@@ -243,7 +243,7 @@ func (a *App) memoryHeader(c *ui.Context, t theme.Tokens) {
 // memoryTabs switches scope. Three equal segments, like the rail's switch
 // between chats and tasks, because these are peers too.
 func (a *App) memoryTabs(c *ui.Context, t theme.Tokens) {
-	ui.Row(c).FillWidth().Padding(0, 12, 8, 12).Gap(2).Children(func() {
+	ui.Row(c).FillWidth().Padding(0, 12, 8, 12).Gap(4).Children(func() {
 		for index, key := range memTabKeys {
 			at := index
 			on := a.mem.tab == index
@@ -291,7 +291,7 @@ func (a *App) memoryNotes(c *ui.Context, t theme.Tokens) {
 func (a *App) memoryNote(c *ui.Context, t theme.Tokens, note protocol.Note) {
 	ui.Column(c).FillWidth().Gap(4).Padding(8, 0).Children(func() {
 		ui.Text(c, note.Text).FontSize(theme.TextSmall).TextColor(t.Foreground).MaxLines(memNoteLines)
-		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, memWhen(note.At)).FontSize(theme.TextMicro).TextColor(t.MutedFg).MaxLines(1)
 			a.memoryReceipt(c, t, note.Source)
 		})
@@ -347,7 +347,7 @@ func memSource(source string) (string, int) {
 // back into every conversation.
 func (a *App) memoryProposal(c *ui.Context, t theme.Tokens) {
 	if len(a.mem.sugg) == 0 {
-		ui.Column(c).FillWidth().Padding(12, 12).Gap(6).Children(func() {
+		ui.Column(c).FillWidth().Padding(12, 12).Gap(8).Children(func() {
 			text := i18n.T("memNothing")
 			if a.mem.err != "" {
 				text = i18n.TF("memFailed", map[string]any{"err": oneLine(a.mem.err)})
@@ -391,11 +391,11 @@ func (a *App) memoryPick(c *ui.Context, t theme.Tokens, row int) {
 // memoryFooter is the drawer's one action: curate, then save or cancel once a
 // proposal is on screen.
 func (a *App) memoryFooter(c *ui.Context, t theme.Tokens) {
-	ui.Column(c).FillWidth().Padding(8, 12, 10, 12).Gap(6).Children(func() {
+	ui.Column(c).FillWidth().Padding(8, 12, 12, 12).Gap(8).Children(func() {
 		if note := a.memoryStatus(); note != "" {
 			ui.Text(c, note).FontSize(theme.TextMicro).TextColor(t.MutedFg).MaxLines(2)
 		}
-		ui.Row(c).FillWidth().Gap(6).Children(func() {
+		ui.Row(c).FillWidth().Gap(8).Children(func() {
 			if a.mem.suggesting {
 				a.memoryButton(c, t, i18n.T("cancel"), t.Secondary, t.Foreground, func() {
 					a.closeSuggestions()

@@ -61,10 +61,10 @@ not fall back across families. Every painter asks `theme.Text*` and nothing else
 
 ## 4. Spacing and shape
 
-- Spacing is a multiple of four, and even at the very least — `TestSpacingIsEven`
-  in `internal/app/style_test.go` fails a build that writes an odd padding or
-  gap. Four is the target; the values that are still 6 / 10 / 14 are being closed
-  screen by screen, each with a rendered frame to check against.
+- Spacing is a multiple of four. `TestSpacingIsOnTheGrid` in
+  `internal/app/style_test.go` fails a build that writes anything else, so the
+  only decision left at a call site is which multiple: 4 inside a control, 8
+  between a label and its value, 12 between groups, 16 and up between sections.
 - Generous beats filled in: when a gap could be 8 or 12, take 12. Empty space is
   the cheapest way to say "these are two things".
 - Component radii are `theme.RadiusChip` (6), `RadiusControl` (8), `Radius` (10),
@@ -96,7 +96,7 @@ across a row, text that wraps where it should not, and space that collapsed.
 
 ## Checklist before a painter change
 
-- [ ] No new `FontSize(<number>)`, no new odd `Padding` / `Gap`, no `Radius(<number>)` outside a pill or a circle.
+- [ ] No new `FontSize(<number>)`, no `Padding` / `Gap` off the four grid, no `Radius(<number>)` outside a pill or a circle.
 - [ ] Nothing inside a `Surface` that is itself a bordered `Surface`.
 - [ ] No sentence on screen that is not an error, an empty state, or a label.
 - [ ] `go test ./internal/app/` and a look at the real window.

@@ -205,12 +205,12 @@ func head(hash string) string {
 // writeFooter is the drawer's row of verbs, and the last answer under them.
 func (a *App) writeFooter(c *ui.Context, t theme.Tokens) {
 	ui.Box(c).FillWidth().Height(1).Background(t.Border)
-	ui.Column(c).FillWidth().Padding(8, 12).Gap(6).Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
+	ui.Column(c).FillWidth().Padding(8, 12).Gap(8).Children(func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 			a.baseChip(c, t)
 			ui.Spacer(c)
 		})
-		ui.Row(c).FillWidth().Gap(6).Children(func() {
+		ui.Row(c).FillWidth().Gap(8).Children(func() {
 			a.writeButton(c, t, writeCommit, i18n.T("commitAction"), true)
 			a.writeButton(c, t, writePush, i18n.T("pushAction"), false)
 			a.writeButton(c, t, writeMerge, i18n.T("mergeAction"), false)
@@ -266,7 +266,7 @@ func (a *App) writeDialog(c *ui.Context, t theme.Tokens) {
 	}
 	kind := a.write.kind
 	ui.Modal(c, &a.write.open, func() {
-		ui.Column(c).Width(360).Padding(16).Gap(10).Radius(theme.Radius).
+		ui.Column(c).Width(360).Padding(16).Gap(12).Radius(theme.Radius).
 			Background(t.Popover).Border(1, t.Border).Children(func() {
 			ui.Text(c, a.writeTitle(kind)).
 				FontSize(theme.TextRow).FontWeight(600).TextColor(t.Foreground)

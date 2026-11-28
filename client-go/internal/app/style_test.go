@@ -40,10 +40,11 @@ func TestTypeScaleComesFromTheTheme(t *testing.T) {
 	}
 }
 
-// TestSpacingIsEven fails on an odd padding or gap. Even is the floor the
-// painters were swept onto; four is the target and the rest of the way there is
-// a per-screen pass, so this asserts the part that is already true.
-func TestSpacingIsEven(t *testing.T) {
+// TestSpacingIsOnTheGrid fails on a padding or gap that is not a multiple of
+// four. Every off-grid value the painters had was two above a multiple (2, 6,
+// 10, 14, 18, 22), so the sweep was a single +2; a new one would mean somebody
+// picked a distance that no neighbouring element shares.
+func TestSpacingIsOnTheGrid(t *testing.T) {
 	for _, file := range painterFiles(t) {
 		ast.Inspect(file.node, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
@@ -60,10 +61,10 @@ func TestSpacingIsEven(t *testing.T) {
 					continue
 				}
 				value, err := strconv.Atoi(lit.Value)
-				if err != nil || value%2 == 0 {
+				if err != nil || value%4 == 0 {
 					continue
 				}
-				t.Errorf("%s: %s(%s) — spacing is even, four is the target", file.at(lit.Pos()), sel.Sel.Name, lit.Value)
+				t.Errorf("%s: %s(%s) — spacing is a multiple of four", file.at(lit.Pos()), sel.Sel.Name, lit.Value)
 			}
 			return true
 		})

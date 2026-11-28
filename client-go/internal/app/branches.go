@@ -302,7 +302,7 @@ func (a *App) changesTabs(c *ui.Context, t theme.Tokens) {
 		{tabMerge, i18n.T("mrTab")},
 		{tabPipeline, i18n.T("ciTab")},
 	}
-	ui.Row(c).FillWidth().Height(30).Padding(0, 10).Gap(2).AlignItems(ui.End).Children(func() {
+	ui.Row(c).FillWidth().Height(30).Padding(0, 12).Gap(4).AlignItems(ui.End).Children(func() {
 		active := a.changes.tab
 		if active == "" {
 			active = tabChanges
@@ -352,7 +352,7 @@ func (a *App) branchesBody(c *ui.Context, t theme.Tokens) {
 		return
 	}
 	rows := a.changes.branches
-	ui.Column(c).FillWidth().Grow(1).Padding(0, 8, 8, 8).Gap(6).Children(func() {
+	ui.Column(c).FillWidth().Grow(1).Padding(0, 8, 8, 8).Gap(8).Children(func() {
 		a.workflowTargets(c, t)
 		ui.Row(c).Height(22).Padding(0, 4).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, i18n.T("branchesTab")).FontSize(theme.TextMicro).FontWeight(600).TextColor(t.Ink3).Grow(1)
@@ -371,7 +371,7 @@ func (a *App) branchesBody(c *ui.Context, t theme.Tokens) {
 // request goes to another. Both are a project's, not a chat's, and both are
 // editable here because this is the tab about branches.
 func (a *App) workflowTargets(c *ui.Context, t theme.Tokens) {
-	ui.Column(c).FillWidth().Gap(2).Children(func() {
+	ui.Column(c).FillWidth().Gap(4).Children(func() {
 		a.workflowTargetRow(c, t, i18n.T("flowTest"), "testBase", a.changes.flow.TestBase)
 		a.workflowTargetRow(c, t, i18n.T("flowRelease"), "releaseTarget", a.changes.flow.ReleaseTarget)
 	})
@@ -384,7 +384,7 @@ func (a *App) workflowTargetRow(c *ui.Context, t theme.Tokens, label, key, value
 	row.Children(func() {
 		ui.Text(c, label).FontSize(theme.TextMicro).TextColor(t.Ink3).Width(60).MaxLines(1)
 		if editing {
-			ui.Row(c).Grow(1).Height(24).Radius(theme.RadiusChip).Padding(0, 6).
+			ui.Row(c).Grow(1).Height(24).Radius(theme.RadiusChip).Padding(0, 8).
 				Background(t.Field).Border(1, t.LineSoft).AlignItems(ui.Center).Children(func() {
 				field := ui.TextInputBase(c, &a.changes.flowDraft).FontSize(theme.TextSmall).
 					Height(20).Grow(1)
@@ -413,7 +413,7 @@ func (a *App) branchRow(c *ui.Context, t theme.Tokens, row protocol.BranchRef) {
 	if row.Current {
 		bg = t.Field
 	}
-	line := ui.Row(c).FillWidth().Height(branchRowHeight).Padding(2, 8).Gap(8).AlignItems(ui.Center).
+	line := ui.Row(c).FillWidth().Height(branchRowHeight).Padding(4, 8).Gap(8).AlignItems(ui.Center).
 		Radius(theme.RadiusControl).Background(bg)
 	line.Children(func() {
 		tint := t.Ink3
@@ -421,13 +421,13 @@ func (a *App) branchRow(c *ui.Context, t theme.Tokens, row protocol.BranchRef) {
 			tint = t.Brand
 		}
 		ui.Icon(c, icons.GitBranch).Size(12, 12).TextColor(tint)
-		ui.Column(c).Grow(1).Gap(2).Children(func() {
+		ui.Column(c).Grow(1).Gap(4).Children(func() {
 			color, weight := t.Ink2, 500
 			if row.Current || row.Base {
 				color, weight = t.Ink, 600
 			}
 			ui.Text(c, row.Name).FontSize(theme.TextRow).FontWeight(weight).TextColor(color).MaxLines(1)
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				if row.Current {
 					ui.Text(c, i18n.T("branchCurrent")).FontSize(theme.TextMicro).TextColor(t.Brand)
 				}
@@ -450,7 +450,7 @@ func (a *App) branchRow(c *ui.Context, t theme.Tokens, row protocol.BranchRef) {
 		// answer to the question it asks.
 		if !row.Base && !row.Current {
 			name := row.Name
-			btn := ui.ButtonBase(c).Height(22).Radius(theme.RadiusChip).Padding(0, 6).
+			btn := ui.ButtonBase(c).Height(22).Radius(theme.RadiusChip).Padding(0, 8).
 				Cursor(ui.CursorPointer).Tooltip(i18n.T("branchSetBaseTip"))
 			btn.Children(func() {
 				ui.Text(c, i18n.T("branchSetBase")).FontSize(theme.TextMicro).FontWeight(500).TextColor(t.Ink3)
@@ -463,19 +463,19 @@ func (a *App) branchRow(c *ui.Context, t theme.Tokens, row protocol.BranchRef) {
 // branchesFooter is where a branch is made: a name, and a key.
 func (a *App) branchesFooter(c *ui.Context, t theme.Tokens) {
 	if a.changes.toast != "" {
-		ui.Text(c, a.changes.toast).FontSize(theme.TextMicro).TextColor(t.Ink3).MaxLines(2).Padding(2, 8)
+		ui.Text(c, a.changes.toast).FontSize(theme.TextMicro).TextColor(t.Ink3).MaxLines(2).Padding(4, 8)
 	}
 	ui.Box(c).FillWidth().Height(1).Background(t.Line)
-	ui.Column(c).FillWidth().Padding(8, 8, 0, 8).Gap(6).Children(func() {
+	ui.Column(c).FillWidth().Padding(8, 8, 0, 8).Gap(8).Children(func() {
 		if a.changes.branchNaming {
-			ui.Row(c).FillWidth().Height(34).Radius(theme.RadiusControl).Padding(0, 6).Gap(6).
+			ui.Row(c).FillWidth().Height(34).Radius(theme.RadiusControl).Padding(0, 8).Gap(8).
 				AlignItems(ui.Center).Background(t.Field).Border(1, t.LineSoft).Children(func() {
 				field := ui.TextInputBase(c, &a.changes.branchDraft).FontSize(theme.TextRow).Height(24).Grow(1).
 					Placeholder(i18n.T("branchPlaceholder")).Font(monoFont)
 				field.OnSubmit(func() { a.createBranch() })
 				field.AutoFocus()
 			})
-			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, i18n.TF("branchFrom", map[string]any{"branch": a.changes.branchCur})).
 					FontSize(theme.TextMicro).TextColor(t.Ink3).Grow(1).MaxLines(1)
 				cancel := ui.ButtonBase(c).Height(24).Radius(theme.RadiusChip).Padding(0, 8).
@@ -487,7 +487,7 @@ func (a *App) branchesFooter(c *ui.Context, t theme.Tokens) {
 					a.changes.branchNaming = false
 					a.changes.branchDraft = ""
 				})
-				create := ui.ButtonBase(c).Height(24).Radius(theme.RadiusChip).Padding(0, 10).
+				create := ui.ButtonBase(c).Height(24).Radius(theme.RadiusChip).Padding(0, 12).
 					Cursor(ui.CursorPointer).Background(t.Ink)
 				create.Children(func() {
 					ui.Text(c, i18n.T("branchCreate")).FontSize(theme.TextMicro).FontWeight(600).TextColor(t.Surface)
@@ -497,14 +497,14 @@ func (a *App) branchesFooter(c *ui.Context, t theme.Tokens) {
 			return
 		}
 		if a.changes.branchRenaming {
-			ui.Row(c).FillWidth().Height(34).Radius(theme.RadiusControl).Padding(0, 6).Gap(6).
+			ui.Row(c).FillWidth().Height(34).Radius(theme.RadiusControl).Padding(0, 8).Gap(8).
 				AlignItems(ui.Center).Background(t.Field).Border(1, t.LineSoft).Children(func() {
 				field := ui.TextInputBase(c, &a.changes.branchNameDraft).FontSize(theme.TextRow).Height(24).Grow(1).
 					Placeholder(i18n.T("branchNamePlaceholder")).Font(monoFont)
 				field.OnSubmit(func() { a.nameBranch() })
 				field.AutoFocus()
 			})
-			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, i18n.T("branchNameHint")).FontSize(theme.TextMicro).TextColor(t.Ink3).Grow(1).MaxLines(2)
 				cancel := ui.ButtonBase(c).Height(24).Radius(theme.RadiusChip).Padding(0, 8).
 					Cursor(ui.CursorPointer)
@@ -515,7 +515,7 @@ func (a *App) branchesFooter(c *ui.Context, t theme.Tokens) {
 					a.changes.branchRenaming = false
 					a.changes.branchNameDraft = ""
 				})
-				apply := ui.ButtonBase(c).Height(24).Radius(theme.RadiusChip).Padding(0, 10).
+				apply := ui.ButtonBase(c).Height(24).Radius(theme.RadiusChip).Padding(0, 12).
 					Cursor(ui.CursorPointer).Background(t.Ink)
 				apply.Children(func() {
 					ui.Text(c, i18n.T("branchNameApply")).FontSize(theme.TextMicro).FontWeight(600).TextColor(t.Surface)
@@ -525,7 +525,7 @@ func (a *App) branchesFooter(c *ui.Context, t theme.Tokens) {
 			return
 		}
 		nameRow := ui.ButtonBase(c).FillWidth().Height(28).Radius(theme.RadiusControl).
-			Padding(0, 8).Gap(6).Justify(ui.Center).AlignItems(ui.Center).
+			Padding(0, 8).Gap(8).Justify(ui.Center).AlignItems(ui.Center).
 			Cursor(ui.CursorPointer).Background(t.Field).Border(1, t.LineSoft)
 		nameRow.Children(func() {
 			ui.Icon(c, icons.GitBranch).Size(12, 12).TextColor(t.Ink2)
@@ -537,7 +537,7 @@ func (a *App) branchesFooter(c *ui.Context, t theme.Tokens) {
 			a.invalidate()
 		})
 		newBranch := ui.ButtonBase(c).FillWidth().Height(28).Radius(theme.RadiusControl).
-			Padding(0, 8).Gap(6).Justify(ui.Center).AlignItems(ui.Center).
+			Padding(0, 8).Gap(8).Justify(ui.Center).AlignItems(ui.Center).
 			Cursor(ui.CursorPointer).Background(t.Field).Border(1, t.LineSoft)
 		newBranch.Children(func() {
 			ui.Icon(c, icons.Plus).Size(12, 12).TextColor(t.Ink2)

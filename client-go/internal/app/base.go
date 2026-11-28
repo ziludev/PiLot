@@ -20,7 +20,7 @@ import (
 
 // baseChip is the footer's first line: what the numbers below are measured from.
 func (a *App) baseChip(c *ui.Context, t theme.Tokens) {
-	ui.Row(c).Height(20).Padding(0, 2).Gap(4).AlignItems(ui.Center).
+	ui.Row(c).Height(20).Padding(0, 4).Gap(4).AlignItems(ui.Center).
 		Tooltip(i18n.T("baseTooltip")).Children(func() {
 		ui.Text(c, i18n.TF("baseChip", map[string]any{"branch": a.changes.base})).
 			FontSize(theme.TextMicro).TextColor(t.MutedFg).MaxLines(1)

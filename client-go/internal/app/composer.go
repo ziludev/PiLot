@@ -17,7 +17,7 @@ import (
 // slot: the decision is what the window is for while one waits, and a modal on
 // top of a composer would hide the message it is about.
 func (a *App) composerArea(c *ui.Context, t theme.Tokens) {
-	ui.Column(c).FillWidth().Padding(0, gutter, 14, gutter).Children(func() {
+	ui.Column(c).FillWidth().Padding(0, gutter, 16, gutter).Children(func() {
 		// The box is as wide as the transcript reads: at a wide window a composer
 		// stretched to the pane's edge leaves the text it sends hanging over an
 		// empty right margin, and the two measures no longer line up.
@@ -44,8 +44,8 @@ func (a *App) composerCard(c *ui.Context, t theme.Tokens) {
 		a.prefs.setDraft(a.active, a.draft)
 	}
 	a.syncMentions()
-	card := ui.Column(c).FillWidth().Padding(6).Radius(theme.RadiusWindow).
-		Border(1, t.Line).Background(t.Surface).Gap(6)
+	card := ui.Column(c).FillWidth().Padding(8).Radius(theme.RadiusWindow).
+		Border(1, t.Line).Background(t.Surface).Gap(8)
 	card.Children(func() {
 		a.attachmentChips(c, t)
 		a.mentionList(c, t)
@@ -161,10 +161,10 @@ func (a *App) attachmentChips(c *ui.Context, t theme.Tokens) {
 	if len(a.draftImage) == 0 {
 		return
 	}
-	ui.Row(c).FillWidth().Gap(6).Children(func() {
+	ui.Row(c).FillWidth().Gap(8).Children(func() {
 		for i := range a.draftImage {
 			index := i
-			chip := ui.Row(c).Gap(4).AlignItems(ui.Center).Height(26).Padding(2).
+			chip := ui.Row(c).Gap(4).AlignItems(ui.Center).Height(26).Padding(4).
 				Radius(theme.RadiusChip).Background(t.Field)
 			chip.Children(func() {
 				if bitmap := a.draftImage[index].bitmap(); bitmap != nil {
@@ -234,9 +234,9 @@ func (a *App) sendButton(c *ui.Context, t theme.Tokens) {
 // click that decides is the only loud thing on it.
 func (a *App) approvalCard(c *ui.Context, t theme.Tokens, approval protocol.PendingApproval, more int) {
 	card := ui.Column(c).FillWidth().Radius(theme.Radius).Background(t.Surface).
-		Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.10)).Padding(14).Gap(10)
+		Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.10)).Padding(16).Gap(12)
 	card.Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Text(c, i18n.TF("approvalTitle", map[string]any{"tool": approval.Tool})).
 				Grow(1).FontSize(theme.TextTitle).FontWeight(500).TextColor(t.Ink).MaxLines(1)
 			if more > 0 {
@@ -247,7 +247,7 @@ func (a *App) approvalCard(c *ui.Context, t theme.Tokens, approval protocol.Pend
 		if summary := approvalSummary(approval); summary != "" {
 			ui.Text(c, summary).FontSize(theme.TextBody).TextColor(t.Ink2).MaxLines(3)
 		}
-		ui.Row(c).FillWidth().Justify(ui.End).Gap(6).Children(func() {
+		ui.Row(c).FillWidth().Justify(ui.End).Gap(8).Children(func() {
 			a.approvalButton(c, t, i18n.T("deny"), false, approval.CallID, false)
 			if approval.GrantKey != "" {
 				a.approvalSessionButton(c, t, approval.CallID, i18n.T("allowSession"), a.decideSession)
@@ -262,7 +262,7 @@ func (a *App) approvalCard(c *ui.Context, t theme.Tokens, approval protocol.Pend
 // keeps the grant per conversation, either for this risk class or, with `all`,
 // for every class that does not destroy data.
 func (a *App) approvalSessionButton(c *ui.Context, t theme.Tokens, callID, label string, decide func(string)) {
-	button := ui.ButtonBase(c).Height(28).Padding(0, 10).Radius(theme.RadiusControl).
+	button := ui.ButtonBase(c).Height(28).Padding(0, 12).Radius(theme.RadiusControl).
 		Justify(ui.Center).AlignItems(ui.Center).Cursor(ui.CursorPointer).
 		Background(t.Surface)
 	if button.Hovered() {
@@ -321,7 +321,7 @@ func (a *App) usageChip(c *ui.Context, t theme.Tokens) {
 	}
 	ui.Text(c, compactCost(th.usage.Cost)+" · "+compactTokens(int64(th.usage.Tokens))+" tok").
 		FontSize(theme.TextMicro).TextColor(t.Ink3).MaxLines(1).
-		Padding(0, 2).
+		Padding(0, 4).
 		Tooltip(i18n.TF("usageTurns", map[string]any{"n": th.usage.Turns}))
 }
 

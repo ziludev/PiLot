@@ -97,8 +97,8 @@ func (a *App) applyAdopt(dir string, convID int, err error) {
 }
 
 func (a *App) straysSection(c *ui.Context, t theme.Tokens) {
-	ui.Column(c).FillWidth().Grow(1).Padding(0, 6).Gap(4).Children(func() {
-		ui.Row(c).Height(26).Padding(0, 4).Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Column(c).FillWidth().Grow(1).Padding(0, 8).Gap(4).Children(func() {
+		ui.Row(c).Height(26).Padding(0, 4).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, i18n.T("straysTitle")).FontSize(theme.TextMicro).FontWeight(600).TextColor(t.Ink3)
 			if n := len(a.projects.strays); n > 0 {
 				ui.Text(c, itoa(n)).FontSize(theme.TextMicro).TextColor(t.Ink3)
@@ -112,14 +112,14 @@ func (a *App) straysSection(c *ui.Context, t theme.Tokens) {
 		switch {
 		case a.projects.straysFail != "":
 			ui.Text(c, a.projects.straysFail).FontSize(theme.TextMicro).TextColor(t.Red).
-				Padding(2, 4).MaxLines(3)
+				Padding(4, 4).MaxLines(3)
 			return
 		case a.projects.straysBusy && len(a.projects.strays) == 0:
-			ui.Text(c, i18n.T("loading")).FontSize(theme.TextMicro).TextColor(t.Ink3).Padding(2, 4)
+			ui.Text(c, i18n.T("loading")).FontSize(theme.TextMicro).TextColor(t.Ink3).Padding(4, 4)
 			return
 		case len(a.projects.strays) == 0:
 			ui.Text(c, i18n.T("straysNone")).FontSize(theme.TextMicro).TextColor(t.Ink3).
-				Padding(2, 4).MaxLines(3)
+				Padding(4, 4).MaxLines(3)
 			return
 		}
 		rows := a.projects.strays
@@ -132,17 +132,17 @@ func (a *App) straysSection(c *ui.Context, t theme.Tokens) {
 // strayRow is one checkout. The branch is the name; the line under it says what
 // adopting it would walk into.
 func (a *App) strayRow(c *ui.Context, t theme.Tokens, row protocol.Worktree) {
-	line := ui.Row(c).FillWidth().Height(44).Padding(2, 6).Gap(8).AlignItems(ui.Center).
+	line := ui.Row(c).FillWidth().Height(44).Padding(4, 8).Gap(8).AlignItems(ui.Center).
 		Radius(theme.RadiusControl)
 	if line.Hovered() {
 		line = line.Background(t.Hover)
 	}
 	line.Children(func() {
 		ui.Icon(c, icons.Folder).Size(12, 12).TextColor(t.Ink3)
-		ui.Column(c).Grow(1).Gap(2).Children(func() {
+		ui.Column(c).Grow(1).Gap(4).Children(func() {
 			ui.Text(c, row.Branch).Font(monoFont).FontSize(theme.TextRow).FontWeight(500).
 				TextColor(t.Ink).MaxLines(1)
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				if row.ConversationID != nil {
 					ui.Text(c, i18n.TF("strayOwner", map[string]any{"conv": *row.ConversationID})).
 						FontSize(theme.TextMicro).TextColor(t.Ink3).MaxLines(1)
@@ -169,7 +169,7 @@ func (a *App) strayRow(c *ui.Context, t theme.Tokens, row protocol.Worktree) {
 		if busy {
 			label = i18n.T("loading")
 		}
-		btn := ui.ButtonBase(c).Height(22).Radius(theme.RadiusChip).Padding(0, 6).
+		btn := ui.ButtonBase(c).Height(22).Radius(theme.RadiusChip).Padding(0, 8).
 			Cursor(ui.CursorPointer).Tooltip(i18n.T("strayAdoptTip"))
 		btn.Children(func() {
 			ui.Text(c, label).FontSize(theme.TextMicro).FontWeight(500).TextColor(t.Ink3)

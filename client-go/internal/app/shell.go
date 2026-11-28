@@ -137,7 +137,7 @@ func (a *App) paneHeader(c *ui.Context, t theme.Tokens) {
 		if !a.online {
 			ui.Icon(c, icons.AlertTriangle).Size(11, 11).TextColor(t.Destructive)
 			ui.Text(c, i18n.T("loadFailed")).FontSize(theme.TextSmall).TextColor(t.MutedFg).MaxLines(1)
-			retry := ui.ButtonBase(c).Radius(theme.RadiusChip).Padding(2, 8).Cursor(ui.CursorPointer)
+			retry := ui.ButtonBase(c).Radius(theme.RadiusChip).Padding(4, 8).Cursor(ui.CursorPointer)
 			retry.Children(func() {
 				ui.Text(c, i18n.T("retry")).FontSize(theme.TextSmall).TextColor(t.Primary)
 			})
@@ -214,7 +214,7 @@ func (a *App) statusStrip(c *ui.Context, t theme.Tokens) {
 	}
 	ui.Column(c).FillWidth().Padding(0, gutter, 0, gutter).Gap(4).Children(func() {
 		if running {
-			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, icons.Clock).Size(10, 10).TextColor(t.MutedFg)
 				ui.Text(c, i18n.TF("runElapsed", map[string]any{"t": shortDuration(elapsed)})).
 					FontSize(theme.TextMicro).TextColor(t.MutedFg)
@@ -222,7 +222,7 @@ func (a *App) statusStrip(c *ui.Context, t theme.Tokens) {
 		}
 		for index, item := range inbox {
 			if index == queueRows {
-				ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.Icon(c, icons.Clock).Size(10, 10).TextColor(t.MutedFg)
 					ui.Text(c, i18n.TF("queueMore", map[string]any{"n": len(inbox) - index})).
 						FontSize(theme.TextMicro).TextColor(t.MutedFg)
@@ -233,7 +233,7 @@ func (a *App) statusStrip(c *ui.Context, t theme.Tokens) {
 			if text == "" {
 				text = i18n.T("queueUntitled")
 			}
-			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 				// A chip names what the line is; the words after it are the
 				// message. Same shape as a tool chip, so a queued turn reads as
 				// something that will happen rather than as a passing note.
@@ -241,7 +241,7 @@ func (a *App) statusStrip(c *ui.Context, t theme.Tokens) {
 				if item.Mode == "steer" {
 					label = i18n.T("queueSteer")
 				}
-				chip := ui.Row(c).Height(20).Radius(theme.RadiusChip).Padding(0, 6).
+				chip := ui.Row(c).Height(20).Radius(theme.RadiusChip).Padding(0, 8).
 					AlignItems(ui.Center).Background(t.Field)
 				chip.Children(func() {
 					ui.Text(c, label).FontSize(theme.TextSmall).FontWeight(500).TextColor(t.Ink2)
@@ -256,7 +256,7 @@ func (a *App) statusStrip(c *ui.Context, t theme.Tokens) {
 			if a.noticeOK {
 				color, icon = t.MutedFg, icons.Check
 			}
-			ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, icon).Size(10, 10).TextColor(color)
 				ui.Text(c, a.notice).FontSize(theme.TextMicro).TextColor(color).MaxLines(2)
 			})

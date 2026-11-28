@@ -221,18 +221,18 @@ func (a *App) projectsHeader(c *ui.Context, t theme.Tokens) {
 }
 
 func (a *App) projectList(c *ui.Context, t theme.Tokens) {
-	ui.Column(c).FillWidth().Padding(4, 6).Gap(2).Children(func() {
+	ui.Column(c).FillWidth().Padding(4, 8).Gap(4).Children(func() {
 		switch {
 		case a.projects.failed != "":
 			ui.Text(c, a.projects.failed).FontSize(theme.TextMicro).TextColor(t.Destructive).
-				Padding(6, 6).MaxLines(4)
+				Padding(8, 8).MaxLines(4)
 			return
 		case !a.projects.loaded:
-			ui.Text(c, i18n.T("loading")).FontSize(theme.TextMicro).TextColor(t.MutedFg).Padding(6, 6)
+			ui.Text(c, i18n.T("loading")).FontSize(theme.TextMicro).TextColor(t.MutedFg).Padding(8, 8)
 			return
 		case len(a.projects.items) == 0:
 			ui.Text(c, i18n.T("projectEmpty")).FontSize(theme.TextMicro).TextColor(t.MutedFg).
-				Padding(6, 6).MaxLines(4)
+				Padding(8, 8).MaxLines(4)
 			return
 		}
 		for _, p := range a.projects.items {
@@ -246,7 +246,7 @@ func (a *App) projectList(c *ui.Context, t theme.Tokens) {
 // project that was added by hand forgets it. The built-in sandbox has no ×,
 // because a bridge with no project at all has nowhere to put a chat.
 func (a *App) projectRow(c *ui.Context, t theme.Tokens, p protocol.Project) {
-	row := ui.Row(c).FillWidth().Height(38).Padding(0, 8).Radius(theme.RadiusChip).Gap(6).
+	row := ui.Row(c).FillWidth().Height(38).Padding(0, 8).Radius(theme.RadiusChip).Gap(8).
 		AlignItems(ui.Center).Cursor(ui.CursorPointer)
 	// The × only exists under the pointer, so a list of projects does not read
 	// as a list of delete buttons.
@@ -257,7 +257,7 @@ func (a *App) projectRow(c *ui.Context, t theme.Tokens, p protocol.Project) {
 	row.OnClick(func() { a.openProjectChat(p) })
 	row.Children(func() {
 		ui.Icon(c, icons.Folder).Size(12, 12).TextColor(t.MutedFg)
-		ui.Column(c).Grow(1).Shrink(1).Gap(2).Children(func() {
+		ui.Column(c).Grow(1).Shrink(1).Gap(4).Children(func() {
 			name := p.Name
 			if p.Builtin {
 				name += " · " + i18n.T("projectBuiltin")
@@ -284,9 +284,9 @@ func (a *App) projectRow(c *ui.Context, t theme.Tokens, p protocol.Project) {
 }
 
 func (a *App) projectsFooter(c *ui.Context, t theme.Tokens) {
-	ui.Column(c).FillWidth().Padding(8, 12, 10, 12).Gap(6).Children(func() {
+	ui.Column(c).FillWidth().Padding(8, 12, 12, 12).Gap(8).Children(func() {
 		ui.Text(c, i18n.T("projectAddHint")).FontSize(theme.TextMicro).TextColor(t.MutedFg).MaxLines(2)
-		ui.Row(c).FillWidth().Gap(6).Children(func() {
+		ui.Row(c).FillWidth().Gap(8).Children(func() {
 			field := ui.TextInputBase(c, &a.projects.path).FontSize(theme.TextSmall).Height(26).
 				Padding(0, 8).Radius(theme.RadiusChip).Background(t.SidebarAccent).
 				Placeholder(i18n.T("projectAddPlaceholder"))
@@ -309,7 +309,7 @@ func (a *App) writeButtonIn(c *ui.Context, t theme.Tokens, label string, busy bo
 	if busy {
 		label = i18n.T("projectAdding")
 	}
-	btn := ui.ButtonBase(c).Height(26).Padding(0, 10).Radius(theme.RadiusChip).
+	btn := ui.ButtonBase(c).Height(26).Padding(0, 12).Radius(theme.RadiusChip).
 		Justify(ui.Center).AlignItems(ui.Center)
 	if busy {
 		btn = btn.Background(t.Secondary)

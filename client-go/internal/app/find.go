@@ -178,7 +178,7 @@ func (a *App) findBar(c *ui.Context, t theme.Tokens) {
 			AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, icons.Search).Size(13, 13).TextColor(t.Ink3)
 			field := ui.TextInputBase(c, &a.find.query).FontSize(theme.TextBody).Height(30).Grow(1).
-				Padding(0, 10).Radius(theme.RadiusControl).Background(t.Field).
+				Padding(0, 12).Radius(theme.RadiusControl).Background(t.Field).
 				Border(1, t.LineSoft).Placeholder(i18n.T("findPlaceholder"))
 			if a.find.focus {
 				a.find.focus = false

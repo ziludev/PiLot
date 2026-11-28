@@ -351,7 +351,7 @@ func (a *App) taskDetailDialog(c *ui.Context, t theme.Tokens) {
 		return
 	}
 	ui.Modal(c, &a.detail.open, func() {
-		ui.Column(c).Width(460).Padding(14).Gap(12).Radius(theme.RadiusWindow).MaxHeight(taskDialogMaxHeight).
+		ui.Column(c).Width(460).Padding(16).Gap(12).Radius(theme.RadiusWindow).MaxHeight(taskDialogMaxHeight).
 			Background(t.Surface).Border(1, t.Line).
 			Shadow(0, 12, 40, 0, ui.RGBA(0, 0, 0, 0.22)).Children(func() {
 			title := a.detailTitle()
@@ -507,7 +507,7 @@ func (a *App) taskStateBadge(c *ui.Context, t theme.Tokens) {
 	}
 	label, color := taskStatusLabel(t, a.detail.task)
 	ui.Text(c, label).FontSize(theme.TextMicro).FontWeight(600).TextColor(color).
-		Height(20).Padding(0, 6).Radius(theme.RadiusChip).Background(t.Field)
+		Height(20).Padding(0, 8).Radius(theme.RadiusChip).Background(t.Field)
 }
 
 // taskFacts is the four answers a task's header should give: what kind, which
@@ -542,7 +542,7 @@ func (a *App) taskFacts(c *ui.Context, t theme.Tokens, task *api.TaskDetail) {
 }
 
 func (a *App) fact(c *ui.Context, t theme.Tokens, label, value string) {
-	ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Start).Children(func() {
+	ui.Row(c).FillWidth().Gap(12).AlignItems(ui.Start).Children(func() {
 		ui.Text(c, label).FontSize(theme.TextMicro).TextColor(t.Ink3).Width(66)
 		ui.Text(c, value).FontSize(theme.TextSmall).TextColor(t.Ink).MaxLines(2).Grow(1)
 	})
@@ -702,7 +702,7 @@ func (a *App) taskStages(c *ui.Context, t theme.Tokens, task *api.TaskDetail) {
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			// Indented to where the stage titles start, so the heading names the
 			// list under it instead of sitting 18 points out in the margin.
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(0, 0, 0, 18).Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(0, 0, 0, 20).Children(func() {
 				ui.Text(c, i18n.T("taskSteps")).FontSize(theme.TextMicro).TextColor(t.Ink3)
 				if a.anyClickable(rows) {
 					// The dot keeps the hint from reading as one sentence with the label
@@ -720,7 +720,7 @@ func (a *App) taskStages(c *ui.Context, t theme.Tokens, task *api.TaskDetail) {
 			clickable := len(row.steps) > 0 && row.conv != 0 && !row.inline
 			// Left padding only: the right padding kept this row's content on 799
 			// while every other column in the dialog ended on 803.
-			line := ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Height(22).Radius(theme.RadiusChip).Padding(0, 4)
+			line := ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Height(22).Radius(theme.RadiusChip).Padding(0, 4)
 			if clickable {
 				line = line.Cursor(ui.CursorPointer)
 				if row.open {
@@ -867,7 +867,7 @@ func (a *App) taskStepList(c *ui.Context, t theme.Tokens, steps []api.TaskLogSte
 		more += len(kept) - shown
 		kept = kept[len(kept)-shown:]
 	}
-	ui.Column(c).FillWidth().Gap(2).Padding(0, 0, 0, 18).Children(func() {
+	ui.Column(c).FillWidth().Gap(4).Padding(0, 0, 0, 20).Children(func() {
 		for _, step := range kept {
 			a.taskStepRow(c, t, step)
 		}
@@ -884,7 +884,7 @@ func (a *App) taskStepList(c *ui.Context, t theme.Tokens, steps []api.TaskLogSte
 func (a *App) taskStepRow(c *ui.Context, t theme.Tokens, step api.TaskLogStep) {
 	openable := step.Kind == "tool" && (step.Args != "" || step.Output != "")
 	open := openable && a.detail.stepOpen[step.ID]
-	line := ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Start)
+	line := ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Start)
 	if openable {
 		line = line.Cursor(ui.CursorPointer)
 		line.OnClick(func() {
@@ -932,12 +932,12 @@ func (a *App) taskStepRow(c *ui.Context, t theme.Tokens, step api.TaskLogStep) {
 	}
 	// Indented to where the tool's name starts, so the blocks read as part of
 	// the row they belong to rather than as another step.
-	ui.Column(c).FillWidth().Gap(4).Padding(2, 0, 2, 32).Children(func() {
+	ui.Column(c).FillWidth().Gap(4).Padding(4, 0, 4, 32).Children(func() {
 		if step.Args != "" {
 			ui.Text(c, i18n.T("taskStepArgs")).FontSize(theme.TextFine).TextColor(t.Ink3)
 			ui.Text(c, clipLines(step.Args, 10)).Font(monoFont).FontSize(theme.TextFine).
 				TextColor(t.Ink3).MaxLines(10).FillWidth().
-				Padding(6).Radius(theme.RadiusChip).Background(t.Field)
+				Padding(8).Radius(theme.RadiusChip).Background(t.Field)
 		}
 		if step.Output != "" {
 			label, color := i18n.T("taskStepOutput"), t.Ink3
@@ -947,7 +947,7 @@ func (a *App) taskStepRow(c *ui.Context, t theme.Tokens, step api.TaskLogStep) {
 			ui.Text(c, label).FontSize(theme.TextFine).TextColor(color)
 			ui.Text(c, clipLines(step.Output, 12)).Font(monoFont).FontSize(theme.TextFine).
 				TextColor(t.Ink3).MaxLines(12).FillWidth().
-				Padding(6).Radius(theme.RadiusChip).Background(t.Field)
+				Padding(8).Radius(theme.RadiusChip).Background(t.Field)
 		}
 	})
 }

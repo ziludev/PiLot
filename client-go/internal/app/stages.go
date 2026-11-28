@@ -88,7 +88,7 @@ func (a *App) stageBar(c *ui.Context, t theme.Tokens) {
 		height += 22
 	}
 	ui.Column(c).FillWidth().Height(height + 1).Background(t.Surface).Children(func() {
-		ui.Row(c).FillWidth().Height(30).Padding(0, 14).Gap(10).AlignItems(ui.Center).
+		ui.Row(c).FillWidth().Height(30).Padding(0, 16).Gap(12).AlignItems(ui.Center).
 			Children(func() {
 				if a.stageOpen || !attention {
 					for index, step := range a.stageStrip.Stages {
@@ -109,7 +109,7 @@ func (a *App) stageBar(c *ui.Context, t theme.Tokens) {
 			ui.Box(c).FillWidth().Height(1).Background(t.Line)
 			return
 		}
-		ui.Row(c).FillWidth().Height(22).Padding(0, 14, 4, 14).Gap(8).
+		ui.Row(c).FillWidth().Height(22).Padding(0, 16, 4, 16).Gap(8).
 			AlignItems(ui.Center).Children(func() {
 			if note != "" {
 				ui.Text(c, note).FontSize(theme.TextMicro).TextColor(t.Ink3).

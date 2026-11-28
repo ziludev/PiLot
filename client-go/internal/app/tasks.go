@@ -179,7 +179,7 @@ func (a *App) railTaskRow(c *ui.Context, t theme.Tokens, row railRow) {
 	// Beautiful UI's TaskRows: 44 tall, a 24px badge, the name at 13 medium,
 	// the amount right-aligned in tabular figures, and one pill for the state.
 	item := ui.ButtonBase(c).FillWidth().Height(44).Radius(theme.RadiusControl).Padding(4, 8).
-		Cursor(ui.CursorPointer).Gap(10).AlignItems(ui.Center).
+		Cursor(ui.CursorPointer).Gap(12).AlignItems(ui.Center).
 		OnClick(func() { a.openTaskDetail(row.task.ID) })
 	if item.Hovered() {
 		item = item.Background(t.Hover)
@@ -214,7 +214,7 @@ func (a *App) railTaskRow(c *ui.Context, t theme.Tokens, row railRow) {
 			}
 			ui.Icon(c, tone.icon).Size(14, 14).TextColor(tone.color)
 		})
-		ui.Column(c).Grow(1).Gap(2).Children(func() {
+		ui.Column(c).Grow(1).Gap(4).Children(func() {
 			ui.Text(c, name).FontSize(theme.TextBody).FontWeight(500).TextColor(t.Ink).MaxLines(1)
 			if sub != "" {
 				ui.Text(c, sub).FontSize(theme.TextMicro).TextColor(t.Ink3).MaxLines(1)
@@ -289,7 +289,7 @@ func (a *App) taskTableFoot(c *ui.Context, t theme.Tokens) {
 		}
 	}
 	ui.Box(c).FillWidth().Height(1).Background(t.Line)
-	ui.Row(c).FillWidth().Height(30).Padding(0, 8).Gap(6).AlignItems(ui.Center).
+	ui.Row(c).FillWidth().Height(30).Padding(0, 8).Gap(8).AlignItems(ui.Center).
 		Background(t.Inset).Children(func() {
 		ui.Text(c, i18n.TF("taskSum", map[string]any{"n": len(a.tasks)})).
 			FontSize(theme.TextSmall).FontWeight(500).TextColor(t.Ink2).Grow(1).MaxLines(1)
@@ -327,7 +327,7 @@ func (a *App) taskFilterRow(c *ui.Context, t theme.Tokens) {
 	if a.railW <= taskSegNarrow {
 		perRow = 2
 	}
-	track := ui.Column(c).FillWidth().Padding(2).Gap(2).
+	track := ui.Column(c).FillWidth().Padding(4).Gap(4).
 		Radius(theme.RadiusControl).Background(t.Hover)
 	track.Children(func() {
 		for start := 0; start < len(segments); start += perRow {
@@ -359,7 +359,7 @@ func (a *App) taskTableHead(c *ui.Context, t theme.Tokens) {
 // taskSegmentRow draws one line of the filter: each segment grows equally, so
 // the row is as wide as the rail and no wider.
 func (a *App) taskSegmentRow(c *ui.Context, t theme.Tokens, segments []taskSegment) {
-	ui.Row(c).FillWidth().Height(24).Gap(2).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).FillWidth().Height(24).Gap(4).AlignItems(ui.Center).Children(func() {
 		for _, segment := range segments {
 			segment := segment
 			active := a.taskFilter == segment.state

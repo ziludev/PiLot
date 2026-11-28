@@ -163,13 +163,13 @@ func (a *App) mergeReasonText(status, message string) string {
 
 // mergeBody is the tab.
 func (a *App) mergeBody(c *ui.Context, t theme.Tokens) {
-	ui.Column(c).FillWidth().Grow(1).Padding(4, 10).Gap(10).Children(func() {
+	ui.Column(c).FillWidth().Grow(1).Padding(4, 12).Gap(12).Children(func() {
 		if a.changes.mrFailed != "" {
 			ui.Text(c, a.changes.mrFailed).FontSize(theme.TextSmall).TextColor(t.Red).
 				Padding(4, 0).MaxLines(4)
 		}
 		if a.changes.mrBusy {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Spinner(c).Size(12, 12).TextColor(t.Ink3)
 				ui.Text(c, i18n.T("loading")).FontSize(theme.TextSmall).TextColor(t.Ink3)
 			})
@@ -216,7 +216,7 @@ func (a *App) mergeCreateForm(c *ui.Context, t theme.Tokens) {
 			FontSize(theme.TextSmall).Placeholder(i18n.T("mrTitle")).TextColor(t.Ink)
 		field.OnSubmit(func() { a.createMR() })
 	})
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		a.mergeFlag(c, t, "mrDraft", &a.changes.mrDraftTitle)
 		ui.Spacer(c)
 		a.mergeAction(c, t, i18n.T("mrCreate"), func() { a.createMR() })
@@ -232,7 +232,7 @@ func (a *App) mergeCreateForm(c *ui.Context, t theme.Tokens) {
 var openExternal = mygo.Shell.OpenExternal
 
 func (a *App) mergeCard(c *ui.Context, t theme.Tokens, mr *protocol.MergeRequest) {
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, "!"+itoa(mr.IID)).Font(monoFont).FontSize(theme.TextSmall).TextColor(t.Ink3)
 		ui.Text(c, mr.State).FontSize(theme.TextMicro).TextColor(t.Ink3)
 		if mr.Draft {
@@ -241,7 +241,7 @@ func (a *App) mergeCard(c *ui.Context, t theme.Tokens, mr *protocol.MergeRequest
 	})
 	ui.Text(c, mr.Title).FontSize(theme.TextBody).FontWeight(500).TextColor(t.Ink).MaxLines(3)
 
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, mr.Source).Font(monoFont).FontSize(theme.TextMicro).TextColor(t.Ink2).MaxLines(1)
 		ui.Text(c, "→").FontSize(theme.TextMicro).TextColor(t.Ink3)
 		ui.Text(c, mr.Target).Font(monoFont).FontSize(theme.TextMicro).TextColor(t.Ink2).MaxLines(1)
@@ -264,7 +264,7 @@ func (a *App) mergeCard(c *ui.Context, t theme.Tokens, mr *protocol.MergeRequest
 		}
 	})
 
-	ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		if mr.WebURL != "" {
 			url := mr.WebURL
 			a.mergeAction(c, t, i18n.T("mrOpenPage"), func() { openExternal(url) })
@@ -278,7 +278,7 @@ func (a *App) mergeCard(c *ui.Context, t theme.Tokens, mr *protocol.MergeRequest
 
 // mergeFlag is a checkbox the width of its label: a small box, then the word.
 func (a *App) mergeFlag(c *ui.Context, t theme.Tokens, key string, on *bool) {
-	ui.ButtonBase(c).Height(22).Radius(theme.RadiusChip).Padding(0, 6).Gap(6).
+	ui.ButtonBase(c).Height(22).Radius(theme.RadiusChip).Padding(0, 8).Gap(8).
 		AlignItems(ui.Center).Cursor(ui.CursorPointer).OnClick(func() {
 		*on = !*on
 		a.invalidate()
@@ -307,7 +307,7 @@ func (a *App) mergeSecondaryAction(c *ui.Context, t theme.Tokens, label string, 
 }
 
 func (a *App) mergeButton(c *ui.Context, t theme.Tokens, label string, primary bool, click func()) {
-	btn := ui.ButtonBase(c).Height(24).Radius(theme.RadiusControl).Padding(0, 10).
+	btn := ui.ButtonBase(c).Height(24).Radius(theme.RadiusControl).Padding(0, 12).
 		AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer).OnClick(click)
 	if primary {
 		btn = btn.Background(t.Brand)

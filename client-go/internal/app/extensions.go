@@ -141,7 +141,7 @@ func extLines(rows []protocol.Extension) []extLine {
 }
 
 func (a *App) extensionsBody(c *ui.Context, t theme.Tokens) {
-	ui.Column(c).FillWidth().Grow(1).Padding(0, 8, 10, 8).Gap(6).Children(func() {
+	ui.Column(c).FillWidth().Grow(1).Padding(0, 8, 12, 8).Gap(8).Children(func() {
 		lines := extLines(a.ext.items)
 		on := 0
 		for _, row := range a.ext.items {
@@ -149,7 +149,7 @@ func (a *App) extensionsBody(c *ui.Context, t theme.Tokens) {
 				on++
 			}
 		}
-		ui.Row(c).Height(22).Padding(0, 4).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Height(22).Padding(0, 4).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, itoa(len(a.ext.items))).FontSize(theme.TextMicro).FontWeight(600).
 				TextColor(t.Ink3)
 			ui.Text(c, i18n.T("extEnabledCount")).FontSize(theme.TextMicro).TextColor(t.Ink3)
@@ -165,18 +165,18 @@ func (a *App) extensionsBody(c *ui.Context, t theme.Tokens) {
 		switch {
 		case a.ext.failed != "":
 			ui.Text(c, a.ext.failed).FontSize(theme.TextMicro).TextColor(t.Red).
-				Padding(2, 4).MaxLines(3)
+				Padding(4, 4).MaxLines(3)
 			return
 		case a.ext.conv == 0:
 			ui.Text(c, i18n.T("extNoChat")).FontSize(theme.TextMicro).TextColor(t.Ink3).
-				Padding(2, 4).MaxLines(3)
+				Padding(4, 4).MaxLines(3)
 			return
 		case a.ext.busy && len(a.ext.items) == 0:
-			ui.Text(c, i18n.T("loading")).FontSize(theme.TextMicro).TextColor(t.Ink3).Padding(2, 4)
+			ui.Text(c, i18n.T("loading")).FontSize(theme.TextMicro).TextColor(t.Ink3).Padding(4, 4)
 			return
 		case len(a.ext.items) == 0:
 			ui.Text(c, i18n.T("extNone")).FontSize(theme.TextMicro).TextColor(t.Ink3).
-				Padding(2, 4).MaxLines(3)
+				Padding(4, 4).MaxLines(3)
 			return
 		}
 		ui.List(c, &a.ext.list, len(lines), func(index int) {
@@ -199,7 +199,7 @@ func (a *App) extensionGroup(c *ui.Context, t theme.Tokens, label string) {
 			count++
 		}
 	}
-	ui.Row(c).FillWidth().Height(28).Padding(4, 6, 2, 6).Gap(6).AlignItems(ui.Center).
+	ui.Row(c).FillWidth().Height(28).Padding(4, 8, 4, 8).Gap(8).AlignItems(ui.Center).
 		Children(func() {
 			ui.Text(c, label).FontSize(theme.TextMicro).FontWeight(600).TextColor(t.Ink3)
 			ui.Text(c, itoa(count)).FontSize(theme.TextMicro).TextColor(t.Ink3).Opacity(0.8)
@@ -208,7 +208,7 @@ func (a *App) extensionGroup(c *ui.Context, t theme.Tokens, label string) {
 
 // extensionRow is one extension: its name, what it brings, and the switch.
 func (a *App) extensionRow(c *ui.Context, t theme.Tokens, row protocol.Extension) {
-	line := ui.Row(c).FillWidth().Height(40).Padding(4, 6).Gap(8).AlignItems(ui.Center).
+	line := ui.Row(c).FillWidth().Height(40).Padding(4, 8).Gap(8).AlignItems(ui.Center).
 		Radius(theme.RadiusControl)
 	if line.Hovered() && row.Fixed == "" {
 		line = line.Background(t.Hover)
@@ -218,7 +218,7 @@ func (a *App) extensionRow(c *ui.Context, t theme.Tokens, row protocol.Extension
 		if !row.Enabled {
 			nameColor = t.Ink3
 		}
-		ui.Column(c).Grow(1).Gap(2).Children(func() {
+		ui.Column(c).Grow(1).Gap(4).Children(func() {
 			ui.Text(c, row.Name).FontSize(theme.TextRow).FontWeight(500).
 				TextColor(nameColor).MaxLines(1)
 			detail := itoa(len(row.Tools)) + i18n.T("extTools")
@@ -238,7 +238,7 @@ func (a *App) extensionRow(c *ui.Context, t theme.Tokens, row protocol.Extension
 // extensionSwitch is the one control on the row: a track with a knob, dark when
 // on. A switch mid-flight says so by dimming rather than by moving early.
 func (a *App) extensionSwitch(c *ui.Context, t theme.Tokens, on, busy bool, onClick func()) {
-	track := ui.ButtonBase(c).Width(30).Height(18).Radius(9).Padding(2).
+	track := ui.ButtonBase(c).Width(30).Height(18).Radius(9).Padding(4).
 		AlignItems(ui.Center).Cursor(ui.CursorPointer).Tooltip(i18n.T("extToggleTip"))
 	justify := ui.Start
 	if on {

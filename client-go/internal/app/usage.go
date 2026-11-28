@@ -85,7 +85,7 @@ func (a *App) usageDialog(c *ui.Context, t theme.Tokens) {
 		return
 	}
 	ui.Modal(c, &a.usage.open, func() {
-		ui.Column(c).Width(460).Padding(14).Gap(12).Radius(theme.RadiusWindow).
+		ui.Column(c).Width(460).Padding(16).Gap(12).Radius(theme.RadiusWindow).
 			Background(t.Surface).Border(1, t.Line).
 			Shadow(0, 12, 40, 0, ui.RGBA(0, 0, 0, 0.22)).Children(func() {
 			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
@@ -132,7 +132,7 @@ func (a *App) usageGrid(c *ui.Context, t theme.Tokens) {
 		// Weekday labels: every other row, because seven labels next to 17-point
 		// squares is more ink than grid. They sit on the same 20-point pitch as
 		// the squares, or the column drifts against the rows it names.
-		ui.Column(c).Gap(4).Padding(0, 0, 0, 2).Children(func() {
+		ui.Column(c).Gap(4).Padding(0, 0, 0, 4).Children(func() {
 			for row := 0; row < 7; row++ {
 				label := ""
 				switch row {
@@ -204,7 +204,7 @@ func (a *App) usageTotals(c *ui.Context, t theme.Tokens) {
 			best = day
 		}
 	}
-	ui.Row(c).FillWidth().Gap(18).Padding(0, 0, 0, 2).Children(func() {
+	ui.Row(c).FillWidth().Gap(20).Padding(0, 0, 0, 4).Children(func() {
 		a.usageStat(c, t, i18n.T("usageCost"), dollars(total))
 		a.usageStat(c, t, i18n.T("usageTokens"), compactTokens(tokens))
 		if best.Date != "" {
@@ -214,7 +214,7 @@ func (a *App) usageTotals(c *ui.Context, t theme.Tokens) {
 }
 
 func (a *App) usageStat(c *ui.Context, t theme.Tokens, label, value string) {
-	ui.Column(c).Gap(2).Children(func() {
+	ui.Column(c).Gap(4).Children(func() {
 		ui.Text(c, label).FontSize(theme.TextMicro).TextColor(t.Ink3)
 		ui.Text(c, value).FontSize(theme.TextSmall).FontWeight(600).TextColor(t.Ink)
 	})

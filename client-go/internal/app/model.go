@@ -409,7 +409,7 @@ func (a *App) modelChip(c *ui.Context, t theme.Tokens) {
 	}
 	// The prompt bar's model control: the name at 12 medium, a small chevron,
 	// no chip around it — hover is what says it is pressable.
-	button := ui.ButtonBase(c).Height(28).Radius(theme.RadiusControl).Padding(0, 6).Gap(2).
+	button := ui.ButtonBase(c).Height(28).Radius(theme.RadiusControl).Padding(0, 8).Gap(4).
 		AlignItems(ui.Center).Cursor(ui.CursorPointer).Tooltip(i18n.T("model"))
 	if a.pick.open || button.Hovered() {
 		button = button.Background(t.Hover)
@@ -449,7 +449,7 @@ func (a *App) modelDialog(c *ui.Context, t theme.Tokens) {
 			// The filter is a field of its own: a modal whose only input is
 			// invisible looks like a list that answers nothing.
 			field := ui.Row(c).FillWidth().Height(32).Radius(theme.RadiusControl).
-				Padding(0, 8).Gap(6).Background(t.Field).Border(1, t.LineSoft).
+				Padding(0, 8).Gap(8).Background(t.Field).Border(1, t.LineSoft).
 				AlignItems(ui.Center)
 			field.Children(func() {
 				ui.Icon(c, icons.Search).Size(12, 12).TextColor(t.Ink3)
@@ -524,7 +524,7 @@ func (a *App) modelRow(c *ui.Context, t theme.Tokens, entry protocol.ModelEntry,
 // models are folded under it.
 func (a *App) pickHeaderRow(c *ui.Context, t theme.Tokens, row pickRow) {
 	key := row.key
-	ui.ButtonBase(c).FillWidth().Height(26).Radius(theme.RadiusChip).Padding(0, 6).Gap(6).
+	ui.ButtonBase(c).FillWidth().Height(26).Radius(theme.RadiusChip).Padding(0, 8).Gap(8).
 		AlignItems(ui.Center).Cursor(ui.CursorPointer).
 		OnClick(func() { a.togglePick(key) }).Children(func() {
 		icon := icons.ChevronRight
@@ -572,7 +572,7 @@ func (a *App) levelSlider(c *ui.Context, t theme.Tokens) {
 	// Chips, not a slider: the levels are a handful of named steps, and a
 	// track that starts near black reads as a rule across the panel rather than
 	// as a control. One chip per level, the current one filled with ink.
-	ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Padding(4, 2).Children(func() {
+	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Padding(4, 4).Children(func() {
 		ui.Text(c, i18n.T("thinking")).FontSize(theme.TextMicro).TextColor(t.Ink3)
 		ui.Spacer(c)
 		levels := entry.ThinkingLevels

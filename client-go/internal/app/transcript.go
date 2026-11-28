@@ -119,9 +119,9 @@ func (a *App) transcriptView(c *ui.Context, t theme.Tokens) {
 	}
 	if th.failed {
 		convID := a.active
-		ui.Row(c).Grow(1).FillWidth().Justify(ui.Center).AlignItems(ui.Center).Gap(6).Children(func() {
+		ui.Row(c).Grow(1).FillWidth().Justify(ui.Center).AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Text(c, i18n.T("loadFailed")).FontSize(theme.TextRow).TextColor(t.Red)
-			retry := ui.ButtonBase(c).Radius(theme.RadiusChip).Padding(2, 8).Cursor(ui.CursorPointer)
+			retry := ui.ButtonBase(c).Radius(theme.RadiusChip).Padding(4, 8).Cursor(ui.CursorPointer)
 			retry.Children(func() {
 				ui.Text(c, i18n.T("retry")).FontSize(theme.TextSmall).FontWeight(500).TextColor(t.Brand)
 			})
@@ -217,7 +217,7 @@ func (a *App) dividerRow(convID int, rows []threadRow) int {
 // newLine is the rule between what the reader has seen and what arrived while
 // they were in another chat.
 func (a *App) newLine(c *ui.Context, t theme.Tokens) {
-	ui.Row(c).FillWidth().Padding(10, 0).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).FillWidth().Padding(12, 0).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Box(c).Grow(1).Height(1).Background(t.Destructive.Alpha(0.45))
 		ui.Text(c, i18n.T("newHere")).FontSize(theme.TextFine).TextColor(t.Destructive)
 		ui.Box(c).Grow(1).Height(1).Background(t.Destructive.Alpha(0.45))
@@ -236,7 +236,7 @@ func (a *App) jumpToLatest(c *ui.Context, t theme.Tokens, rows int) {
 		return
 	}
 	pill := ui.ButtonBase(c).Absolute().Right(24).Bottom(12).Height(26).Radius(13).
-		Padding(0, 10).Gap(4).AlignItems(ui.Center).Background(t.Card).
+		Padding(0, 12).Gap(4).AlignItems(ui.Center).Background(t.Card).
 		Border(1, t.Border).Cursor(ui.CursorPointer).Tooltip(i18n.T("jumpLatest"))
 	pill.Children(func() {
 		ui.Icon(c, icons.ChevronDown).Size(11, 11).TextColor(t.Foreground)
@@ -290,7 +290,7 @@ func (a *App) threadRow(c *ui.Context, t theme.Tokens, row threadRow) {
 // dayRow is the rule between two days of a conversation: a hairline either
 // side of the date, so the eye reads a break rather than a heading.
 func (a *App) dayRow(c *ui.Context, t theme.Tokens, row threadRow) {
-	ui.Row(c).FillWidth().Padding(12, 0).Gap(10).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).FillWidth().Padding(12, 0).Gap(12).AlignItems(ui.Center).Children(func() {
 		ui.Box(c).Height(1).Grow(1).Background(t.Line)
 		ui.Text(c, row.text).FontSize(theme.TextMicro).FontWeight(500).TextColor(t.Ink3)
 		ui.Box(c).Height(1).Grow(1).Background(t.Line)
@@ -300,14 +300,14 @@ func (a *App) dayRow(c *ui.Context, t theme.Tokens, row threadRow) {
 // userRow is the right-aligned bubble: the user's own words, tinted so they are
 // not mistaken for the agent's.
 func (a *App) userRow(c *ui.Context, t theme.Tokens, row threadRow) {
-	outer := ui.Row(c).FillWidth().Justify(ui.End).Padding(6, 0).Gap(10).AlignItems(ui.Start)
+	outer := ui.Row(c).FillWidth().Justify(ui.End).Padding(8, 0).Gap(12).AlignItems(ui.Start)
 	hovered := outer.Hovered()
 	outer.Children(func() {
 		ui.Column(c).MaxWidth(560).Gap(4).Children(func() {
 			// The user's turn is a filled bubble in the same recessed tone as an
 			// input: a message about to be sent, not a card of its own.
-			bubble := ui.Column(c).Padding(10, 14).Radius(theme.Radius).
-				Background(t.Field).Gap(6)
+			bubble := ui.Column(c).Padding(12, 16).Radius(theme.Radius).
+				Background(t.Field).Gap(8)
 			bubble.Children(func() {
 				a.images(c, row.images, 180, 120)
 				if row.text != "" {
@@ -327,7 +327,7 @@ func (a *App) userRow(c *ui.Context, t theme.Tokens, row threadRow) {
 // assistantRow is full width and has no bubble: the answer belongs to the page,
 // not to a card.
 func (a *App) assistantRow(c *ui.Context, t theme.Tokens, row threadRow) {
-	outer := ui.Row(c).FillWidth().Padding(6, 0).Gap(10).AlignItems(ui.Start)
+	outer := ui.Row(c).FillWidth().Padding(8, 0).Gap(12).AlignItems(ui.Start)
 	hovered := outer.Hovered()
 	outer.Children(func() {
 		if row.lead {
@@ -420,13 +420,13 @@ func (a *App) thinkingRow(c *ui.Context, t theme.Tokens, row threadRow) {
 	}
 	// In the answer's own column: a thought belongs to the message it led to,
 	// not to the middle of the page.
-	ui.Row(c).FillWidth().Padding(6, 0).Gap(10).AlignItems(ui.Start).Children(func() {
+	ui.Row(c).FillWidth().Padding(8, 0).Gap(12).AlignItems(ui.Start).Children(func() {
 		ui.Box(c).Width(avatarSize)
 		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 			// ThinkingState's header: a 16px sparkle, the label at 13 medium in
 			// ink-2, and a chevron that turns over when the trace opens.
 			header := ui.ButtonBase(c).FillWidth().Height(26).Radius(theme.RadiusChip).Padding(0).
-				Justify(ui.Start).Cursor(ui.CursorPointer).Gap(6).AlignItems(ui.Center).
+				Justify(ui.Start).Cursor(ui.CursorPointer).Gap(8).AlignItems(ui.Center).
 				Label(i18n.T("thinking"))
 			header.Children(func() {
 				if open {
@@ -454,7 +454,7 @@ func (a *App) thinkingRow(c *ui.Context, t theme.Tokens, row threadRow) {
 			if open {
 				// A rule down the side, the way a quoted passage is marked: the
 				// trace is read as background, not as the answer.
-				ui.Row(c).FillWidth().Padding(4, 0, 2, 8).Gap(10).AlignItems(ui.Stretch).Children(func() {
+				ui.Row(c).FillWidth().Padding(4, 0, 4, 8).Gap(12).AlignItems(ui.Stretch).Children(func() {
 					ui.Box(c).Width(2).Radius(1).Background(t.Line)
 					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 						markdown.View(c, row.text, a.transcriptMarkdown(t))
@@ -474,11 +474,11 @@ func (a *App) stepsRow(c *ui.Context, t theme.Tokens, row threadRow) {
 	if !seen {
 		open = row.newest
 	}
-	ui.Row(c).FillWidth().Padding(6, 0).Gap(10).AlignItems(ui.Start).Children(func() {
+	ui.Row(c).FillWidth().Padding(8, 0).Gap(12).AlignItems(ui.Start).Children(func() {
 		ui.Box(c).Width(avatarSize)
 		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 			header := ui.ButtonBase(c).FillWidth().Height(26).Radius(theme.RadiusChip).Padding(0).
-				Justify(ui.Start).Cursor(ui.CursorPointer).Gap(6).AlignItems(ui.Center)
+				Justify(ui.Start).Cursor(ui.CursorPointer).Gap(8).AlignItems(ui.Center)
 			header.Children(func() {
 				if open {
 					ui.Icon(c, icons.ChevronDown).Size(12, 12).TextColor(t.Ink3)
@@ -497,7 +497,7 @@ func (a *App) stepsRow(c *ui.Context, t theme.Tokens, row threadRow) {
 				return
 			}
 			groups := groupSteps(row.steps)
-			ui.Column(c).FillWidth().Padding(2, 0, 2, 6).Gap(4).Children(func() {
+			ui.Column(c).FillWidth().Padding(4, 0, 4, 8).Gap(4).Children(func() {
 				// Four calls read at a glance and a table of contents for them is
 				// noise. Past that the run opens on what it used, because `bash
 				// ×16` says more than the sixteen calls under it do — and the last
@@ -515,7 +515,7 @@ func (a *App) stepsRow(c *ui.Context, t theme.Tokens, row threadRow) {
 					}
 					label := stepGroupLabel(group)
 					head := ui.ButtonBase(c).FillWidth().Height(26).Radius(theme.RadiusChip).Padding(0).
-						Justify(ui.Start).Cursor(ui.CursorPointer).Gap(6).AlignItems(ui.Center).Label(label)
+						Justify(ui.Start).Cursor(ui.CursorPointer).Gap(8).AlignItems(ui.Center).Label(label)
 					head.Children(func() {
 						if unfolded {
 							ui.Icon(c, icons.ChevronDown).Size(12, 12).TextColor(t.Ink3)
@@ -577,10 +577,10 @@ func stepGroupLabel(g stepGroup) string {
 // line with its verdict in front, the way a tool call does in assistant-ui's
 // ToolFallback; everything a reader opens the fold for is in the blocks below.
 func (a *App) stepLines(c *ui.Context, t theme.Tokens, steps []step) {
-	ui.Column(c).FillWidth().Gap(6).Children(func() {
+	ui.Column(c).FillWidth().Gap(8).Children(func() {
 		for _, s := range steps {
 			ui.Column(c).FillWidth().Gap(4).Children(func() {
-				ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 					if !s.thinking {
 						a.stepsStatusIcon(c, t, []step{s})
 					}
@@ -615,7 +615,7 @@ func (a *App) stepArgs(c *ui.Context, t theme.Tokens, s step) {
 	if args == "" {
 		return
 	}
-	ui.Column(c).FillWidth().Gap(2).Padding(6, 8).Radius(theme.RadiusChip).Background(t.Inset).
+	ui.Column(c).FillWidth().Gap(4).Padding(8, 8).Radius(theme.RadiusChip).Background(t.Inset).
 		Border(1, t.LineSoft).Children(func() {
 		ui.Text(c, i18n.T("toolArgs")).FontSize(theme.TextMicro).TextColor(t.Ink3)
 		for _, line := range outputLines(args, maxArgLines) {
@@ -662,7 +662,7 @@ func (a *App) stepOutput(c *ui.Context, t theme.Tokens, step step) {
 	if step.out == "" {
 		return
 	}
-	box := ui.Column(c).FillWidth().Gap(2).Padding(6, 8).Radius(theme.RadiusChip).
+	box := ui.Column(c).FillWidth().Gap(4).Padding(8, 8).Radius(theme.RadiusChip).
 		Background(t.Inset).Border(1, t.LineSoft)
 	hovered := box.Hovered()
 	box.Children(func() {
@@ -685,7 +685,7 @@ func (a *App) stepOutput(c *ui.Context, t theme.Tokens, step step) {
 			// A patch gets Diff Table's bar: the file on the left, the counts on
 			// the right, a hairline under it. Without it a patch is just lines
 			// that happen to start with + and -, and the reader has to count.
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Padding(0, 22, 0, 0).Children(func() {
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Padding(0, 24, 0, 0).Children(func() {
 				name := file
 				if name == "" {
 					name = step.label
@@ -704,7 +704,7 @@ func (a *App) stepOutput(c *ui.Context, t theme.Tokens, step step) {
 		for _, line := range lines {
 			ui.Text(c, line.text).Font("SF Mono, Menlo, monospace").
 				FontSize(theme.TextSmall).TextColor(outputColor(t, line.kind)).MaxLines(2).
-				Padding(0, 22, 0, 0)
+				Padding(0, 24, 0, 0)
 		}
 	})
 }
@@ -760,12 +760,12 @@ func outputColor(t theme.Tokens, kind outKind) ui.Color {
 func (a *App) errorRow(c *ui.Context, t theme.Tokens, row threadRow) {
 	ui.Row(c).FillWidth().Padding(4, 0).Gap(8).AlignItems(ui.Stretch).Children(func() {
 		ui.Box(c).Width(2).AlignSelf(ui.Stretch).Radius(1).Background(t.Destructive)
-		ui.Row(c).Grow(1).Padding(2, 0).Gap(6).AlignItems(ui.Start).Children(func() {
+		ui.Row(c).Grow(1).Padding(4, 0).Gap(8).AlignItems(ui.Start).Children(func() {
 			ui.Icon(c, icons.AlertTriangle).Size(11, 11).TextColor(t.Destructive)
 			ui.Text(c, row.text).FontSize(theme.TextSmall).TextColor(t.Destructive)
 			// The failure usually ends a turn the reader still wants: one click
 			// sends the same words again instead of making them retype.
-			retry := ui.ButtonBase(c).Radius(theme.RadiusChip).Padding(2, 6).Cursor(ui.CursorPointer).
+			retry := ui.ButtonBase(c).Radius(theme.RadiusChip).Padding(4, 8).Cursor(ui.CursorPointer).
 				Tooltip(i18n.T("retry"))
 			retry.Children(func() {
 				ui.Text(c, i18n.T("retry")).FontSize(theme.TextSmall).TextColor(t.Primary)
@@ -829,7 +829,7 @@ func absFloat(v float32) float32 {
 const streamCaret = "\u258c"
 
 func (a *App) liveRowView(c *ui.Context, t theme.Tokens, row threadRow) {
-	ui.Row(c).FillWidth().Padding(6, 0).Gap(10).AlignItems(ui.Start).Children(func() {
+	ui.Row(c).FillWidth().Padding(8, 0).Gap(12).AlignItems(ui.Start).Children(func() {
 		a.avatarView(c, avatarSize)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 			// Loading State is the shape of "nothing has come back yet": the 3x3
@@ -962,7 +962,7 @@ func (a *App) images(c *ui.Context, images []imageRef, w, h float32) {
 	if len(images) == 0 {
 		return
 	}
-	ui.Row(c).FillWidth().Gap(6).Children(func() {
+	ui.Row(c).FillWidth().Gap(8).Children(func() {
 		// By index, so the decoded bitmap is stored on the row's own attachment
 		// and not on a copy of it.
 		for i := range images {

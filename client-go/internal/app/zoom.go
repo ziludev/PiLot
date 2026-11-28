@@ -82,7 +82,7 @@ func (a *App) zoomDialog(c *ui.Context, t theme.Tokens) {
 	}
 	ui.Modal(c, &a.zoom.open, func() {
 		w, h := a.zoomSize()
-		ui.Column(c).Width(w+20).Padding(10).Gap(8).Radius(theme.Radius).
+		ui.Column(c).Width(w+20).Padding(12).Gap(8).Radius(theme.Radius).
 			Background(t.Popover).Border(1, t.Border).Children(func() {
 			switch {
 			case a.zoom.failed:

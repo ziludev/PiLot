@@ -50,20 +50,20 @@ func (a *App) cheatsheetDialog(c *ui.Context, t theme.Tokens) {
 	ui.Modal(c, &a.cheatsheet, func() {
 		// The card covers the modal's own frame, the way the palette's does; a
 		// narrower card inside it would read as two nested panels.
-		ui.Column(c).Width(480).Gap(2).Padding(14).Radius(theme.RadiusWindow).
+		ui.Column(c).Width(480).Gap(4).Padding(16).Radius(theme.RadiusWindow).
 			Background(t.Surface).Border(1, t.Line).
 			Shadow(0, 12, 40, 0, ui.RGBA(0, 0, 0, 0.22)).
 			Children(func() {
 				ui.Text(c, i18n.T("shortcuts")).FontSize(theme.TextTitle).FontWeight(600).
 					TextColor(t.Ink).Padding(0, 0, 8, 0)
 				for _, s := range a.shortcuts() {
-					ui.Row(c).Width(452).Padding(2, 0).Children(func() {
+					ui.Row(c).Width(452).Padding(4, 0).Children(func() {
 						ui.Text(c, s.keys).Width(70).FontSize(theme.TextRow).TextColor(t.Ink)
 						ui.Text(c, s.label).FontSize(theme.TextRow).TextColor(t.Ink3)
 					})
 				}
 				ui.Text(c, i18n.T("shortcutHint")).FontSize(theme.TextMicro).TextColor(t.MutedFg).
-					Padding(10, 0, 0, 0)
+					Padding(12, 0, 0, 0)
 			})
 	})
 }

@@ -223,7 +223,7 @@ func (a *App) paletteDialog(c *ui.Context, t theme.Tokens) {
 				// The field is sunk into the panel the way the model search is,
 				// with the icon that says what the box does.
 				ui.Row(c).FillWidth().Height(36).Radius(theme.RadiusControl).
-					Padding(0, 10).Gap(8).Background(t.Field).
+					Padding(0, 12).Gap(8).Background(t.Field).
 					Border(1, t.LineSoft).AlignItems(ui.Center).Children(func() {
 					ui.Icon(c, icons.Search).Size(13, 13).TextColor(t.Ink3)
 					field := ui.TextInputBase(c, &a.palette.query).
@@ -255,12 +255,12 @@ func (a *App) paletteDialog(c *ui.Context, t theme.Tokens) {
 						empty = a.filesEmptyLabel()
 					}
 					ui.Text(c, empty).
-						Padding(10, 2).FontSize(theme.TextSmall).TextColor(t.Ink3)
+						Padding(12, 4).FontSize(theme.TextSmall).TextColor(t.Ink3)
 					return
 				}
 				for i, row := range rows {
 					chosen := i == a.palette.index
-					item := ui.ButtonBase(c).FillWidth().Height(30).Padding(0, 10).Gap(8).
+					item := ui.ButtonBase(c).FillWidth().Height(30).Padding(0, 12).Gap(8).
 						Radius(theme.RadiusControl).AlignItems(ui.Center).Cursor(ui.CursorPointer)
 					if chosen {
 						// A filled row, not a tint: the reader has to see where ⏎
@@ -292,7 +292,7 @@ func (a *App) paletteDialog(c *ui.Context, t theme.Tokens) {
 					hint = a.filesHintText()
 				}
 				ui.Text(c, hint).
-					Padding(6, 2, 0, 2).FontSize(theme.TextMicro).TextColor(t.Ink3)
+					Padding(8, 4, 0, 4).FontSize(theme.TextMicro).TextColor(t.Ink3)
 			})
 	})
 }

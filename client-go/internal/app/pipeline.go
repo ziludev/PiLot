@@ -264,8 +264,8 @@ func (a *App) pipelineUnavailable(c *ui.Context, t theme.Tokens, got *protocol.P
 // pipelineHead is the run itself: id, status, what it ran on.
 func (a *App) pipelineHead(c *ui.Context, t theme.Tokens, got *protocol.Pipeline) {
 	run := got.Pipeline
-	ui.Column(c).FillWidth().Padding(10, 12, 8, 12).Gap(4).Children(func() {
-		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Column(c).FillWidth().Padding(12, 12, 8, 12).Gap(4).Children(func() {
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Width(6).Height(6).Radius(3).Background(jobStatusTone(t, run.Status))
 			ui.Text(c, "#"+itoa(run.ID)).Font(monoFont).FontSize(theme.TextSmall).TextColor(t.Ink3)
 			ui.Text(c, a.ciStatusText(run.Status)).FontSize(theme.TextRow).FontWeight(600).TextColor(t.Ink)
@@ -274,7 +274,7 @@ func (a *App) pipelineHead(c *ui.Context, t theme.Tokens, got *protocol.Pipeline
 				a.mergeAction(c, t, i18n.T("ciOpenPage"), func() { openExternal(run.WebURL) })
 			}
 		})
-		ui.Row(c).FillWidth().Gap(6).Children(func() {
+		ui.Row(c).FillWidth().Gap(8).Children(func() {
 			ui.Text(c, shortSHA(run.SHA)).Font(monoFont).FontSize(theme.TextMicro).TextColor(t.Ink3)
 			if run.Source != "" {
 				ui.Text(c, "· "+run.Source).FontSize(theme.TextMicro).TextColor(t.Ink3)
@@ -307,14 +307,14 @@ func (a *App) ciStatusText(status string) string {
 
 // stageRow is one stage's heading in the list.
 func (a *App) stageRow(c *ui.Context, t theme.Tokens, stage string) {
-	ui.Row(c).FillWidth().Height(26).Padding(6, 4).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).FillWidth().Height(26).Padding(8, 4).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, stage).FontSize(theme.TextMicro).FontWeight(600).TextColor(t.Ink3)
 	})
 }
 
 // jobRow is one job: its dot, name and either how long it took or what it is doing.
 func (a *App) jobRow(c *ui.Context, t theme.Tokens, job protocol.PipelineJob) {
-	row := ui.ButtonBase(c).FillWidth().Height(28).Radius(theme.RadiusChip).Padding(0, 14).Gap(6).
+	row := ui.ButtonBase(c).FillWidth().Height(28).Radius(theme.RadiusChip).Padding(0, 16).Gap(8).
 		AlignItems(ui.Center).Justify(ui.Start)
 	if row.Hovered() {
 		row = row.Background(t.Hover)
@@ -366,7 +366,7 @@ func (a *App) pipelineFooter(c *ui.Context, t theme.Tokens, got *protocol.Pipeli
 	if run == nil {
 		return
 	}
-	ui.Row(c).FillWidth().Padding(6, 12, 10, 12).Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).FillWidth().Padding(8, 12, 12, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 		if a.changes.ciWriteBusy {
 			ui.Spinner(c).Size(12, 12).TextColor(t.Ink3)
 		}
@@ -387,7 +387,7 @@ func (a *App) pipelineFooter(c *ui.Context, t theme.Tokens, got *protocol.Pipeli
 func (a *App) jobLogView(c *ui.Context, t theme.Tokens) {
 	job := a.ciJob(a.changes.openJob)
 	ui.Column(c).FillWidth().Grow(1).Children(func() {
-		ui.Row(c).FillWidth().Height(34).Padding(0, 12).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).FillWidth().Height(34).Padding(0, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 			if job != nil {
 				ui.Box(c).Width(6).Height(6).Radius(3).Background(jobStatusTone(t, job.Status))
 				ui.Text(c, job.Name).FontSize(theme.TextRow).FontWeight(600).TextColor(t.Ink).MaxLines(1)

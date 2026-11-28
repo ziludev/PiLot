@@ -69,7 +69,7 @@ func (a *App) toggleRailCollapsed() {
 // which workspace this window belongs to. Collapsed, it is the logo alone, and
 // pressing it unfolds the rail.
 func (a *App) sideHeader(c *ui.Context, t theme.Tokens) {
-	ui.Row(c).FillWidth().Height(40).Padding(0, 8, 10, 8).AlignItems(ui.Start).Gap(4).Children(func() {
+	ui.Row(c).FillWidth().Height(40).Padding(0, 8, 12, 8).AlignItems(ui.Start).Gap(4).Children(func() {
 		if a.railCollapsed {
 			// Full width, centred like a nav row: a 28-point button sat six points
 			// left of the icons, so the logo was off the rail's axis.
@@ -83,7 +83,7 @@ func (a *App) sideHeader(c *ui.Context, t theme.Tokens) {
 			open.OnClick(a.toggleRailCollapsed)
 			return
 		}
-		ws := ui.ButtonBase(c).Grow(1).Height(32).Radius(theme.RadiusControl).Padding(0, 8).Gap(6).
+		ws := ui.ButtonBase(c).Grow(1).Height(32).Radius(theme.RadiusControl).Padding(0, 8).Gap(8).
 			AlignItems(ui.Center).Cursor(ui.CursorPointer)
 		sideTip(c, t, ws, i18n.T("projects"))
 		if ws.Hovered() {
@@ -93,7 +93,7 @@ func (a *App) sideHeader(c *ui.Context, t theme.Tokens) {
 			a.avatarView(c, 20)
 			ui.Text(c, "PiLot").FontSize(theme.TextTitle).FontWeight(500).TextColor(t.Ink2).MaxLines(1)
 			if n := len(a.pending); n > 0 {
-				badge := ui.Box(c).Radius(theme.RadiusChip).Padding(2, 6).Background(t.Red)
+				badge := ui.Box(c).Radius(theme.RadiusChip).Padding(4, 8).Background(t.Red)
 				badge.Children(func() {
 					ui.Text(c, itoa(n)).FontSize(theme.TextMicro).FontWeight(600).TextColor(t.Surface)
 				})
@@ -118,7 +118,7 @@ func (a *App) sideHeader(c *ui.Context, t theme.Tokens) {
 // is first because it is what the rail is for on a quiet afternoon; 会话 and
 // 任务 are the two lists, and the drawer of projects is a place too.
 func (a *App) sideNav(c *ui.Context, t theme.Tokens) {
-	ui.Column(c).FillWidth().Gap(2).Padding(0, 8, 0, 8).Children(func() {
+	ui.Column(c).FillWidth().Gap(4).Padding(0, 8, 0, 8).Children(func() {
 		a.sideRow(c, t, icons.Pencil, i18n.T("newChat"), 0, false, a.newChat)
 		a.sideRow(c, t, icons.MessagePlus, i18n.T("chats"), len(a.surfaceSnapshot()),
 			a.rail == railChats, func() { a.setRail(railChats) })
@@ -158,7 +158,7 @@ func sideTip(c *ui.Context, t theme.Tokens, anchor ui.Element, label string) {
 // icon box, the label at 14 medium, and a count at the right edge.
 func (a *App) sideRow(c *ui.Context, t theme.Tokens, icon *ui.SVG, label string, count int, active bool, onClick func()) {
 	btn := ui.ButtonBase(c).FillWidth().Height(32).Radius(theme.RadiusControl).Padding(0, 8).
-		Gap(6).AlignItems(ui.Center).Cursor(ui.CursorPointer).Tooltip(label)
+		Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer).Tooltip(label)
 	if a.railCollapsed {
 		btn = btn.Justify(ui.Center).Padding(0, 4)
 	}
@@ -213,7 +213,7 @@ func (a *App) sideSearch(c *ui.Context, t theme.Tokens) {
 	}
 	ui.Row(c).FillWidth().Height(32).Padding(0, 8, 8, 8).AlignItems(ui.Center).Gap(4).Children(func() {
 		if a.railSearch {
-			ui.Row(c).Grow(1).Height(32).Radius(theme.RadiusControl).Padding(0, 8).Gap(6).
+			ui.Row(c).Grow(1).Height(32).Radius(theme.RadiusControl).Padding(0, 8).Gap(8).
 				Background(t.Field).Border(1, t.LineSoft).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, icons.Search).Size(14, 14).TextColor(t.Ink3)
 				ui.TextInputBase(c, &a.filter).FontSize(theme.TextBody).
@@ -260,9 +260,9 @@ func (a *App) sideSearch(c *ui.Context, t theme.Tokens) {
 // the way Beautiful UI ends its nav. The button is 设置 because that panel is
 // where this window's own choices live.
 func (a *App) sideFooter(c *ui.Context, t theme.Tokens) {
-	ui.Column(c).FillWidth().Padding(8, 8, 10, 8).Gap(8).Children(func() {
+	ui.Column(c).FillWidth().Padding(8, 8, 12, 8).Gap(8).Children(func() {
 		ui.Box(c).FillWidth().Height(1).Background(t.Line)
-		btn := ui.ButtonBase(c).FillWidth().Height(32).Radius(theme.RadiusControl).Gap(6).
+		btn := ui.ButtonBase(c).FillWidth().Height(32).Radius(theme.RadiusControl).Gap(8).
 			Justify(ui.Center).AlignItems(ui.Center).Background(t.Hover2).Cursor(ui.CursorPointer)
 		if btn.Hovered() {
 			btn = btn.Background(t.Hover2).Border(1, t.LineStrong)
@@ -320,7 +320,7 @@ func (a *App) railList(c *ui.Context, t theme.Tokens) {
 	// Grow, not FillHeight: 100% of the rail's height would put the list's bottom
 	// below the window (the footer's already spent 30 of it), so the list would
 	// think all its rows were on screen and refuse to scroll.
-	ui.Column(c).FillWidth().Grow(1).Padding(0, 8, 10, 8).Gap(6).Children(func() {
+	ui.Column(c).FillWidth().Grow(1).Padding(0, 8, 12, 8).Gap(8).Children(func() {
 		if a.rail == railExtensions {
 			a.extensionsBody(c, t)
 			return
@@ -377,7 +377,7 @@ func (a *App) railRow(c *ui.Context, t theme.Tokens, row railRow) {
 			a.railSectionRow(c, t, row)
 			return
 		}
-		ui.Row(c).FillWidth().Height(28).Padding(4, 8, 2, 8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).FillWidth().Height(28).Padding(4, 8, 4, 8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, row.label).FontSize(theme.TextMicro).FontWeight(600).TextColor(t.Ink3)
 			if row.count > 0 {
 				// The count is what makes the group a table's heading rather
@@ -537,7 +537,7 @@ func (a *App) railSearchRow(c *ui.Context, t theme.Tokens, row railRow) {
 	item := ui.ButtonBase(c).FillWidth().Height(42).Radius(theme.RadiusControl).Padding(4, 8).
 		Cursor(ui.CursorPointer).AlignItems(ui.Center)
 	item.Children(func() {
-		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(2).Children(func() {
+		ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(4).Children(func() {
 			ui.Text(c, row.label).FontSize(theme.TextRow).FontWeight(500).TextColor(t.Ink).MaxLines(1)
 			ui.Text(c, row.snippet).FontSize(theme.TextSmall).TextColor(t.Ink3).MaxLines(1)
 		})
