@@ -4,6 +4,7 @@ import {
   BLOCK_LIMIT,
   READ_BLOCK,
   READ_RUN,
+  batchingExtension,
   batchingHint,
   blockSerialRead,
   forgetReads,
@@ -147,4 +148,46 @@ test("the hint asks for the next request, not for a habit", () => {
   assert.match(hint, /现在/);
   assert.match(hint, /同一条消息里放多个工具调用/);
   assert.doesNotMatch(hint, /下次/);
+});
+
+/**
+ * The functions above can be right while the wiring is not: `afterTool` is where the round is known,
+ * and the test that matters is that the hook the app installs hands that round to the count. A fake
+ * api answers `snapshot` with a live doc whose `tools` are the calls one request carried.
+ */
+type WiredAfterTool = (
+  call: { name: string },
+  result: { output?: { type: string; text: string }[]; diagnostics?: { code?: string }[] },
+  api: { conversationId: number; snapshot: () => Promise<{ tools: { name: string }[] }> },
+  context: object,
+) => Promise<{ output?: { type: string; text: string }[] } | undefined>;
+
+function wiredAfterTool(): WiredAfterTool {
+  const entry = batchingExtension.hooks.find((candidate) => candidate.task === "pi.tool");
+  assert.ok(entry !== undefined, "the batching extension hooks the tool task");
+  const after = (entry.handlers as { afterTool?: WiredAfterTool }).afterTool;
+  assert.ok(after !== undefined, "and it has an afterTool hook");
+  return after;
+}
+
+test("the wired hook reads the round, so a request of three reads extends nothing", async () => {
+  const afterTool = wiredAfterTool();
+  forgetReads(18);
+  const api = { conversationId: 18, snapshot: async () => ({ tools: [{ name: "read" }, { name: "read" }, { name: "read" }] }) };
+  for (let index = 0; index < 3; index += 1) {
+    assert.equal(await afterTool({ name: "read" }, { output: [] }, api, {}), undefined);
+  }
+  assert.equal(serialReads(18, Date.now()), 0);
+});
+
+test("the wired hook still counts a round of one, and hints on the sixth", async () => {
+  const afterTool = wiredAfterTool();
+  forgetReads(19);
+  const api = { conversationId: 19, snapshot: async () => ({ tools: [{ name: "read" }] }) };
+  for (let index = 0; index < READ_RUN - 1; index += 1) {
+    assert.equal(await afterTool({ name: "read" }, { output: [] }, api, {}), undefined);
+  }
+  const hint = await afterTool({ name: "read" }, { output: [] }, api, {});
+  assert.equal(serialReads(19, Date.now()), READ_RUN);
+  assert.match(hint?.output?.[0]?.text ?? "", /刚才 6 次只读调用是一条一条发的/);
 });
