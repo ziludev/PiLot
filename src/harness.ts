@@ -25,7 +25,7 @@ import { snapshotExtension } from "./turn-snapshot.ts";
 import { stallExtension } from "./stall.ts";
 import { batchingExtension } from "./batching.ts";
 import { turnLogExtension } from "./turn-log.ts";
-import { alertReport } from "./alerts.ts";
+import { alertReport, reportLine } from "./alerts.ts";
 import { notify } from "./channel.ts";
 import { ChatMemory, GlobalMemory, memoryExtension, type Note } from "./memory.ts";
 import { stepHint, type ToolStep } from "./details.ts";
@@ -327,8 +327,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
       onReport: (report) => {
         // Hook/tool/listener failures never throw into the harness, so log them here.
         // Timestamped: doctor treats an error older than a day as history, not a problem.
-        const stamp = new Date().toISOString();
-        console.error(`[report] ${stamp} ${report.kind}`, JSON.stringify(report).slice(0, 800));
+        console.error(reportLine(report));
         // A failure that keeps the assistant from working goes to the chat too: a silent break looks
         // like an idle assistant, and the owner finds out by waiting for nothing.
         void alertReport(report, notify, config.feishu.allowedChatIds[0]);

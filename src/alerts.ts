@@ -40,6 +40,37 @@ function detail(report: Report): string {
   return message.replace(/\s+/g, " ").slice(0, 300);
 }
 
+/**
+ * The error, in enough detail to act on: `JSON.stringify` renders an `Error` as `{}` because its
+ * `message` and `stack` are non-enumerable, which is how three `storage_failed` lines on 11-28 came
+ * to say nothing about why the storage closed.
+ */
+function errorSummary(error: unknown): string {
+  if (error === undefined) return "";
+  if (error instanceof Error) {
+    const frames = (error.stack ?? "")
+      .split("\n")
+      .slice(1, 3)
+      .map((frame) => frame.trim())
+      .filter((frame) => frame !== "")
+      .join(" | ");
+    return `${error.name}: ${error.message}${frames === "" ? "" : ` (${frames})`}`;
+  }
+  return typeof error === "string" ? error : String(error);
+}
+
+/**
+ * One line for `logs/agent.err.log`. The reason comes before the rest of the report so that the
+ * cut (the line has to stay greppable at 900 characters) can never take away why it happened;
+ * `doctor` matches the `[report] <kind>` prefix and is unaffected.
+ */
+export function reportLine(report: Report, now: Date = new Date()): string {
+  const { error, ...rest } = report as Report & { error?: unknown };
+  const why = errorSummary(error);
+  const json = JSON.stringify(rest) ?? "{}";
+  return `[report] ${now.toISOString()} ${report.kind}${why === "" ? "" : ` error: ${why}`} ${json}`.slice(0, 900);
+}
+
 /** The line to send, or `undefined` when this report is noise (a task's own report, a listener). */
 export function alertText(report: Report): string | undefined {
   if (!ALERT_KINDS.has(report.kind)) return undefined;

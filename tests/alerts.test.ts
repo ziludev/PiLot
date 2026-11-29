@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Report } from "@earendil-works/pi-durable";
-import { alertReport, alertText, forgetAlerts, isFresh } from "../src/alerts.ts";
+import { alertReport, alertText, forgetAlerts, isFresh, reportLine } from "../src/alerts.ts";
 
 const TASK = { id: 7 as never, kind: "app.feature", conversationId: 3 as never };
 
@@ -56,4 +56,16 @@ test("a failed send is swallowed: alerts run where a throw would be reported bac
     "chat-1",
   );
   assert.equal(ok, true, "it was worth sending; the transport failing is the transport's problem");
+});
+
+test("the log line keeps why an Error failed, which JSON.stringify drops", () => {
+  const failure = new Error("database is locked");
+  failure.name = "SqliteError";
+  const line = reportLine(report({ kind: "storage_failed" }, failure), new Date("2026-11-28T03:10:12.516Z"));
+  assert.match(line, /^\[report\] 2026-11-28T03:10:12\.516Z storage_failed error: SqliteError: database is locked/);
+  assert.match(line, /alerts\.test\.ts|at /, "the first frames come along, so the source of the throw is visible");
+});
+
+test("a throw that is not an Error still reaches the log", () => {
+  assert.match(reportLine(report({ kind: "task_faulted", task: TASK }, "boom from a hook")), /error: boom from a hook/);
 });
