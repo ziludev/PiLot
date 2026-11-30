@@ -24,6 +24,7 @@ import { contextGuardExtension } from "./context-guard.ts";
 import { snapshotExtension } from "./turn-snapshot.ts";
 import { stallExtension } from "./stall.ts";
 import { batchingExtension } from "./batching.ts";
+import { rulesExtension } from "./rules.ts";
 import { ledgerExtension } from "./ledger.ts";
 import { turnLogExtension } from "./turn-log.ts";
 import { alertReport, reportLine } from "./alerts.ts";
@@ -287,6 +288,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
   registry.install(snapshotExtension);
   registry.install(stallExtension);
   registry.install(batchingExtension);
+  registry.install(rulesExtension);
   registry.install(ledgerExtension);
   registry.install(turnLogExtension);
   registry.install(subagentExtension);

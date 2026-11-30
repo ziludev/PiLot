@@ -8,6 +8,7 @@ import { backupFile } from "./checkpoint.ts";
 import { hasGrant } from "./grants.ts";
 import { getHarness, getSessionContext } from "./runtime-ref.ts";
 import { APPROVAL_EVENT, noteTaskEvent } from "./task-events.ts";
+import { appendRule } from "./rules.ts";
 
 /**
  * Commands that can destroy work or reach outside the sandbox. Kept short on purpose.
@@ -113,6 +114,20 @@ export function memberBlock(tool: string, args: Record<string, unknown>): string
 
 /** Tools that change something outside the workspace, in someone else's system. */
 const EXTERNAL_WRITES = new Set(["feishu_create_task"]);
+
+/**
+ * A declined approval is a rule about a class of call, not a one-off: the same key comes back in the
+ * next session, and paying another card for the same "no" is the round trip this file exists to
+ * avoid. Written synchronously — it is one small file — so the rule is on disk before the refusal
+ * reaches the model.
+ */
+function recordRefusal(tool: string, key: string): void {
+  const recorded = appendRule({
+    reason: `${config.feishu.ownerName} 拒绝过这一类操作，先说明要做什么、为什么，再动手`,
+    detail: `${tool}（${key}）`,
+  });
+  if (recorded.added) console.log(`[guard] rule recorded: ${tool} ${key}`);
+}
 
 function insideRoot(target: string, root: string): boolean {
   const rel = relative(resolve(root), resolve(target));
@@ -270,6 +285,7 @@ export const guardExtension = defineExtension({
         // A hook reruns after a crash: reuse the stored answer instead of asking twice.
         const decided = await api.memo<boolean>(memoKey, context);
         if (decided !== undefined) {
+          if (!decided) recordRefusal(call.name, key);
           return decided ? undefined : { block: `${config.feishu.ownerName} 拒绝了这次操作（${reason}）` };
         }
 
@@ -287,6 +303,7 @@ export const guardExtension = defineExtension({
           timeoutMs: APPROVAL_TIMEOUT_MS,
         });
         await api.memo(memoKey, approved, context);
+        if (!approved) recordRefusal(call.name, key);
         console.log(`[guard] ${call.name} ${approved ? "approved" : "denied"}`);
         // The card is gone in a day; the task dialog should still say it waited for a yes.
         void noteTaskEvent(

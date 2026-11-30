@@ -7,6 +7,7 @@ import { projectIdOf } from "./workflow-ctx.ts";
 import { dirForConversation, projectPathOf } from "./workflow-ctx.ts";
 import { gitBranchOf } from "./git-info.ts";
 import { log } from "./log.ts";
+import { appendRule } from "./rules.ts";
 
 // The team's review cap, enforced where it can still stop something: a merge
 // request that has used its rounds of machine review cannot be merged from a tool
@@ -89,6 +90,11 @@ export const workflowExtension = defineExtension({
         if (seen >= 2) return undefined;
         blockedThisTurn.set(String(conversationId), seen + 1);
         log("workflow", "merge blocked by review cap", { conversationId, rounds: report.rounds });
+        // Same refusal next turn otherwise: the cap is about this branch, so the rule names it.
+        appendRule({
+          reason: "评审轮次到顶的 MR 不能自己合，先停下来整体重审",
+          detail: `${report.branch} → ${report.target}（${report.rounds}/${report.roundLimit}）`,
+        });
         return { block: refusal };
       },
     }),
