@@ -236,3 +236,23 @@ export function buildHealth(input: HealthInput): Health {
     },
   };
 }
+
+/**
+ * How much of the prompt the provider served from its cache, summed over the models a session used.
+ * A miss costs full prefill time as well as full input price, and nothing else in `/api/state` shows
+ * it: the ledger carries `input` (uncached) and `cacheRead` separately, so the ratio has to be
+ * derived. Read it right after a thinking-level change — the earlier, cheaper answer is only
+ * cheaper if the prompt was already cached either way.
+ */
+export function cacheSummary(usage: {
+  models?: Record<string, { input?: number; cacheRead?: number }>;
+}): { promptTokens: number; cacheRead: number; hitRate: number } {
+  let input = 0;
+  let cacheRead = 0;
+  for (const bucket of Object.values(usage.models ?? {})) {
+    input += bucket.input ?? 0;
+    cacheRead += bucket.cacheRead ?? 0;
+  }
+  const promptTokens = input + cacheRead;
+  return { promptTokens, cacheRead, hitRate: promptTokens === 0 ? 0 : cacheRead / promptTokens };
+}

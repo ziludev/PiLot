@@ -31,7 +31,7 @@ import { healthReport } from "./health.ts";
 import { topicTitle, type ThreadInfo } from "./threads.ts";
 import { TaskSpend } from "./spend.ts";
 import { Routine, parseSchedule } from "./routines.ts";
-import { buildEntry, buildStray, buildSurface, buildTask } from "./wire.ts";
+import { buildEntry, buildStray, buildSurface, buildTask, cacheSummary } from "./wire.ts";
 import { taskTitle } from "./task-title.ts";
 
 /**
@@ -425,6 +425,8 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
             until: (task.state as unknown as { until?: number }).until,
             title: taskTitle(task.record.kind, task.record.input),
           })),
+          // Derived, because the ledger keeps uncached and cached prompt tokens apart.
+          cache: cacheSummary(usage as unknown as { models?: Record<string, { input?: number; cacheRead?: number }> }),
           usage,
         });
       }
