@@ -78,7 +78,9 @@ test("a call with no grantable class keeps the two buttons", () => {
 });
 
 test("risk classes are stable strings the grant can key on", () => {
-  assert.deepEqual(approvalReason("bash", { command: "rm -rf /tmp/x" }), { reason: "删除文件：rm -rf /tmp/x", key: "rm" });
+  // Scratch space is not a risk class at all; a deletion outside it is.
+  assert.deepEqual(approvalReason("bash", { command: "rm -rf /etc/nginx" }), { reason: "删除文件：rm -rf /etc/nginx", key: "rm" });
+  assert.equal(approvalReason("bash", { command: "rm -rf /tmp/zz-build" }), undefined);
   assert.equal(approvalReason("bash", { command: "git push --force" })?.key, "force-push");
   assert.equal(approvalReason("bash", { command: "ls -la" }), undefined);
   // A write outside the workspace is its own class; inside it needs no approval at all.

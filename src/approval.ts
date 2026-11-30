@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os";
 import { basename, isAbsolute, relative, resolve } from "node:path";
 import { defineExtension, hook, ToolTask } from "@earendil-works/pi-durable";
 import { ChatPolicy, readRoots } from "./access.ts";
@@ -134,10 +135,25 @@ function insideRoot(target: string, root: string): boolean {
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 }
 
+/**
+ * Scratch space needs no card: a temp file is made to be written and deleted within a minute.
+ * `os.tmpdir()` is `/var/folders/…` on macOS and its real path lives under `/private`, so both
+ * spellings are listed — a path is compared as written, without resolving symlinks.
+ */
+const SCRATCH_ROOTS: readonly string[] = [
+  ...new Set([tmpdir(), `/private${tmpdir()}`, "/tmp", "/private/tmp"]),
+];
+
+function scratchPath(target: string): boolean {
+  const absolute = resolve(target);
+  return SCRATCH_ROOTS.some((root) => insideRoot(absolute, root));
+}
+
 function outsideWorkspace(path: string, roots: readonly string[] = [config.workspace]): boolean {
   const base = roots[0] ?? config.workspace;
   const absolute = isAbsolute(path) ? path : resolve(base, path);
-  return !roots.some((root) => insideRoot(absolute, root));
+  const allowed = [...roots, ...SCRATCH_ROOTS];
+  return !allowed.some((root) => insideRoot(absolute, root));
 }
 
 /**
@@ -189,6 +205,102 @@ export function downloadThenRun(command: string): string | undefined {
   return hit === undefined ? undefined : `下载后直接执行（${hit}）：${command.slice(0, 120)}`;
 }
 
+/** Split on the shell's separators: a path in one command says nothing about the next. */
+function shellSegments(command: string): string[] {
+  return command.split(/\n|&&|\|\||[;|]/);
+}
+
+/** Words of one segment, with quotes removed; good enough to read paths, not to be a shell. */
+function shellWords(segment: string): string[] {
+  const words: string[] = [];
+  for (const match of segment.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)) {
+    const word = match[1] ?? match[2] ?? match[3] ?? "";
+    if (word.length > 0) words.push(word);
+  }
+  return words;
+}
+
+/**
+ * Variables that hold scratch paths: `cfg=$(mktemp)` then `rm -f "$cfg"` is the cleanup line of
+ * half the credential commands this agent writes, and it is not a deletion anybody needs to see.
+ */
+function scratchVariables(command: string): Set<string> {
+  const names = new Set<string>();
+  for (const match of command.matchAll(/([A-Za-z_]\w*)=("?)([^\s;|&"']*)/g)) {
+    const name = match[1] ?? "";
+    const value = match[3] ?? "";
+    if (name.length === 0) continue;
+    if (value.startsWith("$(mktemp") || value.startsWith("`mktemp") || scratchPath(value)) names.add(name);
+  }
+  return names;
+}
+
+/** Where a segment runs: relative targets mean different things in the workspace and in `$HOME`. */
+type Cwd = "workspace" | "scratch" | "outside";
+
+function cwdOf(word: string): Cwd {
+  if (word.length === 0 || word === "-") return "outside";
+  if (scratchPath(word)) return "scratch";
+  const absolute = isAbsolute(word) ? word : resolve(config.workspace, word);
+  return insideRoot(absolute, config.workspace) ? "workspace" : "outside";
+}
+
+/**
+ * Whether deleting this target can lose something the owner would miss. Relative paths count as
+ * safe where bash starts (the workspace) and where a `cd` in the same line took it; a bare glob,
+ * `..`, an unknown variable or a home path does not.
+ */
+function deletable(target: string, scratch: ReadonlySet<string>, cwd: Cwd): boolean {
+  if (target.length === 0 || target === "-") return false;
+  const variable = /^\$\{?([A-Za-z_]\w*)\}?$/.exec(target);
+  if (variable !== null) return scratch.has(variable[1] ?? "");
+  if (/[$`{}[\]]/.test(target)) return false;
+  // `rm -rf *` empties whatever directory it happens to be in, however harmless that directory is.
+  if (target === "*" || target === ".*") return false;
+  if (target.startsWith("~") || target === "/") return false;
+  if (target.split(/[\\/]/).includes("..")) return false;
+  if (isAbsolute(target)) return scratchPath(target);
+  return cwd !== "outside";
+}
+
+/**
+ * `rm` used to be a pattern match on the command line, which asked about `rm -f "$cfg"` on a
+ * mktemp file as often as about `rm -rf /etc` — 23 cards in one day, all of them the former. The
+ * question is what gets deleted, so this reads the targets instead: scratch space and the
+ * workspace pass, everything else (home, absolute paths outside, wildcards, `$VAR`) still asks.
+ * Returns undefined when nothing in the command is worth a card.
+ */
+export function destructiveCommand(command: string): string | undefined {
+  const scratch = scratchVariables(command);
+  let cwd: Cwd = "workspace";
+  for (const segment of shellSegments(command)) {
+    const words = shellWords(segment);
+    const head = words[0] ?? "";
+    if (head === "cd" || head === "pushd") {
+      cwd = cwdOf(words[1] ?? "");
+      continue;
+    }
+    const at = words.findIndex((word) => ["rm", "find", "/bin/rm"].includes(word));
+    if (at === -1) continue;
+    const rest = words.slice(at + 1);
+    if (words[at] === "find") {
+      if (!rest.includes("-delete")) continue;
+      const paths: string[] = [];
+      for (const word of rest) {
+        if (word.startsWith("-")) break;
+        paths.push(word);
+      }
+      // No path means `.` — the workspace — which is as safe as a relative `rm`.
+      if (paths.every((path) => deletable(path, scratch, cwd))) continue;
+      return `批量删除文件：${command.slice(0, 120)}`;
+    }
+    const targets = rest.filter((word) => !word.startsWith("-"));
+    if (targets.length > 0 && targets.every((target) => deletable(target, scratch, cwd))) continue;
+    return `删除文件：${command.slice(0, 120)}`;
+  }
+  return undefined;
+}
+
 type ApprovalNeed = { reason: string; key: string };
 
 /** Returns why a call needs a human, or undefined when it may run unattended. */
@@ -203,7 +315,14 @@ export function approvalReason(
     const twoStep = downloadThenRun(command);
     if (twoStep !== undefined) return { reason: twoStep, key: "pipe-to-shell" };
     for (const risky of RISKY) {
-      if (risky.pattern.test(command)) return { reason: `${risky.reason}：${command.slice(0, 120)}`, key: risky.key };
+      if (!risky.pattern.test(command)) continue;
+      // Deleting is judged by its targets, not by the word `rm` appearing in the line.
+      if (risky.key === "rm") {
+        const destructive = destructiveCommand(command);
+        if (destructive === undefined) continue;
+        return { reason: destructive, key: "rm" };
+      }
+      return { reason: `${risky.reason}：${command.slice(0, 120)}`, key: risky.key };
     }
     return undefined;
   }

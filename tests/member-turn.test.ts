@@ -183,7 +183,7 @@ test("the workspace edge is decided by the resolved path, in both directions", (
   assert.equal(asks(resolve(config.workspace, "..", "workspace", "a.ts")), false, "a loop back inside is inside");
   assert.equal(asks(resolve(config.workspace, "..", "elsewhere", "a.ts")), true);
   assert.equal(asks("../elsewhere/a.ts"), true);
-  assert.equal(asks("/tmp/a.ts"), config.workspace.startsWith("/tmp/") === false);
+  assert.equal(asks("/tmp/a.ts"), false, "scratch space is writable without a card");
 });
 
 test("the group instructions describe one tool surface and keep the apology rule", () => {
