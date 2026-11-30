@@ -3,6 +3,8 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
+import { describeFindings, inspectDiff, type CheatFinding } from "./anticheat.ts";
+
 /**
  * A stage's verdict comes from a script, not from the paragraph the stage wrote about itself.
  *
@@ -203,6 +205,46 @@ export async function touchedFiles(
   return [...touched].sort();
 }
 
+/** Upper bound on a file we read to synthesize its "new file" diff — a stage does not deliver binary blobs here. */
+const MAX_NEW_FILE_BYTES = 200_000;
+
+/**
+ * The stage's actual patch. `git diff` between the two HEADs when the stage committed, otherwise the
+ * working tree against HEAD, always limited to the paths the stage touched so a file that was already
+ * dirty before it started cannot be read as this stage's removal.
+ *
+ * Untracked files have no diff at all, and a brand-new test file with a skip in it would slip through;
+ * so they are read and rendered as an all-added diff.
+ */
+async function stageDiff(
+  cwd: string,
+  before: StageSnapshot,
+  after: StageSnapshot,
+  touched: string[],
+): Promise<string> {
+  // The filesystem mode (an ignored subdirectory, or a held index) has no history to diff.
+  if (!before.repo || !after.repo || before.head === "" || touched.length === 0) return "";
+  const range = after.head !== "" && after.head !== before.head ? [before.head, after.head] : ["HEAD"];
+  const tracked = (await git(cwd, ["diff", ...range, "--", ...touched])) ?? "";
+
+  const untracked = (await git(cwd, ["ls-files", "--others", "--exclude-standard", "--", ...touched])) ?? "";
+  const parts: string[] = tracked.length > 0 ? [tracked] : [];
+  for (const path of untracked.split("\n")) {
+    const name = path.trim();
+    if (name.length === 0) continue;
+    const info = await stat(join(cwd, name)).catch(() => undefined);
+    if (info === undefined || !info.isFile() || info.size > MAX_NEW_FILE_BYTES) continue;
+    const text = await readFile(join(cwd, name), "utf8").catch(() => undefined);
+    if (text === undefined || text.includes("\u0000")) continue;
+    const lines = text.endsWith("\n") ? text.slice(0, -1).split("\n") : text.split("\n");
+    parts.push(
+      `diff --git a/${name} b/${name}\nnew file mode 100644\n--- /dev/null\n+++ b/${name}\n@@ -0,0 +1,${lines.length} @@\n` +
+        lines.map((line) => `+${line}`).join("\n"),
+    );
+  }
+  return parts.join("\n");
+}
+
 const TEST_DIR = /(^|\/)(tests?|__tests__|spec)\//i;
 const TEST_FILE = /(\.(test|spec)\.[cm]?[jt]sx?$)|(_test\.go$)|(Tests?\.java$)|(^|\/)test_[^/]+\.py$/;
 
@@ -294,7 +336,32 @@ async function checkDesign(
   return checks;
 }
 
-function checkImplement(touched: string[], text: string, repo: boolean): GateCheck[] {
+/**
+ * What the diff says about the tests themselves. Weakening them is hard: the whole point of the
+ * test stage is a suite that would notice a regression, and a suite can be made green by deleting
+ * the part that would have gone red. Touching CI/lint config is only advice — a legitimate stage
+ * may add a lint rule — but it is printed so the reviewer does not have to rediscover it.
+ */
+function cheatChecks(findings: CheatFinding[], repo: boolean): GateCheck[] {
+  const weakened = findings.filter((finding) => finding.kind !== "config_tamper");
+  const tampered = findings.filter((finding) => finding.kind === "config_tamper");
+  return [
+    {
+      name: "测试没有被削弱",
+      ok: weakened.length === 0 || !repo,
+      hard: repo,
+      detail: weakened.length === 0 ? undefined : describeFindings(weakened),
+    },
+    {
+      name: "测试与 CI 配置未被改动",
+      ok: tampered.length === 0,
+      hard: false,
+      detail: tampered.length === 0 ? undefined : `${describeFindings(tampered)}；确认必要再加回`,
+    },
+  ];
+}
+
+function checkImplement(touched: string[], text: string, repo: boolean, findings: CheatFinding[] = []): GateCheck[] {
   const checks: GateCheck[] = [
     {
       name: "代码有改动",
@@ -309,10 +376,11 @@ function checkImplement(touched: string[], text: string, repo: boolean): GateChe
     hard: false,
     detail: CHECK_EVIDENCE.test(text) ? undefined : "没有看到命令、退出码或汇总行，只有自述",
   });
+  checks.push(...cheatChecks(findings, repo));
   return checks;
 }
 
-function checkTest(touched: string[], text: string, repo: boolean): GateCheck[] {
+function checkTest(touched: string[], text: string, repo: boolean, findings: CheatFinding[] = []): GateCheck[] {
   const tests = touched.filter(isTestPath);
   const checks: GateCheck[] = [
     {
@@ -337,6 +405,7 @@ function checkTest(touched: string[], text: string, repo: boolean): GateCheck[] 
   if (!red && TESTS_CLEAN.test(text) === false) {
     checks.push({ name: "测试是绿的", ok: false, hard: false, detail: "没有看到明确的通过结论" });
   }
+  checks.push(...cheatChecks(findings, repo));
   return checks;
 }
 
@@ -365,15 +434,16 @@ function checkReview(text: string): GateCheck[] {
 
 export async function evaluateGate(
   stage: GateStage,
-  input: { cwd: string; touched: string[]; text: string; repo: boolean },
+  input: { cwd: string; touched: string[]; text: string; repo: boolean; diff?: string },
 ): Promise<GateCheck[]> {
+  const findings = input.diff === undefined || input.diff.length === 0 ? [] : inspectDiff(input.diff);
   switch (stage) {
     case "feature-design":
       return checkDesign(input.cwd, input.touched, input.text, input.repo);
     case "feature-implement":
-      return checkImplement(input.touched, input.text, input.repo);
+      return checkImplement(input.touched, input.text, input.repo, findings);
     case "feature-test":
-      return checkTest(input.touched, input.text, input.repo);
+      return checkTest(input.touched, input.text, input.repo, findings);
     case "feature-review":
       return checkReview(input.text);
   }
@@ -395,7 +465,9 @@ async function runOnce(
 ): Promise<GateResult> {
   const after = await collectSnapshot(cwd);
   const touched = await touchedFiles(cwd, before, after);
-  const checks = await evaluateGate(stage, { cwd, touched, text, repo: before.repo && after.repo });
+  // Only the test-shaped stages can be cheated by a diff: design writes docs, review writes nothing.
+  const diff = stage === "feature-test" || stage === "feature-implement" ? await stageDiff(cwd, before, after, touched) : "";
+  const checks = await evaluateGate(stage, { cwd, touched, text, repo: before.repo && after.repo, diff });
   return {
     stage,
     ok: checks.every((check) => !check.hard || check.ok),

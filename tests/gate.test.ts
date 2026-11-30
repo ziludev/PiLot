@@ -202,3 +202,31 @@ test("test paths are recognised in the conventions this project and the JVM one 
     assert.equal(isTestPath(path), false, path);
   }
 });
+
+test("a test stage that deleted an assertion fails the gate even though the suite is green", async () => {
+  const dir = await repo();
+  await mkdir(join(dir, "tests"), { recursive: true });
+  const path = join(dir, "tests", "a.test.ts");
+  await writeFile(path, 'test("adds", () => {\n  expect(1 + 1).toBe(2);\n});\n');
+  execFileSync("git", ["-C", dir, "add", "-A"]);
+  execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "test"]);
+  const before = await collectSnapshot(dir);
+
+  // Same case, same name, one assertion fewer: exactly what a bought green looks like in a diff.
+  await writeFile(path, 'test("adds", () => {\n});\n');
+  const gated = await gateStage({ stage: "feature-test", cwd: dir, before, text: "npm test 通过 1 个用例" });
+  assert.equal(gated.result.ok, false);
+  const weakened = gated.result.checks.find((check) => check.name === "测试没有被削弱");
+  assert.equal(weakened?.ok, false);
+  assert.match(weakened?.detail ?? "", /tests\/a\.test\.ts/);
+});
+
+test("a test stage that adds a real test passes", async () => {
+  const dir = await repo();
+  const before = await collectSnapshot(dir);
+  await mkdir(join(dir, "tests"), { recursive: true });
+  await writeFile(join(dir, "tests", "b.test.ts"), 'test("adds", () => {\n  expect(1 + 1).toBe(2);\n});\n');
+  const gated = await gateStage({ stage: "feature-test", cwd: dir, before, text: "npm test 通过 1 个用例" });
+  assert.equal(gated.result.checks.find((check) => check.name === "测试没有被削弱")?.ok, true);
+  assert.equal(gated.result.ok, true);
+});
