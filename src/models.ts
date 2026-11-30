@@ -34,8 +34,18 @@ const toNumber = (raw: string | undefined): number | undefined => {
   return raw !== undefined && Number.isFinite(value) ? value : undefined;
 };
 
+/**
+ * How the gateway's backends expect the thinking switch to be spelled.
+ *
+ * pi-ai defaults this to `openai`, which only sends `reasoning_effort`; a level of `off` then sends
+ * nothing at all and the backend keeps thinking, so `AGENT_THINKING=off` silently did nothing.
+ * Measured on deepseek-flash through this gateway: the same question took 48.2s / 7,942 output
+ * tokens with thinking on, and 5.2s / 779 with `thinking: {type: "disabled"}`.
+ */
+const THINKING_FORMAT = "deepseek" as const;
+
 /** pi-ai wants prices per million tokens; the gateway gives them per token. */
-function toModel(entry: GatewayModel, baseUrl: string) {
+export function toModel(entry: GatewayModel, baseUrl: string) {
   const perMillion = (value: string | undefined): number => (toNumber(value) ?? 0) * PER_MILLION;
   const levels = entry.reasoning_levels ?? [];
   const thinking: Record<string, string> = {};
@@ -58,6 +68,8 @@ function toModel(entry: GatewayModel, baseUrl: string) {
       cacheWrite: 0,
     },
     reasoning: entry.reasoning === true,
+    // Both the deepseek and the glm backends read `thinking.type`; the effort only refines it.
+    compat: { thinkingFormat: THINKING_FORMAT, supportsReasoningEffort: true },
     ...(Object.keys(thinking).length > 0 ? { thinkingLevelMap: thinking } : {}),
     contextWindow: entry.context_length ?? DEFAULT_CONTEXT,
     maxTokens: entry.max_output_tokens ?? DEFAULT_MAX_TOKENS,
