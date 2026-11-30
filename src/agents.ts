@@ -78,6 +78,7 @@ async function configureAgent(
     // An ownerless conversation is not a copy of the one that hired it, so the model and the
     // thinking level are stated here instead of inherited.
     model: { provider: config.model.provider, modelId: config.model.modelId },
+    thinkingLevel: ROLES[role].thinkingLevel as never,
     extensions: { remove: boundary === undefined ? [] : [boundary] },
     instructions: `你是 ${role}，alex 的长期协作者。上一条消息可能是以前的活，别当新任务重做。\n\n${ROLES[role].instructions}\n\n角色上限：${ROLES[role].maxTurns} 轮工具调用。`,
     ...toolsFor(role),

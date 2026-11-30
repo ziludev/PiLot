@@ -41,3 +41,14 @@ test("no role is allowed to call an unrun verification a pass", () => {
   assert.match(ROLES.implementer.instructions, /没有真跑过的验证不许写成「通过」/);
   assert.match(ROLES.tester.instructions, /汇总行/);
 });
+
+test("a child does not inherit the owner's thinking level", () => {
+  // The owner runs at `high` (AGENT_THINKING), which was the single biggest cost of a turn. Every
+  // role now states its own level; a role that forgot one would silently fall back to the owner's.
+  const levels = roles.map((role) => ROLES[role].thinkingLevel);
+  assert.equal(levels.every((level) => typeof level === "string"), true, "every role states a level");
+  assert.equal(levels.includes("high"), false, "no child runs at the owner's level");
+  // Judgement keeps some reasoning; the mechanical roles do not.
+  assert.equal(ROLES.reviewer.thinkingLevel, "medium");
+  assert.equal(ROLES.tester.thinkingLevel, "off");
+});

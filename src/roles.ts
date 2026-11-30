@@ -3,6 +3,9 @@ import { recall } from "./memory.ts";
 
 export type RoleName = "planner" | "designer" | "implementer" | "tester" | "reviewer";
 
+/** The levels pi-ai understands; `clampThinkingLevel` trims whatever the model cannot do. */
+export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+
 type Role = {
   title: string;
   instructions: string;
@@ -14,6 +17,13 @@ type Role = {
    * implementer at 40) and the pipeline failed on `turn_limit` rather than on the work.
    */
   maxTurns: number;
+  /**
+   * Reasoning effort for this role's own turns. Measured on one code-review question: `high` took
+   * 48s and found six bugs, no thinking 5s and found four. A role that runs a build or writes test
+   * cases buys nothing with that trade; a role that judges code keeps a middle setting so it still
+   * reasons, just not for minutes per tool call.
+   */
+  thinkingLevel: ThinkingLevel;
 };
 
 const shared = `你在一个多角色协作里担任其中一个角色。
@@ -29,6 +39,7 @@ export const ROLES: Record<RoleName, Role> = {
 你的角色：把需求拆成可执行的步骤，标出依赖、风险和验收标准。不要写代码、不要写文档正文，只给拆解结果（步骤列表 + 每步产出物）。`,
     tools: "read",
     maxTurns: 24,
+    thinkingLevel: "low",
   },
   designer: {
     title: "写设计文档",
@@ -41,6 +52,7 @@ export const ROLES: Record<RoleName, Role> = {
 不要改业务代码，不要写测试。`,
     tools: "write",
     maxTurns: 50,
+    thinkingLevel: "medium",
   },
   implementer: {
     title: "实现",
@@ -52,6 +64,7 @@ export const ROLES: Record<RoleName, Role> = {
 回复结构：改动清单（文件 -> 一句话）/ 验证命令与结果 / 遗留问题。`,
     tools: "full",
     maxTurns: 100,
+    thinkingLevel: "low",
   },
   tester: {
     title: "写测试",
@@ -62,6 +75,7 @@ export const ROLES: Record<RoleName, Role> = {
 回复结构：新增测试文件 / 覆盖点清单 / 运行命令与结果（必须贴通过数与失败数的汇总行）/ 发现的缺陷。`,
     tools: "full",
     maxTurns: 60,
+    thinkingLevel: "off",
   },
   reviewer: {
     title: "评审",
@@ -74,6 +88,7 @@ export const ROLES: Record<RoleName, Role> = {
 回复结构：必须改（阻塞）/ 建议改 / UNKNOWN / 看着没问题。没有必须改的就直接说通过。`,
     tools: "read",
     maxTurns: 20,
+    thinkingLevel: "medium",
   },
 };
 

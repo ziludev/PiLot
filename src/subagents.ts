@@ -55,6 +55,9 @@ async function configureChild(
     instructions: `${ROLES[role].instructions}\n\n角色上限：${ROLES[role].maxTurns} 轮工具调用。`,
     ...toolsFor(role),
     maxTurns: ROLES[role].maxTurns,
+    // A child is asked to act, not to deliberate: its level comes from the role, not from the
+    // conversation that hired it, which would otherwise lend it the owner's `high`.
+    thinkingLevel: ROLES[role].thinkingLevel as never,
   });
   // A child of an isolated conversation stays isolated. The memory extension reads this flag off
   // the child's own id, so without it a child hired inside a shared group would see the owner's
