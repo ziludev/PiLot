@@ -15,7 +15,7 @@ import { listApprovals, resolveApproval } from "./approvals.ts";
 import { dead as deadLetters, discard as discardDead, pending as pendingOutbox, redrive } from "./outbox.ts";
 import { BLANKET } from "./grants.ts";
 import { surfaceMeta, updateSurfaceMeta } from "./surface-meta.ts";
-import { chatAccess, ownerChatId, setChatLevel, type ChatLevel } from "./access.ts";
+import { ChatPolicy, chatAccess, memoryOwnerOf, ownerChatId, setChatLevel, type ChatLevel } from "./access.ts";
 import { recent } from "./audit.ts";
 import { removeWorktree, worktreePaths } from "./worktree.ts";
 import { branches, commitDiff, commitLog, compareUrl, gitBranchOf, pushBranch, remoteInfo } from "./git-info.ts";
@@ -801,10 +801,14 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
           runtime.harness.snapshot(WorkMemory, context),
         ]);
         const id = Number(url.searchParams.get("chat"));
-        const chat =
+        // A group topic reads the group's notes: the same list `/memo` edits and the model sees.
+        const policy =
           Number.isFinite(id) && id > 0
-            ? await runtime.harness.snapshot(ChatMemory, id as never, context)
+            ? await runtime.harness.snapshot(ChatPolicy, id as never, context).catch(() => undefined)
             : undefined;
+        const owner = Number.isFinite(id) && id > 0 ? memoryOwnerOf(policy, id) : undefined;
+        const chat =
+          owner === undefined ? undefined : await runtime.harness.snapshot(ChatMemory, owner as never, context);
         return send(res, 200, {
           global: global?.notes ?? [],
           work: work?.notes ?? [],

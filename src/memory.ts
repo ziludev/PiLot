@@ -2,7 +2,7 @@ import { defineDoc, defineExtension, defineTool, section } from "@earendil-works
 import { obj, opt, str } from "@earendil-works/pi-schema";
 import type { Harness } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
-import { ChatPolicy, isIsolatedPolicy } from "./access.ts";
+import { ChatPolicy, isIsolatedPolicy, memoryOwnerOf } from "./access.ts";
 
 /**
  * One remembered line, plus where it came from. The receipt matters: a fact the
@@ -90,6 +90,8 @@ const remember = defineTool({
     // colleague tells the bot is not the owner's shared memory to inherit.
     const policy = await api.snapshot(ChatPolicy, api.conversationId, context).catch(() => undefined);
     const isolated = isIsolatedPolicy(policy);
+    // A topic forked off a group writes to the group's notes: one memory per group, not per topic.
+    const chatId = memoryOwnerOf(policy, api.conversationId);
     const requested = args.scope === "chat" ? "chat" : args.scope === "work" ? "work" : "global";
     const scope = isolated && requested !== "chat" ? "chat" : requested;
     if (scope === "global" && text.length > HARD_LIMIT) {
@@ -110,7 +112,7 @@ const remember = defineTool({
           ? await tx.doc(GlobalMemory)
           : scope === "work"
             ? await tx.doc(WorkMemory)
-            : await tx.doc(ChatMemory, api.conversationId);
+            : await tx.doc(ChatMemory, chatId as never);
       duplicate = doc.notes.some((note) => note.text.trim() === text);
       if (!duplicate) doc.notes.push({ at, text, source: chatSource(api.conversationId) });
       total = doc.notes.length;
@@ -132,8 +134,18 @@ const remember = defineTool({
 
 /** Manual chat-memory editing from Feishu: `/memo add …` writes what the model will see. */
 export async function chatNotes(harness: Harness, context: Context, conversationId: number): Promise<Note[]> {
-  const doc = await harness.snapshot(ChatMemory, conversationId as never, context).catch(() => undefined);
+  const owner = await chatMemoryOwner(harness, context, conversationId);
+  const doc = await harness.snapshot(ChatMemory, owner as never, context).catch(() => undefined);
   return doc?.notes ?? [];
+}
+
+/**
+ * Which conversation's notes a chat reads and writes: its own, or the group chat a topic was
+ * forked from. `/memo` typed in a topic has to land where the group's memory already is.
+ */
+async function chatMemoryOwner(harness: Harness, context: Context, conversationId: number): Promise<number> {
+  const policy = await harness.snapshot(ChatPolicy, conversationId as never, context).catch(() => undefined);
+  return memoryOwnerOf(policy, conversationId);
 }
 
 export async function addChatNote(
@@ -146,8 +158,9 @@ export async function addChatNote(
   if (trimmed.length === 0) return { added: false, total: (await chatNotes(harness, context, conversationId)).length };
   let added = false;
   let total = 0;
+  const owner = await chatMemoryOwner(harness, context, conversationId);
   await harness.commit(async (tx) => {
-    const doc = await tx.doc(ChatMemory, conversationId as never);
+    const doc = await tx.doc(ChatMemory, owner as never);
     if (doc.notes.some((note) => note.text.trim() === trimmed)) {
       total = doc.notes.length;
       return;
@@ -167,8 +180,9 @@ export async function removeChatNote(
 ): Promise<{ removed?: string; total: number }> {
   let removed: string | undefined;
   let total = 0;
+  const owner = await chatMemoryOwner(harness, context, conversationId);
   await harness.commit(async (tx) => {
-    const doc = await tx.doc(ChatMemory, conversationId as never);
+    const doc = await tx.doc(ChatMemory, owner as never);
     total = doc.notes.length;
     if (index < 1 || index > doc.notes.length) return;
     removed = doc.notes[index - 1]?.text;
@@ -180,8 +194,9 @@ export async function removeChatNote(
 
 export async function clearChatNotes(harness: Harness, context: Context, conversationId: number): Promise<number> {
   let removed = 0;
+  const owner = await chatMemoryOwner(harness, context, conversationId);
   await harness.commit(async (tx) => {
-    const doc = await tx.doc(ChatMemory, conversationId as never);
+    const doc = await tx.doc(ChatMemory, owner as never);
     removed = doc.notes.length;
     doc.notes = [];
   }, context);
@@ -199,7 +214,7 @@ const forget = defineTool({
     const policy = await api.snapshot(ChatPolicy, api.conversationId, context).catch(() => undefined);
     const isolated = isIsolatedPolicy(policy);
     await api.commit(async (tx) => {
-      const chat = await tx.doc(ChatMemory, api.conversationId);
+      const chat = await tx.doc(ChatMemory, memoryOwnerOf(policy, api.conversationId) as never);
       const docs = isolated
         ? [chat]
         : [await tx.doc(GlobalMemory), chat, await tx.doc(WorkMemory)];
@@ -246,12 +261,12 @@ export const recall = defineTool({
       .map((term) => term.trim())
       .filter((term) => term.length > 0);
     const global = await api.snapshot(GlobalMemory, context);
-    const chat = await api.snapshot(ChatMemory, api.conversationId, context);
-    const work = await api.snapshot(WorkMemory, context);
     // An isolated conversation may search its own notes only: the owner's memories are not
     // injected there, so letting recall read them would reopen the same door.
     const policy = await api.snapshot(ChatPolicy, api.conversationId, context).catch(() => undefined);
     const isolated = isIsolatedPolicy(policy);
+    const chat = await api.snapshot(ChatMemory, memoryOwnerOf(policy, api.conversationId) as never, context);
+    const work = await api.snapshot(WorkMemory, context);
     const hits: string[] = [];
     const searched = isolated
       ? ([['本对话', chat?.notes ?? []]] as const)
@@ -333,7 +348,9 @@ const memorySections = [
     return `另有 ${count} 条工作记忆（项目/环境细节），不在上下文里，需要时用 recall 关键词搜索。`;
   }),
   section("chat_memory", async (input, context) => {
-    const doc = await input.read.snapshot(ChatMemory, input.conversationId, context);
+    // A group topic reads the group's notes: the memo typed in the main chat is what it answers by.
+    const policy = await input.read.snapshot(ChatPolicy, input.conversationId, context).catch(() => undefined);
+    const doc = await input.read.snapshot(ChatMemory, memoryOwnerOf(policy, input.conversationId) as never, context);
     return renderNotes(doc?.notes, MAX_CHAT_NOTES);
   }),
 ];

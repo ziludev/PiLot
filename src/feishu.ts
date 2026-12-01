@@ -78,6 +78,7 @@ import {
   setChatTopic,
   setChatTurn,
   setIsolatedPolicy,
+  setMemoryFrom,
   proactiveOf,
   setProactive,
   type ChatLevel,
@@ -3548,6 +3549,19 @@ const continuing = new Set<string>();
         () => undefined,
       );
       await setIsolatedPolicy(runtime.harness, context, conversation.id as unknown as number).catch(() => {});
+      // A topic is forked into a conversation of its own, but the group's memory belongs to the
+      // group: point its notes at the chat it branched from, or `/memo` in the main chat never
+      // reaches the topic people actually ask in. Set every turn, so a topic forked before this
+      // existed picks it up on its next message without a migration.
+      if (threadKey !== undefined) {
+        const homeId = (await runtime.conversationFor(chatId)).id as unknown as number;
+        const topicId = conversation.id as unknown as number;
+        if (homeId !== topicId) {
+          await setMemoryFrom(runtime.harness, context, topicId, homeId).catch((error: unknown) =>
+            logError("feishu", "could not share the group's memory with this topic", error),
+          );
+        }
+      }
       // A shared group does not need the owner's 16k of headroom: compacting earlier keeps every
       // group turn cheaper, and the transcript it summarizes is public to the group anyway.
       await conversation

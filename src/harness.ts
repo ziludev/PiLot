@@ -30,6 +30,7 @@ import { turnLogExtension } from "./turn-log.ts";
 import { alertReport, reportLine } from "./alerts.ts";
 import { notify } from "./channel.ts";
 import { ChatMemory, GlobalMemory, memoryExtension, type Note } from "./memory.ts";
+import { ChatPolicy, memoryOwnerOf } from "./access.ts";
 import { stepHint, type ToolStep } from "./details.ts";
 import { answerBlocksInTx, answerTextInTx, type AnswerBlock } from "./answer.ts";
 import { reminderExtension } from "./reminders.ts";
@@ -837,10 +838,15 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     turnSteps,
     answerText,
     answerBlocks,
-    memories: async (conversation) => ({
-      global: (await harness.snapshot(GlobalMemory, context))?.notes ?? [],
-      chat: (await harness.snapshot(ChatMemory, conversation.id, context))?.notes ?? [],
-    }),
+    memories: async (conversation) => {
+      // `/memo` in a group topic shows the group's list, not the topic's empty one.
+      const policy = await harness.snapshot(ChatPolicy, conversation.id, context).catch(() => undefined);
+      const owner = memoryOwnerOf(policy, conversation.id as unknown as number);
+      return {
+        global: (await harness.snapshot(GlobalMemory, context))?.notes ?? [],
+        chat: (await harness.snapshot(ChatMemory, owner as never, context))?.notes ?? [],
+      };
+    },
     models: () =>
       models.getProviders().flatMap((provider) =>
         models

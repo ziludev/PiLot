@@ -154,6 +154,12 @@ export const ChatPolicy = defineDoc<{
   turn?: "owner" | "member";
   /** Absent reads as `auto`: the behaviour before this switch existed. */
   proactive?: ProactiveMode;
+  /**
+   * The conversation whose chat notes this one reads and writes. A Feishu topic is forked into a
+   * conversation of its own, but the group's notes belong to the group: without this, a topic
+   * opened with an empty memory and answered as if `/memo` in the main chat had never happened.
+   */
+  memoryFrom?: number;
 }>({
   kind: "app.chat-policy",
   version: 1,
@@ -250,6 +256,33 @@ export async function setProactive(
     if (mode === "auto") delete doc.proactive;
     else doc.proactive = mode;
   }, context);
+}
+
+/**
+ * Points a topic's chat memory at the chat it branched from; `undefined` gives it its own again.
+ *
+ * Written on every group turn like the isolation flag: nothing can go stale, and a topic forked
+ * before this field existed picks it up on its next message without a migration.
+ */
+export async function setMemoryFrom(
+  harness: Harness,
+  context: Context,
+  conversationId: number,
+  memoryFrom: number | undefined,
+): Promise<void> {
+  await harness.commit(async (tx) => {
+    const doc = await tx.doc(ChatPolicy, conversationId as never);
+    if (memoryFrom === undefined || memoryFrom === conversationId) delete doc.memoryFrom;
+    else doc.memoryFrom = memoryFrom;
+  }, context);
+}
+
+/** Where a conversation's chat notes live: the chat it was forked from, or itself. */
+export function memoryOwnerOf(
+  policy: { memoryFrom?: number } | undefined,
+  conversationId: number,
+): number {
+  return policy?.memoryFrom ?? conversationId;
 }
 
 export async function chatTopicOf(
