@@ -328,6 +328,7 @@ process. The name is `durable` because `agent` belongs to grok's CLI.
 ./scripts/agentctl logs-gateway [n]
 ./scripts/agentctl install-backup   # a hot SQLite backup every day at 04:10
 ./scripts/agentctl start|stop|restart|status
+./scripts/agentctl restart-later    # restart once this turn settles (a launchd one-shot, not a sleep)
 ./scripts/agentctl logs [n]
 ./scripts/agentctl doctor           # node/git, .env, DB, writer lock, process count, port, restarts, worktrees
 ./scripts/agentctl backup|backups|restore <file>

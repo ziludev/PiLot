@@ -36,6 +36,21 @@ kept. A restore stops the process and waits for it to really exit.
 only from the last two days, and untimestamped old log lines counted separately so they cannot keep
 posing as a new fault.
 
+## Asking for a restart from inside a turn
+
+`agentctl restart-later` is the scheduled-restart path: it loads a one-shot launchd job that kicks
+the agent once the running turn settles, and writes a `queued` note so the next session knows why
+it came up. KeepAlive stays false there on purpose — a `launchctl submit` loop restarted the agent
+26 times in eleven minutes on 2026-11-18.
+
+Two hand-rolled substitutes were tried on 2026-12-01 and both looked like success while doing
+nothing. `/usr/bin/launchctl` does not exist on this machine (`/bin/launchctl` does), so the first
+script failed at the only line that mattered. The second backgrounded `sleep 30; launchctl …` from
+a tool call and died with that call's 30 s timeout — the log stayed empty, the pid never changed,
+and the commit it was meant to load sat unloaded for three hours. A sleep-based script has to leave
+the process group (`setsid` after a double fork) **and** be checked by a changed pid; "restart
+queued" without that pid is the same non-answer as the two that failed.
+
 ## Two launchd jobs, one conversation state
 
 `com.pilot.agent` runs the bridge, `com.pilot.agent.feishu-gw` runs the Feishu connection
