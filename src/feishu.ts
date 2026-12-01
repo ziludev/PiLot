@@ -1676,6 +1676,11 @@ function larkClient(): Lark.Client {
   return sharedClient;
 }
 
+/** 「王志坤（`ou_…`）」 when the scope is there, backticked open_id alone when it is not. */
+export function senderLabel(name: string | undefined, openId: string): string {
+  return name === undefined || name.length === 0 ? `\`${openId}\`` : `${name}（\`${openId}\`）`;
+}
+
 async function senderName(openId: string): Promise<string | undefined> {
   if (openId.length === 0) return undefined;
   const known = senderNames.get(openId);
@@ -3210,6 +3215,9 @@ const continuing = new Set<string>();
     const ownerChat = await ownerChatId(runtime.harness, context).catch(() => undefined);
     if (ownerChat === undefined) return;
     const senderId = event.sender?.sender_id?.open_id ?? "?";
+    // A stranger's open_id says nothing to the owner; the contact lookup already backs the
+    // 「群成员 张三」 tags, so reuse it and keep the id alongside for copying.
+    const senderLabelText = senderLabel(await senderName(senderId).catch(() => undefined), senderId);
     const where = message.chat_type === "p2p" ? "私聊" : "群聊";
     const headline = message.chat_type === "p2p" ? "有人私聊 bot" : "有未授权的群在 @ bot";
     const body = text.replace(/[\n`]/g, " ").slice(0, 200);
@@ -3217,7 +3225,7 @@ const continuing = new Set<string>();
       `**${headline}**\n` +
       `- 来源：${where}\n` +
       `- 会话：\`${message.chat_id}\`\n` +
-      `- 发送者：\`${senderId}\`\n` +
+      `- 发送者：${senderLabelText}\n` +
       `- 内容：${body.length > 0 ? body : "（非文字消息）"}\n`;
     const buttons: CardButton[] = [
       { label: "开放此会话", value: { kind: "open-chat", chatId: message.chat_id ?? "" }, type: "primary" },
