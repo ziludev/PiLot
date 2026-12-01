@@ -572,11 +572,54 @@ function tableAsCode(block: TableBlock): Record<string, unknown> {
   return { tag: "markdown", content: ["```", header, sep, ...body, "```"].join("\n") };
 }
 
+/** An uploaded image, and the only thing the card will draw: `![alt](img_v2_…)`. */
+const IMAGE_KEY = /^img_[A-Za-z0-9_-]+$/;
+
+/** `[![alt](url)](href)` — a profile picture wrapped in its own link — to `[alt](href)`. */
+const WRAPPED_IMAGE = /\[!\[([^\]]*)\]\(\s*([^)\s]*)\s*\)\]\(\s*([^)\s]+)\s*\)/g;
+/** `![alt](url)`. The url stops at whitespace or `)` so a title suffix is left behind, not eaten. */
+const IMAGE = /!\[([^\]]*)\]\(\s*([^)\s]*)\s*\)/g;
+
+function linkLabel(alt: string, href: string): string {
+  const label = alt.trim().length > 0 ? alt.trim() : "图片";
+  return `[${label}](${href})`;
+}
+
+/**
+ * A card draws an image only from an uploaded `image_key`; a markdown image pointing at a web URL
+ * gets the *whole card* refused (200570 `card contains invalid image keys`), which is how a turn
+ * whose tool printed a line like `[![Image 19](https://pbs.twimg.com/…)](https://x.com/…)` froze a
+ * finished answer at 「处理中」 while the text itself had long since been rendered.
+ *
+ * So web images become links: a link the reader can click beats a card that never updates. Fenced
+ * blocks are left alone — those are the tool's own output, and there the reader wants the text.
+ */
+export function demoteImages(markdown: string): string {
+  let fenced = false;
+  return markdown
+    .split("\n")
+    .map((line) => {
+      if (line.trim().startsWith("```")) {
+        fenced = !fenced;
+        return line;
+      }
+      if (fenced || !line.includes("![")) return line;
+      const wrapped = line.replace(WRAPPED_IMAGE, (whole, alt: string, url: string, href: string) =>
+        IMAGE_KEY.test(url) ? whole : linkLabel(alt, href),
+      );
+      return wrapped.replace(IMAGE, (whole, alt: string, url: string) =>
+        IMAGE_KEY.test(url) ? whole : linkLabel(alt, url),
+      );
+    })
+    .join("\n");
+}
+
 /** The body of a card: prose as markdown, tables as tables (capped at MAX_CARD_TABLES), rules as rules. */
 export function bodyElements(markdown: string): Array<Record<string, unknown>> {
+  const safe = demoteImages(markdown);
   const elements: Array<Record<string, unknown>> = [];
   let tables = 0;
-  for (const part of splitTables(markdown)) {
+  for (const part of splitTables(safe)) {
     if (typeof part === "string") {
       elements.push(...textBlockElements(part));
     } else if (tables < MAX_CARD_TABLES) {
@@ -586,7 +629,7 @@ export function bodyElements(markdown: string): Array<Record<string, unknown>> {
       elements.push(tableAsCode(part));
     }
   }
-  return elements.length > 0 ? elements : [{ tag: "markdown", content: markdown }];
+  return elements.length > 0 ? elements : [{ tag: "markdown", content: safe }];
 }
 
 const CALLOUT_MAX_CHARS = 800;
@@ -672,7 +715,7 @@ export function card(
       cardExtras?.callout !== undefined && canCallout(rawElements, body)
         ? [calloutBox(cardExtras.callout, rawElements)]
         : rawElements;
-    const excerpt = cardExtras?.prompt !== undefined ? promptExcerpt(cardExtras.prompt) : "";
+    const excerpt = cardExtras?.prompt !== undefined ? demoteImages(promptExcerpt(cardExtras.prompt)) : "";
     const elements: Array<Record<string, unknown>> =
       excerpt.length > 0
         ? [{ tag: "markdown", content: `💬 ${excerpt}`, text_size: "notation" }, ...bodyList]
@@ -681,7 +724,7 @@ export function card(
       elements.push(detailPanel(trail));
     }
     if (meta !== undefined && meta.trim().length > 0) {
-      elements.push({ tag: "markdown", content: meta, text_size: "notation" });
+      elements.push({ tag: "markdown", content: demoteImages(meta), text_size: "notation" });
     }
     if (buttons !== undefined && buttons.length > 0) {
       elements.push({
@@ -704,7 +747,11 @@ export function card(
     }
     return elements;
   };
-  const summary = cardSummary(markdown, header);
+  // Cleaned once, here, so the summary line and the body agree and nothing downstream has to
+  // remember. `bodyElements` cleans again on its own: the panel and every other element list come
+  // through it, and a caller that builds markdown elsewhere must not be able to poison a card.
+  const clean = demoteImages(markdown);
+  const summary = cardSummary(clean, header);
   const envelope = (
     body: string,
     trail?: Omit<TurnDetails, "at">,
@@ -721,7 +768,7 @@ export function card(
     body: { elements: elementsFor(body, trail, cardExtras) },
   });
 
-  let draft = envelope(markdown, details, extras);
+  let draft = envelope(clean, details, extras);
   if (cardBytes(draft) <= CARD_BUDGET_BYTES) return draft;
   // The trail gives way first: the answer is why the message exists, the steps are footnotes.
   if (details !== undefined && details.steps.length > 0) {
@@ -732,19 +779,19 @@ export function card(
       log("feishu", "card over budget, step panel trimmed", { steps: total, kept: CARD_PANEL_STEPS, bytes: cardBytes(draft) });
       return draft;
     }
-    draft = envelope(`${markdown}\n\n> 这轮跑了 ${total} 步，卡片放不下就没列出来`, undefined, extras);
+    draft = envelope(`${clean}\n\n> 这轮跑了 ${total} 步，卡片放不下就没列出来`, undefined, extras);
     if (cardBytes(draft) <= CARD_BUDGET_BYTES) {
       log("feishu", "card over budget, step panel dropped", { steps: total, bytes: cardBytes(draft) });
       return draft;
     }
   }
   if (extras !== undefined) {
-    draft = envelope(markdown, undefined, undefined);
+    draft = envelope(clean, undefined, undefined);
     if (cardBytes(draft) <= CARD_BUDGET_BYTES) return draft;
   }
   // Then the words, a slice at a time: an answer that got shorter still beats one that never
   // arrives, and 230099 is what a card that was too long used to answer with.
-  let body = markdown;
+  let body = clean;
   for (let guard = 0; guard < 12 && cardBytes(draft) > CARD_BUDGET_BYTES && body.length > 200; guard += 1) {
     body = `${body.slice(0, Math.max(200, Math.floor(body.length * 0.7)))}\n\n…（太长，后面截掉了）`;
     draft = envelope(body, undefined, undefined);
@@ -2019,7 +2066,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
       } catch (error) {
         const delay = patchRetryDelay(attempt, error);
         if (delay === undefined) {
-          logError("feishu", `final card patch failed after ${attempt + 1} attempt(s), falling back`, error);
+          logError("feishu", `final card patch failed after ${attempt + 1} attempt(s)`, error);
           break;
         }
         log("feishu", "final card patch failed, retrying", {
@@ -2028,6 +2075,20 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
           error: (error as Error)?.message ?? String(error),
         });
         await new Promise((resolve) => setTimeout(resolve, delay));
+      }
+    }
+    if (!patched && primaryDetails !== undefined) {
+      // A patch can be refused for the step panel alone: one tool output that happens to contain
+      // something Feishu reads as an image gets the whole card rejected even though the words are
+      // fine. Retry with the answer only — the text is already on the card, so falling back would
+      // be sending the same answer twice (which is exactly what the owner sees: a stranded card
+      // plus a duplicate below it).
+      try {
+        await patchCard(cardId, primary, primaryMeta, primaryButtons, header, undefined, true, primaryExtras);
+        log("feishu", "final card patched without step panel", { chatId, cardId, chars: markdown.length });
+        patched = true;
+      } catch (error) {
+        logError("feishu", "final card patch without step panel failed", error);
       }
     }
     if (patched) {
