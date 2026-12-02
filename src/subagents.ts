@@ -22,9 +22,11 @@ import {
   collectSnapshot,
   gateStage,
   renderGate,
+  type FrozenContract,
   type GateResult,
   type GateStage,
 } from "./gate.ts";
+import { ContractDoc, contractHashes, contractNotice, parseContractPaths } from "./contract.ts";
 
 const ROLE_NAMES = Object.keys(ROLES) as RoleName[];
 /** How many times a stage is asked for the rest of its work before the pipeline gives up on it. */
@@ -119,6 +121,8 @@ async function runChild(
   task: string,
   /** Set only by the pipeline: a plain delegate has no artefact to check. */
   gate?: GateStage,
+  /** Files the design froze; also stored on the child so the tool guard refuses writes. */
+  frozen: string[] = [],
 ): Promise<SubagentResult> {
   // 记住孩子是谁：后面每条失败路径都要把它报回去。
   let spawned: ConversationId | undefined;
@@ -131,6 +135,14 @@ async function runChild(
     // Snapshot before the stage writes anything: "did it change the tree" is unanswerable later.
     const gateCwd = gate === undefined ? undefined : await stageCwdOf(conversationId, context);
     const before = gateCwd === undefined ? undefined : await collectSnapshot(gateCwd);
+    if (frozen.length > 0) {
+      await api.commit(async (tx) => {
+        const doc = await tx.doc(ContractDoc, conversationId as never);
+        doc.paths = frozen;
+        return undefined;
+      }, context);
+    }
+    const contractBase = gateCwd === undefined || frozen.length === 0 ? undefined : await contractHashes(gateCwd, frozen);
     const startedAt = Date.now();
 
     api.output(`→ ${role}（${ROLES[role].title}）开始…\n`);
@@ -152,6 +164,7 @@ async function runChild(
         cwd: gateCwd,
         before,
         text,
+        frozen: contractBase === undefined ? undefined : { cwd: gateCwd, paths: frozen, baseline: contractBase },
         ask: async (message) => {
           const again = await child.submit(
             { type: "input", content: message, requestId: `subagent:${api.taskId}:${key}:gate` },
@@ -389,6 +402,22 @@ async function runStage(
     // judges the changes this stage made, not everything that happens to be dirty in the repo.
     const stageCwd = await stageCwdOf(childId as never, context);
     const before = await collectSnapshot(stageCwd);
+    // 契约先行：设计文档里的 `## 契约文件` 就是边界。实现 / 测试阶段既被工具层挡住（contract
+    // 扩展读的是这个子会话自己的文档），也在结束时被脚本核对一遍（改动只能走设计阶段）。
+    const frozenPaths =
+      key === "feature-implement" || key === "feature-test"
+        ? parseContractPaths(previous["feature-design"] ?? "")
+        : [];
+    if (frozenPaths.length > 0) {
+      await runtime.commit(async (tx) => {
+        const doc = await tx.doc(ContractDoc, childId as never);
+        doc.paths = frozenPaths;
+        return undefined;
+      }, context);
+    }
+    const contractBase = frozenPaths.length === 0 ? undefined : await contractHashes(stageCwd, frozenPaths);
+    const frozen: FrozenContract | undefined =
+      contractBase === undefined ? undefined : { cwd: stageCwd, paths: frozenPaths, baseline: contractBase };
     const startedAt = Date.now();
 
     // A reviewer gets the spec and the machine's list of changed files, never the implementer's
@@ -397,7 +426,7 @@ async function runStage(
       key === "feature-review"
         ? ((await runtime.memo<GateResult>("gate:feature-implement", context))?.touched ?? [])
         : [];
-    const prompt = buildStagePrompt(key, spec, previous, scope);
+    const prompt = buildStagePrompt(key, spec, previous, scope, frozenPaths);
     const submission = await child.submit(
       { type: "input", content: prompt, requestId: `feature:${String(task.id)}:${key}` },
       context,
@@ -440,6 +469,7 @@ async function runStage(
       cwd: stageCwd,
       before,
       text,
+      frozen,
       ask: async (message) => {
         const again = await child.submit(
           { type: "input", content: message, requestId: `feature:${String(task.id)}:${key}:gate` },
@@ -477,20 +507,23 @@ export function buildStagePrompt(
   previous: Record<string, string>,
   /** Files the implement stage changed, from the gate — the review's only trusted scope. */
   changed: string[] = [],
+  /** Files the design froze: downstream stages build against them, not through them. */
+  frozen: string[] = [],
 ): string {
   const design = previous["feature-design"] ?? "";
   const implementation = previous["feature-implement"] ?? "";
+  const contract = contractNotice(frozen);
   if (key === "feature-design") {
-    return `需求：\n${spec}\n\n请写设计文档并保存到 workspace/docs/ 下，给出路径、摘要和给实现者的注意事项。`;
+    return `需求：\n${spec}\n\n请写设计文档并保存到 workspace/docs/ 下，给出路径、摘要和给实现者的注意事项。\n\n文档里必须有一节 \`## 契约文件\`：把后续实现和测试都不许改的共享边界一行一个列出来（接口/类型/schema/proto/公共常量表/被多个模块引用的函数签名）。这一节是硬约束——写进去的文件在实现阶段会被工具直接拒绝修改，所以只列真正共享的，不要把实现细节塞进来；没有就写「无」。`;
   }
   if (key === "feature-implement") {
-    return `需求：\n${spec}\n\n设计文档与注意事项：\n${design}\n\n请实现并自测，然后按约定格式汇报。`;
+    return `需求：\n${spec}\n\n设计文档与注意事项：\n${design}\n\n${contract === "" ? "" : `${contract}\n\n`}请实现并自测，然后按约定格式汇报。`;
   }
   if (key === "feature-review") {
     const scope = changed.length === 0 ? "（脚本没取到清单：自己用 git status / git diff 找）" : changed.map((path) => `- ${path}`).join("\n");
     return `需求：\n${spec}\n\n设计摘要：\n${design}\n\n本次改动文件（脚本从 git 取的范围）：\n${scope}\n\n实现者和测试者的自述故意不给你——那会带偏你看到的东西。自己读 git diff 和这些文件，然后：\n- 每条问题必须带 文件:行 和理由；查不到的单独列 UNKNOWN。\n- 只列真正必须改的，最多三条；没有就一句话说通过。`;
   }
-  return `需求：\n${spec}\n\n设计摘要：\n${design}\n\n实现者的汇报：\n${implementation}\n\n请按约定写测试并运行一次。`;
+  return `需求：\n${spec}\n\n设计摘要：\n${design}\n\n实现者的汇报：\n${implementation}\n\n${contract === "" ? "" : `${contract}\n\n`}请按约定写测试并运行一次。`;
 }
 
 /** Cut a report at a line, not mid-word: a headline that ends in "…（还有 1 千字）" reads as shorthand. */
@@ -640,13 +673,16 @@ const buildFeature = defineTool({
     report.push(`【designer】\n${design.text}${design.gate === undefined ? "" : `\n\n${renderGate(design.gate)}`}`);
 
     api.output("② implementer 实现…");
+    // 契约先行：设计写了 `## 契约文件`，实现和测试就只能在契约内工作。
+    const frozen = parseContractPaths(design.text);
     const implementation = await runChild(
       api,
       context,
       "feature-implement",
       "implementer",
-      buildStagePrompt("feature-implement", args.spec, { "feature-design": design.text }),
+      buildStagePrompt("feature-implement", args.spec, { "feature-design": design.text }, [], frozen),
       "feature-implement",
+      frozen,
     );
     if (!implementation.ok) {
       return {
@@ -664,11 +700,18 @@ const buildFeature = defineTool({
         context,
         "feature-test",
         "tester",
-        buildStagePrompt("feature-test", args.spec, {
-          "feature-design": design.text,
-          "feature-implement": implementation.text,
-        }),
+        buildStagePrompt(
+          "feature-test",
+          args.spec,
+          {
+            "feature-design": design.text,
+            "feature-implement": implementation.text,
+          },
+          [],
+          frozen,
+        ),
         "feature-test",
+        frozen,
       );
       testText = tests.ok ? tests.text : `失败：${tests.error}`;
       report.push(`【tester】\n${testText}${tests.ok && tests.gate !== undefined ? `\n\n${renderGate(tests.gate)}` : ""}`);

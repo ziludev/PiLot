@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 
 import { describeFindings, inspectDiff, type CheatFinding } from "./anticheat.ts";
+import { changedContracts, contractHashes, type ContractHashes } from "./contract.ts";
 
 /**
  * A stage's verdict comes from a script, not from the paragraph the stage wrote about itself.
@@ -449,6 +450,27 @@ export async function evaluateGate(
   }
 }
 
+/** The contract as the design wrote it, plus the hashes taken when the stage started. */
+export type FrozenContract = { cwd: string; paths: string[]; baseline: ContractHashes };
+
+/**
+ * The design's contract is checked after the fact as well as blocked at the tool: a shell command
+ * can edit a file the guard never sees, and a stage that got past the guard still has to answer for
+ * it. Blocking and checking are the same rule stated twice, which is what makes it hold.
+ */
+function checkContract(frozen: FrozenContract, after: ContractHashes): GateCheck {
+  const changed = changedContracts(frozen.baseline, after);
+  return {
+    name: "冻结的契约文件未被改动",
+    ok: changed.length === 0,
+    hard: true,
+    detail:
+      changed.length === 0
+        ? `${frozen.paths.length} 个`
+        : `动了 ${changed.join(", ")}；契约由设计阶段改，实现去适配契约`,
+  };
+}
+
 function line(check: GateCheck): string {
   return `${check.ok ? "✅" : check.hard ? "❌" : "⚠️"} ${check.name}${check.detail === undefined ? "" : `：${check.detail}`}`;
 }
@@ -462,12 +484,17 @@ async function runOnce(
   cwd: string,
   before: StageSnapshot,
   text: string,
+  frozen?: FrozenContract,
 ): Promise<GateResult> {
   const after = await collectSnapshot(cwd);
   const touched = await touchedFiles(cwd, before, after);
   // Only the test-shaped stages can be cheated by a diff: design writes docs, review writes nothing.
   const diff = stage === "feature-test" || stage === "feature-implement" ? await stageDiff(cwd, before, after, touched) : "";
   const checks = await evaluateGate(stage, { cwd, touched, text, repo: before.repo && after.repo, diff });
+  // Design is where a contract is written; review writes nothing. The stages in between are held to it.
+  if (frozen !== undefined && (stage === "feature-implement" || stage === "feature-test")) {
+    checks.push(checkContract(frozen, await contractHashes(frozen.cwd, frozen.paths)));
+  }
   return {
     stage,
     ok: checks.every((check) => !check.hard || check.ok),
@@ -494,14 +521,16 @@ export async function gateStage(options: {
   before: StageSnapshot;
   text: string;
   ask?: (message: string) => Promise<string | undefined>;
+  /** Set by the pipeline once the design froze a contract. */
+  frozen?: FrozenContract;
 }): Promise<{ result: GateResult; text: string }> {
   let text = options.text;
-  let result = await runOnce(options.stage, options.cwd, options.before, text);
+  let result = await runOnce(options.stage, options.cwd, options.before, text, options.frozen);
   if (!result.ok && options.ask !== undefined) {
     const more = await options.ask(repairMessage(result)).catch(() => undefined);
     if (more !== undefined && more.trim().length > 0) {
       text = more;
-      result = await runOnce(options.stage, options.cwd, options.before, text);
+      result = await runOnce(options.stage, options.cwd, options.before, text, options.frozen);
     }
   }
   return { result, text };

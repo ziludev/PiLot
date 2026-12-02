@@ -1,6 +1,7 @@
+import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
   ConversationBusy,
@@ -36,6 +37,7 @@ import { answerBlocksInTx, answerTextInTx, type AnswerBlock } from "./answer.ts"
 import { reminderExtension } from "./reminders.ts";
 import { routineExtension } from "./routines.ts";
 import { guardExtension } from "./approval.ts";
+import { contractExtension } from "./contract.ts";
 import { diagnosticsExtension } from "./diagnostics.ts";
 import { larkExtension } from "./lark-tools.ts";
 import { skillsExtension } from "./skills.ts";
@@ -70,6 +72,7 @@ import {
   localBranchExists,
   reclaimWorktrees,
   renameWorktreeBranch,
+  worktreePaths,
   type ReclaimResult,
 } from "./worktree.ts";
 import { adoptTarget, listStrays, type StrayRow } from "./stray.ts";
@@ -147,7 +150,7 @@ export type AgentRuntime = {
   /** Maps a conversation back to its surface, so approvals and reminders can route. */
   attachSurface(conversationId: number): Promise<void>;
   /** Drops checkouts whose conversation is gone, keeping anything not already merged. */
-  reclaimOrphans(): Promise<ReclaimResult>;
+  reclaimOrphans(idleDays?: number): Promise<ReclaimResult>;
   /** Creates a fresh conversation for a surface (client "new chat"). */
   newConversation(surfaceId: string, projectId?: string, base?: string, branch?: string): Promise<Conversation>;
   /** The branch a chat works on, as a person named it; empty when it keeps the default. */
@@ -279,6 +282,8 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
   registry.install(reminderExtension);
   registry.install(routineExtension);
   registry.install(guardExtension);
+  // 契约先行：只有设计阶段冻结了文件的子会话才真的会拦，普通会话无感。
+  registry.install(contractExtension);
   registry.install(diagnosticsExtension);
   // Deferred tools are installed but not offered; this is how the model finds them again.
   registry.install(createToolSearchExtension());
@@ -395,6 +400,16 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     maxTurns: config.maxTurns,
   } as const;
 
+  async function ensureExistingWorktree(existing: Conversation): Promise<void> {
+    if (config.worktree === "off") return;
+    const conversationId = existing.id as unknown as number;
+    const projectPath = await projectPathOf(conversationId);
+    const expected = worktreePaths(projectPath, conversationId).dir;
+    if (existsSync(join(expected, ".git"))) return;
+    const worktree = await ensureWorktree(projectPath, conversationId, undefined, await branchOf(conversationId));
+    if (worktree !== undefined) await existing.configure({ cwd: worktree.dir }, context).catch(() => {});
+  }
+
   async function conversationFor(surfaceId: string): Promise<Conversation> {
     const mapping = await harness.snapshot(ChatsToken, context);
     const known = mapping?.chats[surfaceId];
@@ -404,6 +419,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
         context,
       );
       if (existing !== undefined) {
+        await ensureExistingWorktree(existing);
         rememberSurface(existing.id as unknown as number, surfaceId);
         return existing;
       }
@@ -620,6 +636,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
           context,
         );
         if (existing !== undefined) {
+          await ensureExistingWorktree(existing);
           rememberSurface(existing.id as unknown as number, surfaceId);
           // A fork made before topics were named takes one from its next message, once.
           if (options.title !== undefined && known.title === undefined) {
@@ -773,7 +790,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     return { conversation: created, dir: target.dir, branch: target.branch };
   }
 
-  async function reclaimOrphans(): Promise<ReclaimResult> {
+  async function reclaimOrphans(idleDays?: number): Promise<ReclaimResult> {
     const empty: ReclaimResult = { removed: [], kept: [] };
     if (config.worktree === "off") return empty;
     // Which conversations exist is a question for the store. The Feishu chat mapping is one view of
@@ -781,10 +798,17 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     // neither, and asking a view would call live work deleted.
     const live = liveConversationIds(config.dbPath);
     if (live === undefined) return empty;
+    const busy = new Set<number>();
+    const inspection = await harness.inspect(context).catch(() => undefined);
+    for (const task of inspection?.tasks ?? []) {
+      const convId = task.record.conversationId as unknown as number | undefined;
+      if (convId !== undefined) busy.add(convId);
+    }
+    const effectiveIdleDays = idleDays ?? config.worktreeIdleDays;
     const removed: ReclaimResult["removed"] = [];
     const kept: ReclaimResult["kept"] = [];
     for (const project of await listProjects(harness, context)) {
-      const result = await reclaimWorktrees(project.path, live).catch(() => empty);
+      const result = await reclaimWorktrees(project.path, live, { idleDays: effectiveIdleDays, busy }).catch(() => empty);
       removed.push(...result.removed);
       kept.push(...result.kept);
     }
