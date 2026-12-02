@@ -3200,14 +3200,15 @@ const continuing = new Set<string>();
       await conversation
         .configure({ compaction: { reserveTokens: 8_192 } }, context)
         .catch((error: unknown) => logError("feishu", "could not set group compaction", error));
-      void sendText(chatId, `已开通：可以问我了。查代码、查库、查日志都能做；改文件、写库、看密钥只有 ${ownerName} 能做，会被直接拒。`).catch(() => {});
+      // No message into the chat: the people in it learn nothing from being opened, and the one
+      // who asked sees the answer the next time they ask. Opening is the owner's business.
       const messageId = payload.context?.open_message_id;
       if (messageId !== undefined) {
         void patchCard(messageId, `✅ 已开放 ${chatId.slice(-6)}`, `所有人都能用：查代码 / 库 / 日志；写操作只有 ${ownerName} 能做`).catch(
           () => {},
         );
       }
-      return { toast: { type: "success", content: "已开放，并通知了对方" } };
+      return { toast: { type: "success", content: "已开通，群里不会收到提示" } };
     }
 
     if (value["kind"] === "stop") {
