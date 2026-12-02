@@ -113,4 +113,7 @@ test("the form asks for a submit, and its name is not the field's name", () => {
   const button = ((row["columns"] as Array<Record<string, unknown>>)[0]?.["elements"] as Array<Record<string, unknown>>)[0];
   assert.equal(button?.["form_action_type"], "submit", "without a submit button the form will not render");
   assert.deepEqual(button?.["value"], { kind: "open-chat", chatId: "oc_1" }, "the value still says what was clicked");
+  // A submit inside a form comes back as the form's fields: `action.value` is empty there, and
+  // `action.name` is the only thing that still names the button pressed.
+  assert.equal(button?.["name"], "open-chat_0");
 });

@@ -110,6 +110,11 @@ type CardAction = {
   operator?: { open_id?: string };
   action?: {
     value?: Record<string, unknown>;
+    /**
+     * The pressed button's `name`. A submit inside a form is the only thing that comes back
+     * reliably: `value` there is the form's fields, not the button's own value.
+     */
+    name?: string;
     /** What was typed into a form on the card; only form submits carry it. */
     form_value?: Record<string, unknown>;
   };
@@ -265,6 +270,17 @@ const GROUP_MEMO_INPUT: NonNullable<CardExtras["memo"]> = {
   placeholder: "群记忆（可选）：这个群的规矩或背景，比如「只讨论 Android 客户端」",
   maxLength: 200,
 };
+
+/**
+ * The action a form button stands for, written into its `name` as `<kind>_<index>`.
+ *
+ * Feishu hands a form submit back as the form's fields in `action.value` — the button's own
+ * `value` is dropped — so the kind has to survive the trip somewhere, and `name` does.
+ */
+function formKind(value: JsonObject | undefined): string {
+  const kind = value?.["kind"];
+  return typeof kind === "string" && /^[a-z][a-z-]*$/.test(kind) ? kind : "action";
+}
 
 /** What was typed into the note box, trimmed; cards without a form submit nothing. */
 export function formMemo(formValue: Record<string, unknown> | undefined, field: string = GROUP_MEMO_INPUT.name): string {
@@ -770,7 +786,7 @@ export function card(
               value: button.value,
               // A form refuses to render without a submit button, and only a submit carries the
               // typed text back — so both buttons in a note-box card submit; the value says which.
-              ...(inForm ? { name: `action_${index}`, form_action_type: "submit" } : {}),
+              ...(inForm ? { name: `${formKind(button.value)}_${index}`, form_action_type: "submit" } : {}),
             },
           ],
         })),
@@ -3208,9 +3224,13 @@ const continuing = new Set<string>();
   async function handleCardAction(payload: CardAction): Promise<Record<string, unknown>> {
     const receivedAt = Date.now();
     const value = payload.action?.value ?? {};
+    const actionName = payload.action?.name ?? "";
+    // Inside a form the callback carries the form's fields as `value` and drops the button's own
+    // value, so the pressed button is only readable from its name (`<kind>_<index>`, see card()).
+    const kind = typeof value["kind"] === "string" ? (value["kind"] as string) : actionName.replace(/_\d+$/, "");
 
     const ownerName = config.feishu.ownerName;
-    if (value["kind"] === "set-model") {
+    if (kind === "set-model") {
       const operator = payload.operator?.open_id ?? "";
       if (!isOwnerOperator(operator)) return { toast: { type: "warning", content: `只有 ${ownerName} 能换模型` } };
       const target = Number(value["conversationId"]);
@@ -3226,7 +3246,7 @@ const continuing = new Set<string>();
       return { toast: { type: "success", content: `已切到 ${modelId}（下一轮生效）` } };
     }
 
-    if (value["kind"] === "ignore") {
+    if (kind === "ignore") {
       // "忽略" is an answer, not a dismissal of the card: the click says the owner saw the question.
       const messageId = payload.context?.open_message_id;
       if (messageId !== undefined) {
@@ -3235,12 +3255,16 @@ const continuing = new Set<string>();
       return { toast: { type: "info", content: "好，先不开通" } };
     }
 
-    if (value["kind"] === "open-chat") {
+    if (kind === "open-chat") {
       const operator = payload.operator?.open_id ?? "";
       if (!isOwnerOperator(operator)) {
         return { toast: { type: "warning", content: `只有 ${ownerName} 可以授权` } };
       }
-      const chatId = typeof value["chatId"] === "string" ? value["chatId"] : "";
+      const cardMessageId = payload.context?.open_message_id ?? "";
+      const typed = typeof value["chatId"] === "string" ? value["chatId"] : "";
+      // The note box swallowed the button's own value, so the chat comes from what was recorded
+      // when the card went out — the card is about exactly one chat.
+      const chatId = typed.length > 0 ? typed : (pendingChatCards.get(cardMessageId) ?? "");
       if (chatId.length === 0) return { toast: { type: "error", content: "缺少会话 id" } };
       // One button, one level: the chat becomes a group — everyone in it gets the same tools as
       // the owner — and isolation keeps the owner's memory out of it.
@@ -3254,8 +3278,7 @@ const continuing = new Set<string>();
         .catch((error: unknown) => logError("feishu", "could not set group compaction", error));
       // What was typed in the note box on the card is the group's memory — the same thing
       // `/memo add …` would have written, said once, before anybody in the group says anything.
-      const memo = formMemo(payload.action?.form_value);
-      const noted =
+      const memo = formMemo(payload.action?.form_value);      const noted =
         memo.length === 0
           ? undefined
           : await addChatNote(runtime.harness, context, conversation.id as unknown as number, memo).catch((error: unknown) => {
@@ -3264,10 +3287,9 @@ const continuing = new Set<string>();
             });
       // No message into the chat: the people in it learn nothing from being opened, and the one
       // who asked sees the answer the next time they ask. Opening is the owner's business.
-      const messageId = payload.context?.open_message_id;
-      if (messageId !== undefined) {
+      if (cardMessageId.length > 0) {
         void patchCard(
-          messageId,
+          cardMessageId,
           `✅ 已开放 ${chatId.slice(-6)}`,
           `所有人都能用：查代码 / 库 / 日志；写操作只有 ${ownerName} 能做${noted === undefined ? "" : `。\n群记忆：${noted.total} 条`}`,
         ).catch(() => {});
@@ -3285,7 +3307,7 @@ const continuing = new Set<string>();
       };
     }
 
-    if (value["kind"] === "stop") {
+    if (kind === "stop") {
       const operator = payload.operator?.open_id ?? "";
       if (!isOwnerOperator(operator)) return { toast: { type: "warning", content: `只有 ${ownerName} 能停` } };
       const target = Number(value["conversationId"]);
@@ -3311,7 +3333,7 @@ const continuing = new Set<string>();
       };
     }
 
-    if (value["kind"] === "continue") {
+    if (kind === "continue") {
       const messageId = typeof value["messageId"] === "string" ? value["messageId"] : "";
       const chatId = payload.context?.open_chat_id ?? "";
       const cardId = payload.context?.open_message_id ?? "";
@@ -3324,7 +3346,7 @@ const continuing = new Set<string>();
     }
 
     // Answers now carry the panel themselves; this only serves buttons on cards sent before that.
-    if (value["kind"] === "detail") {
+    if (kind === "detail") {
       const messageId = typeof value["messageId"] === "string" ? value["messageId"] : "";
       const chatId = payload.context?.open_chat_id ?? "";
       const details = await readTurnDetails(runtime.harness, context, messageId);
@@ -3352,6 +3374,10 @@ const continuing = new Set<string>();
       callId: callId.slice(-12),
       operator: operator.slice(-6),
       ok: value["ok"],
+      kind,
+      name: actionName,
+      fields: Object.keys(value).join(","),
+      typed: Object.keys(payload.action?.form_value ?? {}).join(","),
       pending: entry !== undefined,
       pendingIds: pendingCount(),
       messageId: payload.context?.open_message_id,
@@ -3400,25 +3426,33 @@ const continuing = new Set<string>();
   }
 
   /**
+   * Which chat a card that is still unanswered was about, keyed by the message that carries it.
+   *
+   * A submit button inside a form loses its own `value`, so a click on 「开通这个群」 arrives with
+   * the note text and nothing else — this is what the handler reads the chat back from.
+   */
+  const pendingChatCards = new Map<string, string>();
+
+  /**
    * Every question about access — open this chat, approve this write, someone you never met is
    * asking — goes to the owner's DM and nowhere else. In a group the same card would show its
    * members what is about to be deleted and who may use the bot, and none of them could answer it.
-   * Returns whether something was actually sent: a caller that stays silent when it was not does
-   * not lie to the group about a card nobody received.
+   * Returns the id of the card that went out, or undefined when nothing was sent: a caller that
+   * stays silent when it was not does not lie to the group about a card nobody received.
    */
   async function sendOwnerCard(
     markdown: string,
     meta: string,
     buttons: CardButton[],
     memo?: CardExtras["memo"],
-  ): Promise<boolean> {
+  ): Promise<string | undefined> {
     const target = await ownerDmTargetNow();
     if (target === undefined) {
       logError("feishu", "no owner DM to ask in", new Error("owner chat and owner open_id are both unknown"));
-      return false;
+      return undefined;
     }
     try {
-      await im.message.create({
+      const response = await im.message.create({
         params: { receive_id_type: target.type },
         data: {
           receive_id: target.id,
@@ -3426,10 +3460,18 @@ const continuing = new Set<string>();
           content: JSON.stringify(card(markdown, meta, buttons, undefined, undefined, memo === undefined ? undefined : { memo })),
         },
       });
-      return true;
+      const sentId = (response as { data?: { message_id?: unknown } } | undefined)?.data?.message_id;
+      const messageId = typeof sentId === "string" ? sentId : "";
+      // Only cards that ask about one chat need remembering, and only a form-ish click needs it.
+      const chatId = buttons.map((button) => button.value["chatId"]).find((id) => typeof id === "string");
+      if (messageId.length > 0 && typeof chatId === "string") {
+        pendingChatCards.set(messageId, chatId);
+        if (pendingChatCards.size > 64) pendingChatCards.delete(pendingChatCards.keys().next().value as string);
+      }
+      return messageId.length > 0 ? messageId : undefined;
     } catch (error) {
       logError("feishu", "could not send the owner a card", error);
-      return false;
+      return undefined;
     }
   }
 
