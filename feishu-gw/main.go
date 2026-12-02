@@ -70,14 +70,25 @@ func wireReactions(events *dispatcher.EventDispatcher, state *stats) {
 	})
 }
 
-// wireMembership answers the "bot was added to this chat" event. Like a reaction it is subscribed
-// but has nothing to act on, and an unregistered subscription comes back as "not found handler"
-// with the SDK logging each one as [Error] — nine lines in two days, the same way reactions did
-// before 11-20. Counting keeps the event visible and keeps the error log for real failures.
-func wireMembership(events *dispatcher.EventDispatcher, state *stats) {
+// wireMembership answers the "bot was added to this chat" event. Being added is the one moment the
+// bot learns about a group before anybody speaks in it, so it is forwarded to the bridge as an
+// event of its own: the bridge can then ask the owner whether to open that chat, instead of
+// waiting for a first @ and dropping it as an unopened chat. An unregistered subscription also
+// comes back as "not found handler" with the SDK logging each one as [Error] — nine lines in two
+// days, the same way reactions did before 11-20 — so the handler must exist either way.
+func wireMembership(events *dispatcher.EventDispatcher, state *stats, out *forwarder) {
 	events.OnP2ChatMemberBotAddedV1(func(ctx context.Context, event *larkim.P2ChatMemberBotAddedV1) error {
 		state.botAdded.Add(1)
 		state.lastEvent.Store(time.Now().Unix())
+		// Ack now, forward in the background: the bridge reads the chat and sends a card, which
+		// takes longer than Feishu waits for an ack.
+		if event != nil && event.Event != nil {
+			go out.deliver(map[string]any{
+				"type":      "event",
+				"eventType": "im.chat.member.bot.added_v1",
+				"event":     event.Event,
+			})
+		}
 		return nil
 	})
 }
@@ -134,7 +145,7 @@ func main() {
 		return nil
 	})
 	wireReactions(events, state)
-	wireMembership(events, state)
+	wireMembership(events, state, forwarder)
 	events.OnP2CardActionTrigger(func(ctx context.Context, event *callback.CardActionTriggerEvent) (*callback.CardActionTriggerResponse, error) {
 		state.cards.Add(1)
 		state.lastEvent.Store(time.Now().Unix())

@@ -2,9 +2,13 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/larksuite/oapi-sdk-go/v3/event/dispatcher"
 )
@@ -71,12 +75,22 @@ func TestAReactionIsCountedAndNotAnError(t *testing.T) {
 	}
 }
 
-// Being added to a group was the next subscription without a handler: nine [Error] lines in two
-// days. Nothing acts on it yet, but it must not read as a failure.
-func TestBotAddedIsCountedAndNotAnError(t *testing.T) {
+// Being added to a group is the moment the bot learns about the chat before anybody speaks in it.
+// The counter alone left the owner with nothing to authorize until a first @ arrived, so the event
+// is forwarded to the bridge as well — that is what turns it into a card to the owner.
+func TestBotAddedIsCountedAndForwarded(t *testing.T) {
+	received := make(chan map[string]any, 1)
+	bridge := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(request.Body).Decode(&body)
+		received <- body
+		writer.WriteHeader(http.StatusOK)
+	}))
+	defer bridge.Close()
+
 	state := &stats{}
 	events := dispatcher.NewEventDispatcher("", "")
-	wireMembership(events, state)
+	wireMembership(events, state, &forwarder{base: bridge.URL, out: quiet(t), state: state})
 
 	payload := []byte(`{
 		"schema": "2.0",
@@ -88,5 +102,18 @@ func TestBotAddedIsCountedAndNotAnError(t *testing.T) {
 	}
 	if got := state.botAdded.Load(); got != 1 {
 		t.Fatalf("counted %d bot-added events, want 1", got)
+	}
+
+	select {
+	case body := <-received:
+		if body["type"] != "event" || body["eventType"] != "im.chat.member.bot.added_v1" {
+			t.Fatalf("forwarded %v, want type=event eventType=im.chat.member.bot.added_v1", body)
+		}
+		event, _ := body["event"].(map[string]any)
+		if event["chat_id"] != "oc_1" {
+			t.Fatalf("forwarded event %v, want chat_id oc_1", event)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the bot-added event was never forwarded to the bridge")
 	}
 }
