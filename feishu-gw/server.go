@@ -92,10 +92,13 @@ func (s *server) bot(writer http.ResponseWriter, request *http.Request) {
 
 func (s *server) create(writer http.ResponseWriter, request *http.Request) {
 	body := struct {
-		ChatID   string `json:"chatId"`
-		MsgType  string `json:"msgType"`
-		Content  string `json:"content"`
-		ThreadID string `json:"threadId"`
+		ChatID  string `json:"chatId"`
+		MsgType string `json:"msgType"`
+		Content string `json:"content"`
+		// "chat_id" (the default) or "open_id". ChatID keeps its name for both: it is the receiver,
+		// so the bridge call sites did not have to change.
+		ReceiveIDType string `json:"receiveIdType"`
+		ThreadID      string `json:"threadId"`
 	}{}
 	if !decode(writer, request, &body) {
 		return
@@ -104,8 +107,13 @@ func (s *server) create(writer http.ResponseWriter, request *http.Request) {
 		writeError(writer, http.StatusBadRequest, "bad_request", "chatId and content are required", nil)
 		return
 	}
+	receiveIDType := firstNonEmpty(body.ReceiveIDType, "chat_id")
+	if receiveIDType != "chat_id" && receiveIDType != "open_id" {
+		writeError(writer, http.StatusBadRequest, "bad_request", "receiveIdType must be chat_id or open_id", nil)
+		return
+	}
 	msgType := firstNonEmpty(body.MsgType, "text")
-	messageID, err := s.send.create(request.Context(), body.ChatID, msgType, body.Content)
+	messageID, err := s.send.create(request.Context(), receiveIDType, body.ChatID, msgType, body.Content)
 	if err != nil {
 		s.fail(writer, "send failed", err)
 		return

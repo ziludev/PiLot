@@ -47,8 +47,30 @@ test("create sends the chat, type and content the SDK would have sent", async ()
     assert.equal(call?.token, "secret");
     assert.deepEqual(JSON.parse(call?.body ?? "{}"), {
       chatId: "oc_chat",
+      receiveIdType: "chat_id",
       msgType: "text",
       content: JSON.stringify({ text: "hi" }),
+    });
+  } finally {
+    await close(gateway.server);
+  }
+});
+
+// The owner's DM is reachable by open_id before the bot has ever seen a message from them, which
+// is what lets "may I open this group?" be asked on day one.
+test("a DM addressed by open_id carries that receive id type through", async () => {
+  const gateway = await fakeGateway(() => ({ status: 200, body: { messageId: "om_dm" } }));
+  try {
+    await gateway.im.message.create({
+      params: { receive_id_type: "open_id" },
+      data: { receive_id: "ou_owner", msg_type: "interactive", content: "{}" },
+    });
+    const [call] = gateway.calls;
+    assert.deepEqual(JSON.parse(call?.body ?? "{}"), {
+      chatId: "ou_owner",
+      receiveIdType: "open_id",
+      msgType: "interactive",
+      content: "{}",
     });
   } finally {
     await close(gateway.server);

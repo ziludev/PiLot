@@ -98,13 +98,19 @@ func (s *sender) guard(what string, op func(*lark.Client) error) error {
 	return op(s.clients.get())
 }
 
-func (s *sender) create(ctx context.Context, chatID, msgType, content string) (string, error) {
+// create posts one message. receiveIDType is "chat_id" (everybody in that chat) or "open_id"
+// (that person's DM, which is reachable before the bot has ever seen a message from them).
+func (s *sender) create(ctx context.Context, receiveIDType, receiveID, msgType, content string) (string, error) {
+	kind := larkim.CreateMessageV1ReceiveIDTypeChatId
+	if receiveIDType == "open_id" {
+		kind = larkim.CreateMessageV1ReceiveIDTypeOpenId
+	}
 	var messageID string
 	err := s.guard("create", func(client *lark.Client) error {
 		response, err := client.Im.Message.Create(ctx, larkim.NewCreateMessageReqBuilder().
-			ReceiveIdType(larkim.CreateMessageV1ReceiveIDTypeChatId).
+			ReceiveIdType(kind).
 			Body(larkim.NewCreateMessageReqBodyBuilder().
-				ReceiveId(chatID).
+				ReceiveId(receiveID).
 				MsgType(msgType).
 				Content(content).
 				Build()).

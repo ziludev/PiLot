@@ -21,7 +21,9 @@ export type ImResponse = {
 export type FeishuIm = {
   message: {
     create(input: {
-      params: { receive_id_type: "chat_id" };
+      // chat_id posts into a chat; open_id reaches that person's DM, which is how the owner is
+      // asked something before the bot has ever seen a message from them.
+      params: { receive_id_type: "chat_id" | "open_id" };
       data: { receive_id: string; msg_type: string; content: string };
     }): Promise<ImResponse>;
     reply(input: {
@@ -111,6 +113,7 @@ export function gatewayClient(endpoint: { url: string; token: string } = gateway
       async create(input) {
         const answer = await call("POST", "/v1/message", {
           chatId: input.data.receive_id,
+          receiveIdType: input.params.receive_id_type,
           msgType: input.data.msg_type,
           content: input.data.content,
         });
