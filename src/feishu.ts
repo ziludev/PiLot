@@ -1877,6 +1877,22 @@ export function mentionsUs(
   return (mentions ?? []).some((mention) => mention.id?.open_id === botId);
 }
 
+/**
+ * Is a message in a chat we were never opened in aimed at us? A p2p chat has exactly one other
+ * side, so whatever arrives there is. A closed group talks among itself and to other bots all
+ * day: "@千寻 这个接口为什么 403" carries a mention, names nobody on this side, and still put
+ * a "有未授权的群在 @ bot" card in the owner's DM — a question we were never asked, reported as
+ * if we had ignored it. Only a mention of our own bot is forwarded.
+ */
+export function addressedToUs(
+  chatType: string | undefined,
+  mentions: Array<{ id?: { open_id?: string } }> | undefined,
+  botId: string | undefined = botOpenId,
+): boolean {
+  if (chatType !== "group") return true;
+  return mentionsUs(mentions, botId);
+}
+
 export function rejectionReason(
   event: IncomingMessage,
   parsedContent: ParsedContent,
@@ -3626,8 +3642,10 @@ const continuing = new Set<string>();
         void setChatLevel(runtime.harness, context, message.chat_id, "owner").catch(() => {});
       }
     }
-    // A chat the bot has never been opened in gets one card to the owner, with one button.
-    if (level === "closed" && !isOwner) {
+    // A chat the bot has never been opened in gets one card to the owner, with one button — but
+    // only when the stranger is talking to us. A closed group keeps talking to its own members and
+    // to other bots, and forwarding that reads as if we had been asked and stayed silent.
+    if (level === "closed" && !isOwner && addressedToUs(message.chat_type, message.mentions)) {
       await notifyOwnerOfStranger(event, message, text);
     }
     const ownerName = config.feishu.ownerName;

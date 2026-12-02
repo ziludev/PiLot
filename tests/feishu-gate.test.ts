@@ -74,6 +74,24 @@ test("an unknown bot identity falls back to any mention", () => {
   assert.equal(mentionsUs([], "ou_bot"), false);
 });
 
+/**
+ * 群里 @ 别人（尤其是别的 bot）不是找我们。以前未授权的群无条件通知 alex，结果「@千寻 这个接口
+ * 为什么 403」也落进他的 DM，标题还写着「有未授权的群在 @ bot」——看起来像我们被叫了却不理。
+ */
+test("a chat we were never opened in only reports a message aimed at us", async () => {
+  const { addressedToUs } = await import("../src/feishu.ts");
+  const otherBot = [{ key: "@_user_1", name: "千寻", id: { open_id: "ou_qianxun" } }];
+  assert.equal(addressedToUs("group", otherBot, "ou_bot"), false, "@另一个 bot 不是找我们");
+  assert.equal(addressedToUs("group", [{ id: { open_id: "ou_bot" } }], "ou_bot"), true);
+  assert.equal(addressedToUs("group", [], "ou_bot"), false, "没有 mention 就是没人问我们");
+  assert.equal(addressedToUs("group", undefined, "ou_bot"), false);
+  // 私聊只有另一头，写什么都算找我们
+  assert.equal(addressedToUs("p2p", [], "ou_bot"), true);
+  assert.equal(addressedToUs("p2p", undefined, "ou_bot"), true);
+  // 身份未知时退回「有 mention 就算」：宁可多报一次，也不装死
+  assert.equal(addressedToUs("group", otherBot, undefined), true);
+});
+
 test("empty content and unsupported types are named separately", () => {
   const empty = { text: "", imageKeys: [] } as never;
   assert.equal(rejectionReason(event("oc_owner", "ou_owner"), empty, "owner", true, policy), "empty-content");
