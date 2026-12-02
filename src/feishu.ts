@@ -1695,6 +1695,48 @@ export function senderLabel(name: string | undefined, openId: string): string {
   return name === undefined || name.length === 0 ? `\`${openId}\`` : `${name}（\`${openId}\`）`;
 }
 
+/**
+ * Where a card for the owner goes: their DM once its chat id is known, otherwise their open_id —
+ * Feishu resolves that to the same conversation, so a question is never dropped for want of a chat
+ * id (which is exactly the state on the bot's first day).
+ */
+export function ownerDmTarget(
+  chatId: string | undefined,
+  owners: readonly string[],
+): { id: string; type: "chat_id" | "open_id" } | undefined {
+  if (chatId !== undefined && chatId.length > 0) return { id: chatId, type: "chat_id" };
+  const owner = owners[0];
+  return owner === undefined || owner.length === 0 ? undefined : { id: owner, type: "open_id" };
+}
+
+/**
+ * The card the owner gets when the bot is added to a group: the three facts a yes/no needs (which
+ * group, who added it, how many people) and two buttons. Pure so the wording stays testable.
+ */
+export function botAddedCard(input: {
+  chatId: string;
+  name?: string;
+  members?: number;
+  inviter: string;
+  ownerName: string;
+}): { markdown: string; meta: string; buttons: CardButton[] } {
+  const markdown =
+    `**我被拉进了一个新群**\n` +
+    `- 群名：${input.name ?? "（读不到，可能不在群里了）"}\n` +
+    `- 群号：\`${input.chatId}\`\n` +
+    `- 拉我进群：${input.inviter}\n` +
+    `- 成员：${input.members === undefined ? "未知" : `${input.members} 人`}\n` +
+    `\n开通后群里所有人都能问我：查代码、查 test/prod 的库和日志；改文件、写库、看密钥仍然只有 ${input.ownerName} 能做。`;
+  return {
+    markdown,
+    meta: "这个群还没开通",
+    buttons: [
+      { label: "开通这个群", value: { kind: "open-chat", chatId: input.chatId }, type: "primary" },
+      { label: "忽略", value: { kind: "ignore" }, type: "default" },
+    ],
+  };
+}
+
 async function senderName(openId: string): Promise<string | undefined> {
   if (openId.length === 0) return undefined;
   const known = senderNames.get(openId);
@@ -1834,7 +1876,18 @@ type FeishuStatus = {
 };
 
 /** One event forwarded by feishu-gw: the envelope's type, id and inner body. */
-export type GatewayEvent = { type: "message" | "card"; eventId?: string; eventType?: string; event: unknown };
+export type GatewayEvent = {
+  type: "message" | "card" | "event";
+  eventId?: string;
+  eventType?: string;
+  event: unknown;
+};
+
+/**
+ * The slice of `im.chat.member.bot.added_v1` the bridge reads: the chat it was added to and who
+ * added it. The event also carries localized names, which the chat lookup supersedes.
+ */
+export type BotAddedEvent = { chat_id?: string; operator_id?: { open_id?: string }; name?: string };
 
 let gatewayIngress: ((payload: GatewayEvent) => Promise<unknown>) | undefined;
 
@@ -3121,6 +3174,15 @@ const continuing = new Set<string>();
       return { toast: { type: "success", content: `已切到 ${modelId}（下一轮生效）` } };
     }
 
+    if (value["kind"] === "ignore") {
+      // "忽略" is an answer, not a dismissal of the card: the click says the owner saw the question.
+      const messageId = payload.context?.open_message_id;
+      if (messageId !== undefined) {
+        void patchCard(messageId, "已忽略", "什么都不变；需要时再说一声。").catch(() => {});
+      }
+      return { toast: { type: "info", content: "好，先不开通" } };
+    }
+
     if (value["kind"] === "open-chat") {
       const operator = payload.operator?.open_id ?? "";
       if (!isOwnerOperator(operator)) {
@@ -3249,6 +3311,81 @@ const continuing = new Set<string>();
     return { toast: { type: "success", content: approved ? "已允许，继续执行" : "已拒绝" } };
   }
 
+  /** The second button on every "do you want to open this chat" card: nothing happens, on purpose. */
+  const ignoreButton: CardButton = { label: "忽略", value: { kind: "ignore" }, type: "default" };
+
+  /**
+   * Where a card for the owner goes. Their DM is learned from their first message; before that the
+   * owner's open_id addresses the very same conversation, so a card is never silently dropped for
+   * want of a chat id.
+   */
+  async function ownerDmTargetNow(): Promise<{ id: string; type: "chat_id" | "open_id" } | undefined> {
+    const chat = await ownerChatId(runtime.harness, context).catch(() => undefined);
+    return ownerDmTarget(chat, config.feishu.allowedSenderIds);
+  }
+
+  /**
+   * Every question about access — open this chat, approve this write, someone you never met is
+   * asking — goes to the owner's DM and nowhere else. In a group the same card would show its
+   * members what is about to be deleted and who may use the bot, and none of them could answer it.
+   * Returns whether something was actually sent: a caller that stays silent when it was not does
+   * not lie to the group about a card nobody received.
+   */
+  async function sendOwnerCard(markdown: string, meta: string, buttons: CardButton[]): Promise<boolean> {
+    const target = await ownerDmTargetNow();
+    if (target === undefined) {
+      logError("feishu", "no owner DM to ask in", new Error("owner chat and owner open_id are both unknown"));
+      return false;
+    }
+    try {
+      await im.message.create({
+        params: { receive_id_type: target.type },
+        data: {
+          receive_id: target.id,
+          msg_type: "interactive",
+          content: JSON.stringify(card(markdown, meta, buttons)),
+        },
+      });
+      return true;
+    } catch (error) {
+      logError("feishu", "could not send the owner a card", error);
+      return false;
+    }
+  }
+
+  /**
+   * The bot was just added to a chat. Before this the gateway only counted the event, so the first
+   * the owner heard of a new group was somebody's message sitting behind "发 /allow" — and the
+   * owner had to be told about it in that group, in front of everyone. Ask in the DM instead, and
+   * carry the three things a decision needs: which group, who added the bot, how many people.
+   */
+  async function handleBotAdded(data: BotAddedEvent): Promise<void> {
+    const chatId = data.chat_id ?? "";
+    // A p2p chat has no one to authorize; only groups are gated.
+    if (!chatId.startsWith("oc_")) return;
+    const access = await chatAccess(runtime.harness, context).catch(() => ({}) as Record<string, ChatLevel>);
+    if (levelOf(chatId, access, config.feishu.allowedChatIds) !== "closed") {
+      log("feishu", "added to a chat that is already open", { chatId });
+      return;
+    }
+    const info = await chatInfo(chatId).catch(() => undefined);
+    const operator = data.operator_id?.open_id ?? "";
+    const inviter =
+      operator.length === 0
+        ? "（事件里没带，可能是在开放平台后台加的）"
+        : senderLabel(await senderName(operator).catch(() => undefined), operator);
+    const members = info?.members;
+    const { markdown, meta, buttons } = botAddedCard({
+      chatId,
+      ...(info?.name === undefined ? {} : { name: info.name }),
+      ...(members === undefined ? {} : { members }),
+      inviter,
+      ownerName: config.feishu.ownerName,
+    });
+    const sent = await sendOwnerCard(markdown, meta, buttons);
+    log("feishu", "bot added to a chat", { chatId, informed: sent });
+  }
+
   /**
    * Someone the bot has never met is talking to it. Silence would look like a broken bot, so
    * the owner gets one card with one button: open this chat to the people in it.
@@ -3258,8 +3395,6 @@ const continuing = new Set<string>();
     message: NonNullable<IncomingMessage["message"]>,
     text: string,
   ): Promise<void> {
-    const ownerChat = await ownerChatId(runtime.harness, context).catch(() => undefined);
-    if (ownerChat === undefined) return;
     const senderId = event.sender?.sender_id?.open_id ?? "?";
     // A stranger's open_id says nothing to the owner; the contact lookup already backs the
     // 「群成员 张三」 tags, so reuse it and keep the id alongside for copying.
@@ -3275,26 +3410,16 @@ const continuing = new Set<string>();
       `- 内容：${body.length > 0 ? body : "（非文字消息）"}\n`;
     const buttons: CardButton[] = [
       { label: "开放此会话", value: { kind: "open-chat", chatId: message.chat_id ?? "" }, type: "primary" },
+      ignoreButton,
     ];
-    try {
-      await im.message.create({
-        params: { receive_id_type: "chat_id" },
-        data: {
-          receive_id: ownerChat,
-          msg_type: "interactive",
-          content: JSON.stringify(card(cardBody, "对方没有收到回复", buttons)),
-        },
-      });
-      log("feishu", "stranger reported to owner", { chat: message.chat_id, chatType: message.chat_type });
-      void record(runtime.harness, context, {
-        kind: "report",
-        who: senderId.slice(-6),
-        chat: message.chat_id,
-        detail: message.chat_type === "p2p" ? "p2p stranger" : "unopened group",
-      });
-    } catch (error) {
-      logError("feishu", "could not report stranger to owner", error);
-    }
+    if (!(await sendOwnerCard(cardBody, "对方没有收到回复", buttons))) return;
+    log("feishu", "stranger reported to owner", { chat: message.chat_id, chatType: message.chat_type });
+    void record(runtime.harness, context, {
+      kind: "report",
+      who: senderId.slice(-6),
+      chat: message.chat_id,
+      detail: message.chat_type === "p2p" ? "p2p stranger" : "unopened group",
+    });
   }
 
   /** Every step a shared group needs: remember it is open, and give its conversation the rules. */
@@ -3384,11 +3509,16 @@ const continuing = new Set<string>();
       await notifyOwnerOfStranger(event, message, text);
     }
     const ownerName = config.feishu.ownerName;
-    // A chat pinned to the owner: say so once, instead of carding every message.
+    // A chat pinned to the owner: the sender is told nothing in the group, which would read as the
+    // bot taking sides; the owner hears it in the DM, where the decision actually belongs.
     if (reason === "owner-only") {
-      await sendText(message.chat_id, `这个会话只对 ${ownerName} 开放。发一句 /allow 可以让这里所有人都能用。`).catch(
-        () => {},
-      );
+      const senderId = event.sender?.sender_id?.open_id ?? "";
+      const who = senderLabel(await senderName(senderId).catch(() => undefined), senderId);
+      await sendOwnerCard(
+        `**有人在你专属的会话里 @ 我**\n- 会话：\`${message.chat_id}\`\n- 发送者：${who}\n- 内容：${text.replace(/[\n`]/g, " ").slice(0, 200) || "（非文字消息）"}\n\n现在这个会话只对你开放，所以我没有回答他。`,
+        "对方没有收到回复",
+        [{ label: "开放给所有人", value: { kind: "open-chat", chatId: message.chat_id ?? "" }, type: "primary" }, ignoreButton],
+      ).catch(() => false);
     }
 
     // Self-service onboarding: the owner authorizes a new group from the group. A group is
@@ -3409,8 +3539,8 @@ const continuing = new Set<string>();
       return;
     }
     if (text.trim() === "/allow") {
-      // Only the owner authorizes a chat; a closed group is told why, an open one stays quiet.
-      if (reason !== undefined) await sendText(message.chat_id, `只有 ${ownerName} 能授权本群。`).catch(() => {});
+      // Only the owner authorizes a chat. A closed group hears nothing: telling its members who is
+      // in charge is an authorization notice, and that conversation belongs in the owner's DM.
       return;
     }
     if (text.trim() === "/close" && isOwner) {
@@ -3544,10 +3674,14 @@ const continuing = new Set<string>();
       console.log(
         `[feishu] unknown chat ${message.chat_id}, asking owner to authorize text=${JSON.stringify(text.slice(0, 40))} type=${message.message_type}`,
       );
-      await sendText(
-        message.chat_id,
-        `这个群还没授权（${message.chat_id}）。\n发 /allow 授权本群，或把它加进 .env 的 FEISHU_ALLOWED_CHAT_IDS。`,
-      ).catch(() => {});
+      // The owner asked in a group that is not open yet. Asking back in the same group would show
+      // everybody the authorization flow and the internal chat id, so the question goes to the DM.
+      const info = await chatInfo(message.chat_id).catch(() => undefined);
+      await sendOwnerCard(
+        `**这个群还没开通**\n- 群名：${info?.name ?? "（读不到）"}\n- 群号：\`${message.chat_id}\`\n- 你刚才的话：${text.replace(/[\n`]/g, " ").slice(0, 200) || "（非文字消息）"}\n\n点「开通本群」就等于以前在这里发 /allow。`,
+        "你这条消息我没有处理",
+        [{ label: "开通本群", value: { kind: "open-chat", chatId: message.chat_id }, type: "primary" }, ignoreButton],
+      ).catch(() => false);
       return;
     }
     const summary = `chat=${message.chat_id} chat_type=${message.chat_type ?? "?"} sender=${
@@ -4596,6 +4730,11 @@ async function backfillChatNames(): Promise<void> {
         }
         console.error("[feishu] handler failed", error);
       });
+    },
+    "im.chat.member.bot.added_v1": (data: BotAddedEvent) => {
+      // Ack before the lookup and the card: the bridge's answer is Feishu's ack, and a chat lookup
+      // plus a DM is not something the long connection should wait for.
+      void handleBotAdded(data).catch((error) => logError("feishu", "bot-added handler failed", error));
     },
     "card.action.trigger": async (data: CardAction) => {
       try {

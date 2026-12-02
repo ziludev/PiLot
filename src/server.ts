@@ -236,7 +236,10 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
       if (req.method === "POST" && path === "/feishu/events") {
         const payload = (await readJson(req)) as { type?: string; eventId?: string; eventType?: string; event?: unknown };
         const answer = await handleGatewayEvent({
-          type: payload.type === "card" ? "card" : "message",
+          // "event" is everything that is not a message or a click: being added to a chat, and
+          // whatever else the gateway learns without anybody typing. It used to fall through to
+          // "message" and the dispatcher looked for a message handler that does not exist.
+          type: payload.type === "card" ? "card" : payload.type === "event" ? "event" : "message",
           eventId: payload.eventId,
           eventType: payload.eventType,
           event: payload.event,
