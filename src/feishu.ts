@@ -108,7 +108,11 @@ type IncomingMessage = {
 
 type CardAction = {
   operator?: { open_id?: string };
-  action?: { value?: Record<string, unknown> };
+  action?: {
+    value?: Record<string, unknown>;
+    /** What was typed into a form on the card; only form submits carry it. */
+    form_value?: Record<string, unknown>;
+  };
   context?: { open_message_id?: string; open_chat_id?: string };
 };
 
@@ -245,7 +249,28 @@ export type CardExtras = {
   callout?: CardTint;
   /** Triggering user message excerpt rendered as a multi-line quote at the top of the card body. */
   prompt?: string;
+  /**
+   * An optional note box above the buttons. Feishu only collects text in a form, and a button in a
+   * form submits it, so the buttons move into the form when this is set.
+   */
+  memo?: { name: string; placeholder: string; maxLength: number };
 };
+
+/**
+ * The note box on a "shall I open this group?" card: one line about what the group is for, the
+ * thing the owner would otherwise have to send `/memo add …` in the group to say.
+ */
+const GROUP_MEMO_INPUT: NonNullable<CardExtras["memo"]> = {
+  name: "group_memo",
+  placeholder: "群记忆（可选）：这个群的规矩或背景，比如「只讨论 Android 客户端」",
+  maxLength: 200,
+};
+
+/** What was typed into the note box, trimmed; cards without a form submit nothing. */
+export function formMemo(formValue: Record<string, unknown> | undefined, field: string = GROUP_MEMO_INPUT.name): string {
+  const raw = formValue?.[field];
+  return typeof raw === "string" ? raw.trim().slice(0, GROUP_MEMO_INPUT.maxLength) : "";
+}
 
 /**
  * The band a card wears while the turn runs. A patch replaces the whole card, so every live patch
@@ -729,11 +754,12 @@ export function card(
       elements.push({ tag: "markdown", content: demoteImages(meta), text_size: "notation" });
     }
     if (buttons !== undefined && buttons.length > 0) {
-      elements.push({
+      const inForm = cardExtras?.memo !== undefined;
+      const row: Record<string, unknown> = {
         tag: "column_set",
         flex_mode: "flow",
         horizontal_spacing: "8px",
-        columns: buttons.map((button) => ({
+        columns: buttons.map((button, index) => ({
           tag: "column",
           width: "auto",
           elements: [
@@ -742,10 +768,35 @@ export function card(
               text: { tag: "plain_text", content: button.label },
               type: button.type ?? "default",
               value: button.value,
+              // A form refuses to render without a submit button, and only a submit carries the
+              // typed text back — so both buttons in a note-box card submit; the value says which.
+              ...(inForm ? { name: `action_${index}`, form_action_type: "submit" } : {}),
             },
           ],
         })),
-      });
+      };
+      // A form is the only element Feishu collects text in, and a button has to sit inside it for
+      // the typed text to come back as `action.form_value`. Without a note box the row is unchanged.
+      elements.push(
+        cardExtras?.memo === undefined
+          ? row
+          : {
+              tag: "form",
+              // Feishu refuses a form whose name repeats a field name (`name(group_memo) duplicate`),
+              // and the field's name is the key the answer comes back under.
+              name: `${cardExtras.memo.name}_form`,
+              elements: [
+                {
+                  tag: "input",
+                  name: cardExtras.memo.name,
+                  placeholder: { tag: "plain_text", content: cardExtras.memo.placeholder },
+                  max_length: cardExtras.memo.maxLength,
+                  width: "fill",
+                },
+                row,
+              ],
+            },
+      );
     }
     return elements;
   };
@@ -1719,7 +1770,7 @@ export function botAddedCard(input: {
   members?: number;
   inviter: string;
   ownerName: string;
-}): { markdown: string; meta: string; buttons: CardButton[] } {
+}): { markdown: string; meta: string; buttons: CardButton[]; memo: NonNullable<CardExtras["memo"]> } {
   const markdown =
     `**我被拉进了一个新群**\n` +
     `- 群名：${input.name ?? "（读不到，可能不在群里了）"}\n` +
@@ -1730,6 +1781,7 @@ export function botAddedCard(input: {
   return {
     markdown,
     meta: "这个群还没开通",
+    memo: GROUP_MEMO_INPUT,
     buttons: [
       { label: "开通这个群", value: { kind: "open-chat", chatId: input.chatId }, type: "primary" },
       { label: "忽略", value: { kind: "ignore" }, type: "default" },
@@ -3200,15 +3252,37 @@ const continuing = new Set<string>();
       await conversation
         .configure({ compaction: { reserveTokens: 8_192 } }, context)
         .catch((error: unknown) => logError("feishu", "could not set group compaction", error));
+      // What was typed in the note box on the card is the group's memory — the same thing
+      // `/memo add …` would have written, said once, before anybody in the group says anything.
+      const memo = formMemo(payload.action?.form_value);
+      const noted =
+        memo.length === 0
+          ? undefined
+          : await addChatNote(runtime.harness, context, conversation.id as unknown as number, memo).catch((error: unknown) => {
+              logError("feishu", "could not keep the note typed on the card", error);
+              return undefined;
+            });
       // No message into the chat: the people in it learn nothing from being opened, and the one
       // who asked sees the answer the next time they ask. Opening is the owner's business.
       const messageId = payload.context?.open_message_id;
       if (messageId !== undefined) {
-        void patchCard(messageId, `✅ 已开放 ${chatId.slice(-6)}`, `所有人都能用：查代码 / 库 / 日志；写操作只有 ${ownerName} 能做`).catch(
-          () => {},
-        );
+        void patchCard(
+          messageId,
+          `✅ 已开放 ${chatId.slice(-6)}`,
+          `所有人都能用：查代码 / 库 / 日志；写操作只有 ${ownerName} 能做${noted === undefined ? "" : `。\n群记忆：${noted.total} 条`}`,
+        ).catch(() => {});
       }
-      return { toast: { type: "success", content: "已开通，群里不会收到提示" } };
+      return {
+        toast: {
+          type: "success",
+          content:
+            memo.length === 0
+              ? "已开通，群里不会收到提示"
+              : noted === undefined
+                ? "已开通，但群记忆没写进去（看日志）"
+                : `已开通，群记忆记下了（共 ${noted.total} 条）`,
+        },
+      };
     }
 
     if (value["kind"] === "stop") {
@@ -3332,7 +3406,12 @@ const continuing = new Set<string>();
    * Returns whether something was actually sent: a caller that stays silent when it was not does
    * not lie to the group about a card nobody received.
    */
-  async function sendOwnerCard(markdown: string, meta: string, buttons: CardButton[]): Promise<boolean> {
+  async function sendOwnerCard(
+    markdown: string,
+    meta: string,
+    buttons: CardButton[],
+    memo?: CardExtras["memo"],
+  ): Promise<boolean> {
     const target = await ownerDmTargetNow();
     if (target === undefined) {
       logError("feishu", "no owner DM to ask in", new Error("owner chat and owner open_id are both unknown"));
@@ -3344,7 +3423,7 @@ const continuing = new Set<string>();
         data: {
           receive_id: target.id,
           msg_type: "interactive",
-          content: JSON.stringify(card(markdown, meta, buttons)),
+          content: JSON.stringify(card(markdown, meta, buttons, undefined, undefined, memo === undefined ? undefined : { memo })),
         },
       });
       return true;
@@ -3376,14 +3455,14 @@ const continuing = new Set<string>();
         ? "（事件里没带，可能是在开放平台后台加的）"
         : senderLabel(await senderName(operator).catch(() => undefined), operator);
     const members = info?.members;
-    const { markdown, meta, buttons } = botAddedCard({
+    const { markdown, meta, buttons, memo } = botAddedCard({
       chatId,
       ...(info?.name === undefined ? {} : { name: info.name }),
       ...(members === undefined ? {} : { members }),
       inviter,
       ownerName: config.feishu.ownerName,
     });
-    const sent = await sendOwnerCard(markdown, meta, buttons);
+    const sent = await sendOwnerCard(markdown, meta, buttons, memo);
     log("feishu", "bot added to a chat", { chatId, informed: sent });
   }
 
@@ -3682,6 +3761,7 @@ const continuing = new Set<string>();
         `**这个群还没开通**\n- 群名：${info?.name ?? "（读不到）"}\n- 群号：\`${message.chat_id}\`\n- 你刚才的话：${text.replace(/[\n`]/g, " ").slice(0, 200) || "（非文字消息）"}\n\n点「开通本群」就等于以前在这里发 /allow。`,
         "你这条消息我没有处理",
         [{ label: "开通本群", value: { kind: "open-chat", chatId: message.chat_id }, type: "primary" }, ignoreButton],
+        GROUP_MEMO_INPUT,
       ).catch(() => false);
       return;
     }
