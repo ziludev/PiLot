@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { test } from "node:test";
-import { gatewayClient, GatewayError, type FeishuIm } from "../src/feishu-gw.ts";
+import { drainGateway, gatewayClient, gatewayInFlight, GatewayError, retryTransient, type FeishuIm } from "../src/feishu-gw.ts";
 
 /** A stand-in for feishu-gw: every call is recorded, the answer is whatever the test wants. */
 async function fakeGateway(
@@ -27,6 +27,14 @@ async function fakeGateway(
   const url = typeof address === "object" && address !== null ? `http://127.0.0.1:${address.port}` : "";
   return { im: gatewayClient({ url, token: "secret" }), calls, server, url };
 }
+
+/** Time the drain without waiting in real time: sleep advances the same clock `now` reads. */
+const fakeClock = (): { now: () => number; sleep: (ms: number) => Promise<void> } => {
+  let at = 0;
+  return { now: () => at, sleep: async (ms: number) => {
+    at += ms;
+  } };
+};
 
 const close = async (server: Server): Promise<void> => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -201,4 +209,97 @@ test("bot identity comes from the gateway, since it holds the credentials", asyn
   } finally {
     await close(gateway.server);
   }
+});
+
+// 2026-12-03 17:18: the watchdog kicked a gateway that was mid-answer and three replies (99991663 /
+// 2200 / TimeoutError) never reached Alex. These four tests pin the two halves of the fix: the kick
+// waits for the wire to go quiet, and a transient refusal gets one more send.
+
+test("a call is counted while the gateway has not answered yet", async () => {
+  let release: (() => void) | undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const server = createServer(async (_request, response) => {
+    await held;
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ messageId: "om_1" }));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  const url = typeof address === "object" && address !== null ? `http://127.0.0.1:${address.port}` : "";
+  const before = gatewayInFlight();
+  try {
+    const im = gatewayClient({ url, token: "" });
+    const pending = im.message.reply({ path: { message_id: "om_1" }, data: { msg_type: "text", content: "{}" } });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(gatewayInFlight(), before + 1);
+    release?.();
+    await pending;
+    assert.equal(gatewayInFlight(), before);
+  } finally {
+    await close(server);
+  }
+});
+
+test("draining on an idle gateway only waits the quiet window, so a restart is not delayed", async () => {
+  const clock = fakeClock();
+  const result = await drainGateway({ pending: () => 0, now: clock.now, sleep: clock.sleep });
+  assert.deepEqual(result, { drained: true, waitedMs: 500, pending: 0 });
+});
+
+test("draining waits for the in-flight answers, then for a quiet window", async () => {
+  const clock = fakeClock();
+  const pending = [2, 2, 1, 0, 0, 0, 0];
+  let index = 0;
+  const result = await drainGateway({
+    pending: () => pending[Math.min(index++, pending.length - 1)] ?? 0,
+    now: clock.now,
+    sleep: clock.sleep,
+    pollMs: 100,
+    quietMs: 500,
+  });
+  assert.equal(result.drained, true);
+  assert.equal(result.pending, 0);
+  // 300ms of answers, then the 500ms quiet window.
+  assert.equal(result.waitedMs, 700);
+});
+
+test("draining gives up so a dead gateway still gets restarted", async () => {
+  const clock = fakeClock();
+  const result = await drainGateway({
+    pending: () => 3,
+    now: clock.now,
+    sleep: clock.sleep,
+    pollMs: 100,
+    timeoutMs: 300,
+  });
+  assert.deepEqual(result, { drained: false, waitedMs: 300, pending: 3 });
+});
+
+test("a transient refusal is sent once more; a withdrawal is not", async () => {
+  const clock = fakeClock();
+  let attempts = 0;
+  const delivered = await retryTransient(
+    async () => {
+      attempts += 1;
+      if (attempts === 1) throw new GatewayError(502, { feishuCode: 99991663, message: "invalid token" });
+      return "om_1";
+    },
+    { sleep: clock.sleep },
+  );
+  assert.equal(delivered, "om_1");
+  assert.equal(attempts, 2);
+
+  let withdrawn = 0;
+  await assert.rejects(
+    retryTransient(
+      async () => {
+        withdrawn += 1;
+        throw new GatewayError(502, { feishuCode: 230011, message: "withdrawn" });
+      },
+      { sleep: clock.sleep },
+    ),
+  );
+  assert.equal(withdrawn, 1);
 });

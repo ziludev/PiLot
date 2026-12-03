@@ -7,7 +7,7 @@ import * as Lark from "@larksuiteoapi/node-sdk";
 import type { JsonObject } from "@earendil-works/pi-durable";
 import { config, requireFeishuCredentials, requireFeishuOwner } from "./config.ts";
 import { markTree, touchedSince } from "./changes.ts";
-import { gatewayClient, gatewayEndpoint, type FeishuIm, type ImResponse } from "./feishu-gw.ts";
+import { drainGateway, gatewayClient, gatewayEndpoint, retryTransient, type FeishuIm, type ImResponse } from "./feishu-gw.ts";
 import { ChatsToken, context, type AgentRuntime } from "./harness.ts";
 import { runInFlight, watchLive, type LiveSnapshot } from "./live.ts";
 import { nextLiveNotes, renderLiveNotes, withLiveNotes } from "./live-notes.ts";
@@ -2323,16 +2323,18 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
     options: { thread?: boolean; mention?: string; buttons?: CardButton[]; header?: CardHeader; extras?: CardExtras } = {},
   ): Promise<string | undefined> {
     const body = options.mention === undefined ? markdown : `<at id=${options.mention}></at> ${markdown}`;
-    const response = await im.message.reply({
-      path: { message_id: messageId },
-      data: {
-        msg_type: "interactive",
-        content: JSON.stringify(card(body, meta, options.buttons, options.header, undefined, options.extras)),
-        // Group replies stay in one thread: the timeline stays readable and the
-        // thread itself becomes the conversation (our fork logic keys on thread_id).
-        ...(options.thread === true ? { reply_in_thread: true } : {}),
-      },
-    });
+    const response = await retryTransient(() =>
+      im.message.reply({
+        path: { message_id: messageId },
+        data: {
+          msg_type: "interactive",
+          content: JSON.stringify(card(body, meta, options.buttons, options.header, undefined, options.extras)),
+          // Group replies stay in one thread: the timeline stays readable and the
+          // thread itself becomes the conversation (our fork logic keys on thread_id).
+          ...(options.thread === true ? { reply_in_thread: true } : {}),
+        },
+      }),
+    );
     return response?.data?.message_id;
   }
 
@@ -2343,14 +2345,16 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
     options: { thread?: boolean; mention?: string } = {},
   ): Promise<void> {
     const body = options.mention === undefined ? text : `<at id=${options.mention}></at> ${text}`;
-    await im.message.reply({
-      path: { message_id: messageId },
-      data: {
-        msg_type: "text",
-        content: JSON.stringify({ text: body }),
-        ...(options.thread === true ? { reply_in_thread: true } : {}),
-      },
-    });
+    await retryTransient(() =>
+      im.message.reply({
+        path: { message_id: messageId },
+        data: {
+          msg_type: "text",
+          content: JSON.stringify({ text: body }),
+          ...(options.thread === true ? { reply_in_thread: true } : {}),
+        },
+      }),
+    );
   }
 
   /**
@@ -4932,8 +4936,16 @@ async function backfillChatNames(): Promise<void> {
    * Restart the gateway process without knowing its label: the plist in LaunchAgents is the
    * record of what it was installed as. A gateway can hold a connection Feishu routes nothing
    * to (seen while bringing this up), and only a fresh process re-subscribes.
+   *
+   * The drain comes first: on 2026-12-03 17:18 the kick landed mid-answer and three replies were
+   * lost. Waking a dead gateway up a second later is cheap; resending a lost answer to Alex is
+   * not possible.
    */
   const kickGateway = async (): Promise<string> => {
+    const drain = await drainGateway();
+    if (drain.pending > 0) {
+      log("feishu", "gateway still busy; restarting anyway", { pending: drain.pending, waitedMs: drain.waitedMs });
+    }
     const dir = join(homedir(), "Library", "LaunchAgents");
     const plist = (await readdir(dir).catch(() => [] as string[])).find((name) => name.endsWith("feishu-gw.plist"));
     if (plist === undefined) return "no launchd job found";

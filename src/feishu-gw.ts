@@ -51,10 +51,53 @@ export type FeishuIm = {
   botOpenId(): Promise<string | undefined>;
 };
 
-const OPERATION_TIMEOUT_MS = 15_000;
-// An attachment can be a 30MB file on a slow link; the read is bounded by bytes, not by a deadline
+const OPERATION_TIMEOUT_MS = 15_000;// An attachment can be a 30MB file on a slow link; the read is bounded by bytes, not by a deadline
 // that would abort a download that is making progress.
 const DOWNLOAD_TIMEOUT_MS = 120_000;
+
+/** Calls currently on the wire. A restart that lands in this window loses the answer. */
+let inFlight = 0;
+
+export function gatewayInFlight(): number {
+  return inFlight;
+}
+
+export type DrainResult = { drained: boolean; waitedMs: number; pending: number };
+
+/**
+ * Wait until the gateway has been quiet for `quietMs`, or give up at `timeoutMs`.
+ *
+ * The watchdog restarts a gateway that stopped answering; on 2026-12-03 17:18 that kick landed in
+ * the middle of three replies (99991663 / 2200 / TimeoutError) and the answers never arrived.
+ * Draining first turns "restart" into "restart after the in-flight answer is out the door". An
+ * already-dead gateway holds no calls, so this returns at once when the restart is truly urgent.
+ */
+export async function drainGateway(
+  options: {
+    timeoutMs?: number;
+    quietMs?: number;
+    pollMs?: number;
+    pending?: () => number;
+    sleep?: (ms: number) => Promise<void>;
+    now?: () => number;
+  } = {},
+): Promise<DrainResult> {
+  const timeoutMs = options.timeoutMs ?? 20_000;
+  const quietMs = options.quietMs ?? 500;
+  const pollMs = options.pollMs ?? 100;
+  const pending = options.pending ?? gatewayInFlight;
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const now = options.now ?? Date.now;
+  const started = now();
+  let quietSince = started;
+  for (;;) {
+    const open = pending();
+    if (open > 0) quietSince = now();
+    else if (now() - quietSince >= quietMs) return { drained: true, waitedMs: now() - started, pending: 0 };
+    if (now() - started >= timeoutMs) return { drained: false, waitedMs: now() - started, pending: open };
+    await sleep(pollMs);
+  }
+}
 
 export function gatewayEndpoint(): { url: string; token: string } {
   return {
@@ -64,6 +107,30 @@ export function gatewayEndpoint(): { url: string; token: string } {
 }
 
 type Envelope = { code?: number; message?: string; feishuCode?: number; feishuMsg?: string };
+
+export const TRANSIENT_GATEWAY_CODES: ReadonlySet<number> = new Set([2200, 99991663]);
+
+/**
+ * Send once more when the gateway refused for a reason that means "nothing was delivered": a
+ * restarting gateway answers `2200 Internal Error` or `99991663 Invalid access token` for a few
+ * hundred milliseconds. Those three lost answers on 2026-12-03 were all this shape. Any other
+ * failure is final — a second attempt would either double-post or fail the same way.
+ */
+export async function retryTransient<T>(
+  send: () => Promise<T>,
+  options: { delayMs?: number; sleep?: (ms: number) => Promise<void> } = {},
+): Promise<T> {
+  const delayMs = options.delayMs ?? 800;
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  try {
+    return await send();
+  } catch (error) {
+    const code = (error as { code?: unknown }).code;
+    if (typeof code !== "number" || !TRANSIENT_GATEWAY_CODES.has(code)) throw error;
+    await sleep(delayMs);
+    return await send();
+  }
+}
 
 /** A refusal or an error from the gateway, carrying Feishu's words when it has them. */
 export class GatewayError extends Error {
@@ -80,15 +147,21 @@ export class GatewayError extends Error {
 
 export function gatewayClient(endpoint: { url: string; token: string } = gatewayEndpoint()): FeishuIm {
   const call = async (method: string, path: string, body?: unknown, timeout = OPERATION_TIMEOUT_MS): Promise<Response> => {
-    const response = await fetch(endpoint.url + path, {
-      method,
-      headers: {
-        "content-type": "application/json",
-        ...(endpoint.token.length > 0 ? { "x-pilot-token": endpoint.token } : {}),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(timeout),
-    });
+    inFlight += 1;
+    let response: Response;
+    try {
+      response = await fetch(endpoint.url + path, {
+        method,
+        headers: {
+          "content-type": "application/json",
+          ...(endpoint.token.length > 0 ? { "x-pilot-token": endpoint.token } : {}),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(timeout),
+      });
+    } finally {
+      inFlight -= 1;
+    }
     if (!response.ok) {
       const envelope = (await response.json().catch(() => ({}))) as { error?: Envelope };
       // A 401 means the two sides disagree about FEISHU_GW_TOKEN, which no retry fixes.
