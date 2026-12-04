@@ -81,6 +81,8 @@ func (a *App) applyBranchName(conv int, got *protocol.BranchName, err error) {
 		key = "branchNameDirty"
 	case "invalid":
 		key = "branchNameInvalid"
+	case "base":
+		key = "branchNameBase"
 	}
 	a.changes.toast = i18n.T(key)
 	if got.Message != "" && got.Status == "error" {
@@ -319,11 +321,12 @@ func (a *App) changesTabs(c *ui.Context, t theme.Tokens) {
 				}
 				ui.Column(c).Gap(4).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, label).FontSize(theme.TextRow).FontWeight(weight).TextColor(color).MaxLines(1)
-					bar := t.Surface
 					if on {
-						bar = t.Brand
+						ui.Box(c).Key("changes-tab-bar").Width(16).Height(2).Radius(1).Background(t.Brand).
+							Transition(flyTransition("changes-tab-bar", 220, false))
+					} else {
+						ui.Box(c).Width(16).Height(2)
 					}
-					ui.Box(c).Width(16).Height(2).Radius(1).Background(bar)
 				})
 			})
 			btn.OnClick(func() { a.setChangesTab(id) })

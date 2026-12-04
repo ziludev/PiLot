@@ -152,6 +152,13 @@ export const config = {
   },
   /** auto = one git worktree per conversation; off = everyone shares the workspace. */
   worktree: (process.env.AGENT_WORKTREE ?? "auto") as "auto" | "off",
+  /** Days of inactivity after which a clean, unmerged-free worktree is reclaimed; 0 disables. */
+  worktreeIdleDays: (() => {
+    const raw = process.env.AGENT_WORKTREE_IDLE_DAYS;
+    if (raw === undefined || raw.trim() === "") return 7;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 ? n : 7;
+  })(),
   /**
    * Where the toolbox binary lives; `bash`, `read`, `write` and `edit` all run in that process.
    * A missing or unbuildable binary fails the boot, since there is nothing to fall back to.

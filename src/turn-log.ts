@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { defineExtension, hook, GenerationTask, type EntryRecord } from "@earendil-works/pi-durable";
 import { config } from "./config.ts";
 import { logError } from "./log.ts";
+import { knownSecrets } from "./secrets.ts";
 
 /**
  * One line per finished run: how many assistant messages, how many calls, which tools.
@@ -64,7 +65,7 @@ export const turnLogExtension = defineExtension({
           );
           const row = turnRow(String(api.conversationId), run.reason, shapeOf(page.items));
           mkdirSync(dirname(TURN_LOG), { recursive: true });
-          appendFileSync(TURN_LOG, `${JSON.stringify(row)}\n`);
+          appendFileSync(TURN_LOG, `${knownSecrets.maskText(JSON.stringify(row))}\n`);
         } catch (error) {
           logError("turn-log", "could not record the run", error);
         }

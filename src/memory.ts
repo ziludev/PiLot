@@ -11,7 +11,41 @@ import { ChatPolicy, isIsolatedPolicy, memoryOwnerOf } from "./access.ts";
  * `chat:<id>` is the agent remembering mid-turn, `curator` the nightly pass,
  * `feishu` a memo typed into chat.
  */
-export type Note = { at: string; text: string; source?: string };
+export type Note = { at: string; text: string; source?: string; expires?: string };
+
+const MS_PER_DAY = 86_400_000;
+
+/** Parses relative durations (`7d`, `24h`) or dates (`YYYY-MM-DD` / ISO) into an ISO timestamp. */
+export function parseExpires(raw: string | undefined, now = new Date()): string | undefined {
+  if (raw === undefined) return undefined;
+  const trimmed = raw.trim();
+  if (trimmed === "") return undefined;
+  const rel = /^(\d+)([dh])$/i.exec(trimmed);
+  if (rel) {
+    const n = Number(rel[1]);
+    const unitMs = rel[2]!.toLowerCase() === "d" ? MS_PER_DAY : 3_600_000;
+    return new Date(now.getTime() + n * unitMs).toISOString();
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const ms = Date.parse(`${trimmed}T23:59:59.999Z`);
+    return Number.isNaN(ms) ? undefined : new Date(ms).toISOString();
+  }
+  const ms = Date.parse(trimmed);
+  return Number.isNaN(ms) ? undefined : new Date(ms).toISOString();
+}
+
+export function isNoteExpired(note: Note, nowMs = Date.now()): boolean {
+  if (!note.expires) return false;
+  const ms = Date.parse(note.expires);
+  return !Number.isNaN(ms) && ms <= nowMs;
+}
+
+export function noteAgeTag(note: Note, nowMs = Date.now()): string {
+  const createdMs = Date.parse(note.at);
+  if (Number.isNaN(createdMs)) return "";
+  const days = Math.floor((nowMs - createdMs) / MS_PER_DAY);
+  return days >= 2 ? `（已记录 ${days} 天）` : "";
+}
 
 /** The receipt for a line the agent wrote while talking in this conversation. */
 export function chatSource(conversationId: number): string {
@@ -82,10 +116,27 @@ const remember = defineTool({
           "global（默认，跨对话共享，每次注入）/ chat（只属于当前对话，每次注入）/ work（项目与环境细节，不注入，靠 recall 搜）",
       }),
     ),
+    expires: opt(
+      str({
+        description: "可选过期时间（到期后自动不再注入），支持 7d / 24h 或 YYYY-MM-DD",
+      }),
+    ),
   }),
   execute: async (args, api, context) => {
-    const at = new Date().toISOString();
+    const now = new Date();
+    const at = now.toISOString();
     const text = args.text.trim();
+    const expires = parseExpires(args.expires, now);
+    if (args.expires !== undefined && args.expires.trim() !== "" && expires === undefined) {
+      return {
+        output: [
+          {
+            type: "text" as const,
+            text: `没记：expires 格式无法识别（${args.expires}），请用 7d、24h 或 YYYY-MM-DD。`,
+          },
+        ],
+      };
+    }
     // An isolated conversation (a shared group) writes to its own chat memory only: what a
     // colleague tells the bot is not the owner's shared memory to inherit.
     const policy = await api.snapshot(ChatPolicy, api.conversationId, context).catch(() => undefined);
@@ -114,7 +165,7 @@ const remember = defineTool({
             ? await tx.doc(WorkMemory)
             : await tx.doc(ChatMemory, chatId as never);
       duplicate = doc.notes.some((note) => note.text.trim() === text);
-      if (!duplicate) doc.notes.push({ at, text, source: chatSource(api.conversationId) });
+      if (!duplicate) doc.notes.push({ at, text, source: chatSource(api.conversationId), ...(expires ? { expires } : {}) });
       total = doc.notes.length;
     }, context);
     return {
@@ -279,8 +330,13 @@ export const recall = defineTool({
       return { output: [{ type: "text" as const, text: "recall 需要一个关键词" }] };
     }
     const lowered = terms.map((term) => term.toLowerCase());
+    const nowMs = Date.now();
     const rows: Array<{ label: string; note: Note }> = [];
-    for (const [label, notes] of searched) for (const note of notes) rows.push({ label, note });
+    for (const [label, notes] of searched) {
+      for (const note of notes) {
+        if (!isNoteExpired(note, nowMs)) rows.push({ label, note });
+      }
+    }
     // One line of BM25's idea: a word nearly every note contains (缓存) says little about which
     // note you want, a rare one (ghostty) says a lot. Only ranks partial hits — exact ones keep
     // their order — so a note sharing the rare terms comes first.
@@ -296,10 +352,11 @@ export const recall = defineTool({
       const matched = lowered.filter((term) => hay.includes(term));
       if (matched.length === 0) continue;
       const line = `- [${label}] ${note.at.slice(0, 10)} ${note.text}`;
-      if (matched.length === terms.length) hits.push(line);
+      const age = noteAgeTag(note, nowMs);
+      if (matched.length === terms.length) hits.push(`${line}${age}`);
       else {
         const weight = matched.reduce((sum, term) => sum + rarity(term), 0);
-        partial.push({ line: `${line}（命中 ${matched.length}/${terms.length} 词）`, hits: matched.length, weight });
+        partial.push({ line: `${line}（命中 ${matched.length}/${terms.length} 词）${age}`, hits: matched.length, weight });
       }
     }
     // Exact hits are the answer. Only when nothing matched every term do the partial ones show up,
@@ -322,13 +379,17 @@ export const recall = defineTool({
   },
 });
 
-function renderNotes(notes: Note[] | undefined, limit: number): string | undefined {
+export function renderNotes(notes: Note[] | undefined, limit: number, nowMs = Date.now()): string | undefined {
   if (notes === undefined || notes.length === 0) return undefined;
-  const hidden = Math.max(0, notes.length - limit);
-  const lines = notes
+  const active = notes.filter((note) => !isNoteExpired(note, nowMs));
+  if (active.length === 0) return undefined;
+  const expiredCount = notes.length - active.length;
+  const hidden = Math.max(0, active.length - limit);
+  const lines = active
     .slice(-limit)
-    .map((note) => `- ${note.at.slice(0, 10)} ${note.text}`);
+    .map((note) => `- ${note.at.slice(0, 10)} ${note.text}${noteAgeTag(note, nowMs)}`);
   if (hidden > 0) lines.unshift(`（还有 ${hidden} 条更早的，用 recall 搜索）`);
+  if (expiredCount > 0) lines.unshift(`（另有 ${expiredCount} 条记忆已过期未注入）`);
   return lines.join("\n");
 }
 

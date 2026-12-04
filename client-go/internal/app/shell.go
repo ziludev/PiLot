@@ -53,24 +53,33 @@ func (a *App) shell(c *ui.Context, t theme.Tokens) {
 
 // drawersInRow draws the open drawer as a sibling of the conversation card.
 func (a *App) drawersInRow(c *ui.Context, t theme.Tokens) {
-	if a.mem.open {
-		a.drawerSlot(c, t)
-		a.memoryView(c, t)
+	if !a.mem.open && !a.changes.open && !a.projects.open && !a.tl.open {
+		return
 	}
-	// One right edge, one drawer: two columns of detail do not fit, and a stale
-	// flag must not be able to draw one over the other.
-	if a.changes.open && !a.projects.open {
-		a.drawerSlot(c, t)
-		a.changesView(c, t)
-	}
-	if a.projects.open && !a.mem.open {
-		a.drawerSlot(c, t)
-		a.projectsView(c, t)
-	}
-	if a.tl.open {
-		a.drawerSlot(c, t)
-		a.timelineView(c, t)
-	}
+	ui.Row(c).Key("drawer-in-row").FillHeight().Transition(ui.ElementTransition{
+		Animation: animCurve(220),
+		Enter:     &ui.Motion{Collapse: true, X: 20, Opacity: 0},
+		Exit:      &ui.Motion{Collapse: true, X: 20, Opacity: 0},
+	}).Children(func() {
+		if a.mem.open {
+			a.drawerSlot(c, t)
+			a.memoryView(c, t)
+		}
+		// One right edge, one drawer: two columns of detail do not fit, and a stale
+		// flag must not be able to draw one over the other.
+		if a.changes.open && !a.projects.open {
+			a.drawerSlot(c, t)
+			a.changesView(c, t)
+		}
+		if a.projects.open && !a.mem.open {
+			a.drawerSlot(c, t)
+			a.projectsView(c, t)
+		}
+		if a.tl.open {
+			a.drawerSlot(c, t)
+			a.timelineView(c, t)
+		}
+	})
 }
 
 // drawerOverlayView pins the open drawer to the window's right edge, above the
@@ -79,9 +88,14 @@ func (a *App) drawerOverlayView(c *ui.Context, t theme.Tokens) {
 	// The sheet carries the card look itself: pinned by three edges it has no
 	// layout parent to inherit it from, and a bare column reads as a hole in the
 	// window rather than a sheet lying on it.
-	sheet := ui.Column(c).Absolute().Top(paneInset).Right(paneInset).Bottom(paneInset).
+	sheet := ui.Column(c).Key("drawer-overlay").Absolute().Top(paneInset).Right(paneInset).Bottom(paneInset).
 		Radius(theme.RadiusWindow).Border(1, t.Line).Background(t.Surface).Clip().
-		Shadow(0, 14, 34, 0, ui.RGBA(0, 0, 0, 0.20))
+		Shadow(0, 14, 34, 0, ui.RGBA(0, 0, 0, 0.20)).
+		Transition(ui.ElementTransition{
+			Animation: animCurve(220),
+			Enter:     &ui.Motion{X: 28, Opacity: 0},
+			Exit:      &ui.Motion{X: 28, Opacity: 0},
+		})
 	sheet.Children(func() {
 		switch {
 		case a.changes.open:

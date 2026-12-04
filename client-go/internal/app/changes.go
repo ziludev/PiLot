@@ -394,7 +394,10 @@ func (a *App) changesFileHead(c *ui.Context, t theme.Tokens, title string) {
 		back.OnClick(func() {
 			a.changes.openFile, a.changes.lines = "", nil
 		})
-		ui.Text(c, title).FontSize(theme.TextMicro).TextColor(t.Foreground).MaxLines(1).Grow(1)
+		ui.Text(c, title).Key("change-head:" + title).FontSize(theme.TextMicro).TextColor(t.Foreground).
+			MaxLines(1).Grow(1).
+			Transition(flyTransition("change-file:"+title, 240, true)).
+			ContentTransition(ui.ContentTransition{Morph: true})
 		// A file has text behind it; the patch is what the drawer opened on, so
 		// the switch back and forth is always offered here.
 		if a.changes.openFile != "" {
@@ -565,8 +568,10 @@ func (a *App) changeFileRow(c *ui.Context, t theme.Tokens, file protocol.FileCha
 	row.Children(func() {
 		ui.Text(c, changeLetter(file.Status)).FontSize(theme.TextRow).FontWeight(500).
 			TextColor(changeColor(t, file.Status)).Width(12)
-		ui.Text(c, file.Path).FontSize(theme.TextBody).FontWeight(500).TextColor(t.Ink).
-			MaxLines(1).Grow(1)
+		ui.Text(c, file.Path).Key("change-row:" + file.Path).FontSize(theme.TextBody).FontWeight(500).TextColor(t.Ink).
+			MaxLines(1).Grow(1).
+			Transition(flyTransition("change-file:"+file.Path, 240, true)).
+			ContentTransition(ui.ContentTransition{Morph: true})
 		counts := ui.Row(c).Width(a.countColWidth()).Gap(4).Justify(ui.End).Children(func() {
 			// Added and removed are two facts, not a fraction: the colour says
 			// which is which without a slash between them.

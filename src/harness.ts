@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import {
   ConversationBusy,
@@ -72,7 +72,6 @@ import {
   localBranchExists,
   reclaimWorktrees,
   renameWorktreeBranch,
-  worktreePaths,
   type ReclaimResult,
 } from "./worktree.ts";
 import { adoptTarget, listStrays, type StrayRow } from "./stray.ts";
@@ -137,7 +136,7 @@ export const ChatsToken = defineDoc<{ chats: Record<string, number> }>({
 
 /** What naming a chat's branch answered: what it did, or what stopped it. */
 export type BranchNameResult = {
-  status: "renamed" | "attached" | "unchanged" | "invalid" | "pushed" | "exists" | "dirty" | "missing" | "error";
+  status: "renamed" | "attached" | "unchanged" | "invalid" | "pushed" | "exists" | "dirty" | "missing" | "base" | "error";
   branch: string;
   message?: string;
 };
@@ -151,6 +150,13 @@ export type AgentRuntime = {
   attachSurface(conversationId: number): Promise<void>;
   /** Drops checkouts whose conversation is gone, keeping anything not already merged. */
   reclaimOrphans(idleDays?: number): Promise<ReclaimResult>;
+  /**
+   * Makes sure a chat has a checkout and answers where it is. A sweep can drop an idle
+   * checkout under a live chat, so anything that hands a directory to the agent asks here.
+   */
+  ensureCheckout(conversationId: number): Promise<string | undefined>;
+  /** A chat's checkout when it is not the directory its id names: an adopted stray. */
+  checkoutDir(conversationId: number): Promise<string | undefined>;
   /** Creates a fresh conversation for a surface (client "new chat"). */
   newConversation(surfaceId: string, projectId?: string, base?: string, branch?: string): Promise<Conversation>;
   /** The branch a chat works on, as a person named it; empty when it keeps the default. */
@@ -400,14 +406,29 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     maxTurns: config.maxTurns,
   } as const;
 
-  async function ensureExistingWorktree(existing: Conversation): Promise<void> {
-    if (config.worktree === "off") return;
-    const conversationId = existing.id as unknown as number;
+  /**
+   * Makes sure a chat has a checkout, and answers where it is. An adopted stray keeps
+   * the directory it was found under: as long as that is still there, it stays the
+   * chat's, and recreating a `conv-N` worktree beside it would strand its work.
+   */
+  async function ensureCheckout(conversationId: number): Promise<string | undefined> {
+    if (config.worktree === "off") return undefined;
     const projectPath = await projectPathOf(conversationId);
-    const expected = worktreePaths(projectPath, conversationId).dir;
-    if (existsSync(join(expected, ".git"))) return;
-    const worktree = await ensureWorktree(projectPath, conversationId, undefined, await branchOf(conversationId));
-    if (worktree !== undefined) await existing.configure({ cwd: worktree.dir }, context).catch(() => {});
+    const current = await cwdOf(conversationId);
+    if (current !== projectPath && existsSync(join(current, ".git"))) return current;
+    const made = await ensureWorktree(projectPath, conversationId, undefined, await branchOf(conversationId));
+    if (made.status !== "ok") return undefined;
+    const conversation = await harness.conversation(conversationId as never, context).catch(() => undefined);
+    await conversation?.configure({ cwd: made.dir }, context).catch(() => {});
+    return made.dir;
+  }
+
+  /** A chat's checkout when it is not the directory its id names: an adopted stray. */
+  async function checkoutDir(conversationId: number): Promise<string | undefined> {
+    const projectPath = await projectPathOf(conversationId);
+    const current = await cwdOf(conversationId);
+    if (current === projectPath || !existsSync(join(current, ".git"))) return undefined;
+    return current;
   }
 
   async function conversationFor(surfaceId: string): Promise<Conversation> {
@@ -419,7 +440,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
         context,
       );
       if (existing !== undefined) {
-        await ensureExistingWorktree(existing);
+        await ensureCheckout(existing.id as unknown as number);
         rememberSurface(existing.id as unknown as number, surfaceId);
         return existing;
       }
@@ -435,7 +456,8 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     // second commit; without git this stays the shared workspace.
     if (config.worktree !== "off") {
       const worktree = await ensureWorktree(builtin.path, created.id as unknown as number);
-      if (worktree !== undefined) await created.configure({ cwd: worktree.dir }, context);
+      if (worktree.status === "ok") await created.configure({ cwd: worktree.dir }, context);
+      else if (worktree.status === "error") log("worktree", "chat has no isolation", { conversationId: created.id, message: worktree.message });
     }
     await harness.commit(async (tx) => {
       const doc = await tx.doc(ChatsToken);
@@ -467,7 +489,8 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     }
     if (config.worktree !== "off") {
       const worktree = await ensureWorktree(project.path, created.id as unknown as number, base, branch);
-      if (worktree !== undefined) await created.configure({ cwd: worktree.dir }, context);
+      if (worktree.status === "ok") await created.configure({ cwd: worktree.dir }, context);
+      else if (worktree.status === "error") log("worktree", "chat has no isolation", { conversationId: created.id, message: worktree.message });
     }
     await harness.commit(async (tx) => {
       const doc = await tx.doc(ChatsToken);
@@ -535,7 +558,10 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     // one requirement's branch reaches a second project's checkout.
     const exists = await localBranchExists(projectPath, branch);
     if (exists) {
-      const attached = await attachBranch(worktree, branch);
+      // The base branch is already checked out in the main tree: attaching would either
+      // be refused by git or leave this chat committing straight onto the base.
+      const base = (await gitBranchOf(projectPath)).trim();
+      const attached = await attachBranch(worktree, branch, base.length > 0 ? base : undefined);
       if (attached.status !== "ok") return { status: attached.status, branch, message: attached.message };
       await setChatBranch(harness, context, conversationId, branch);
       log("agent", "branch attached", { conversationId, branch });
@@ -592,10 +618,12 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     await conversation.configure({ cwd: project.path }, context).catch(() => {});
     if (config.worktree !== "off") {
       const worktree = await ensureWorktree(project.path, conversationId, base);
-      if (worktree !== undefined) {
+      if (worktree.status === "ok") {
         dir = worktree.dir;
         branch = worktree.branch;
         await conversation.configure({ cwd: worktree.dir }, context).catch(() => {});
+      } else if (worktree.status === "error") {
+        log("worktree", "chat has no isolation", { conversationId, message: worktree.message });
       }
     }
     log("project", "conversation switched project", { conversationId, project: project.id, dir });
@@ -636,7 +664,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
           context,
         );
         if (existing !== undefined) {
-          await ensureExistingWorktree(existing);
+          await ensureCheckout(existing.id as unknown as number);
           rememberSurface(existing.id as unknown as number, surfaceId);
           // A fork made before topics were named takes one from its next message, once.
           if (options.title !== undefined && known.title === undefined) {
@@ -807,13 +835,40 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     const effectiveIdleDays = idleDays ?? config.worktreeIdleDays;
     const removed: ReclaimResult["removed"] = [];
     const kept: ReclaimResult["kept"] = [];
+    // An adopted stray keeps the directory it was found under, so its name cannot say
+    // who owns it. Built once, and only when such a directory turns up.
+    let owners: Map<string, number> | undefined;
+    const ownerOf = async (dir: string): Promise<number | undefined> => {
+      if (owners === undefined) {
+        owners = new Map();
+        for (const id of live) {
+          const cwd = await cwdOf(id).catch(() => "");
+          if (cwd.length > 0) owners.set(resolve(cwd), id);
+        }
+      }
+      return owners.get(resolve(dir));
+    };
     for (const project of await listProjects(harness, context)) {
-      const result = await reclaimWorktrees(project.path, live, { idleDays: effectiveIdleDays, busy }).catch(() => empty);
+      const result = await reclaimWorktrees(project.path, live, { idleDays: effectiveIdleDays, busy, ownerOf }).catch(() => empty);
       removed.push(...result.removed);
       kept.push(...result.kept);
     }
     return { removed, kept };
   }
+
+  // The boot sweep only sees what a restart leaves behind: a process that stays up for
+  // weeks would never reclaim a checkout that was merged in the meantime. Unref'd so the
+  // timer never holds the process open.
+  const sweepTimer = setInterval(() => {
+    void reclaimOrphans()
+      .then((result) => {
+        if (result.removed.length > 0 || result.kept.length > 0) {
+          log("worktree", "daily sweep", { removed: result.removed.length, kept: result.kept.length });
+        }
+      })
+      .catch((error) => logError("worktree", "daily sweep failed", error));
+  }, 24 * 3_600_000);
+  sweepTimer.unref?.();
 
   const runtime: AgentRuntime = {
     toolbox,
@@ -823,6 +878,8 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     strays,
     adoptWorktree,
     reclaimOrphans,
+    ensureCheckout,
+    checkoutDir,
     newConversation,
     branchOf,
     setBranchName,
@@ -848,7 +905,8 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
           // its branch instead of landing on master.
           const worktree =
             config.worktree === "off" ? undefined : await ensureWorktree(builtin.path, conversationId);
-          await conversation.configure({ cwd: worktree?.dir ?? builtin.path }, context).catch(() => {});
+          const dir = worktree !== undefined && worktree.status === "ok" ? worktree.dir : builtin.path;
+          await conversation.configure({ cwd: dir }, context).catch(() => {});
         }
       }
       return result;

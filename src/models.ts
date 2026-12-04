@@ -3,6 +3,7 @@ import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completio
 import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
 import { config } from "./config.ts";
 import { log } from "./log.ts";
+import { withCacheRetention } from "./cache-retention.ts";
 
 /**
  * The local magpie proxy speaks OpenAI chat completions on localhost.
@@ -69,7 +70,8 @@ export function toModel(entry: GatewayModel, baseUrl: string) {
     },
     reasoning: entry.reasoning === true,
     // Both the deepseek and the glm backends read `thinking.type`; the effort only refines it.
-    compat: { thinkingFormat: THINKING_FORMAT, supportsReasoningEffort: true },
+    // OpenAI-compatible local proxies do not implement Anthropic's 24h prompt_cache_retention.
+    compat: { thinkingFormat: THINKING_FORMAT, supportsReasoningEffort: true, supportsLongCacheRetention: false },
     ...(Object.keys(thinking).length > 0 ? { thinkingLevelMap: thinking } : {}),
     contextWindow: entry.context_length ?? DEFAULT_CONTEXT,
     maxTokens: entry.max_output_tokens ?? DEFAULT_MAX_TOKENS,
@@ -128,7 +130,7 @@ export async function createAgentModels(): Promise<MutableModels> {
   const models = createModels();
   for (const provider of builtinProviders()) models.setProvider(provider);
   models.setProvider(await magpieProvider());
-  return models;
+  return withCacheRetention(models);
 }
 
 /**

@@ -44,8 +44,9 @@ func (a *App) composerCard(c *ui.Context, t theme.Tokens) {
 		a.prefs.setDraft(a.active, a.draft)
 	}
 	a.syncMentions()
-	card := ui.Column(c).FillWidth().Padding(8).Radius(theme.RadiusWindow).
-		Border(1, t.Line).Background(t.Surface).Gap(8)
+	card := ui.Column(c).Key("composer-card").FillWidth().Padding(8).Radius(theme.RadiusWindow).
+		Border(1, t.Line).Background(t.Surface).Gap(8).
+		Transition(flyTransition("bottom-bar", 220, false))
 	card.Children(func() {
 		a.attachmentChips(c, t)
 		a.mentionList(c, t)
@@ -233,8 +234,9 @@ func (a *App) sendButton(c *ui.Context, t theme.Tokens) {
 // the question as its heading, the answers as a quiet pair at the foot. The
 // click that decides is the only loud thing on it.
 func (a *App) approvalCard(c *ui.Context, t theme.Tokens, approval protocol.PendingApproval, more int) {
-	card := ui.Column(c).FillWidth().Radius(theme.Radius).Background(t.Surface).
-		Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.10)).Padding(16).Gap(12)
+	card := ui.Column(c).Key("approval-card").FillWidth().Radius(theme.Radius).Background(t.Surface).
+		Shadow(0, 8, 24, 0, ui.RGBA(0, 0, 0, 0.10)).Padding(16).Gap(12).
+		Transition(flyTransition("bottom-bar", 220, false))
 	card.Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Text(c, i18n.TF("approvalTitle", map[string]any{"tool": approval.Tool})).

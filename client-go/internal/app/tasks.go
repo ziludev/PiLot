@@ -215,7 +215,10 @@ func (a *App) railTaskRow(c *ui.Context, t theme.Tokens, row railRow) {
 			ui.Icon(c, tone.icon).Size(14, 14).TextColor(tone.color)
 		})
 		ui.Column(c).Grow(1).Gap(4).Children(func() {
-			ui.Text(c, name).FontSize(theme.TextBody).FontWeight(500).TextColor(t.Ink).MaxLines(1)
+			ui.Text(c, name).Key("task-row-title:" + itoa(row.task.ID)).FontSize(theme.TextBody).FontWeight(500).
+				TextColor(t.Ink).MaxLines(1).
+				Transition(flyTransition("task-title:"+itoa(row.task.ID), 240, true)).
+				ContentTransition(ui.ContentTransition{Morph: true})
 			if sub != "" {
 				ui.Text(c, sub).FontSize(theme.TextMicro).TextColor(t.Ink3).MaxLines(1)
 			}

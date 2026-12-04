@@ -212,9 +212,10 @@ func (a *App) paletteDialog(c *ui.Context, t theme.Tokens) {
 	}
 
 	ui.Modal(c, &a.palette.open, func() {
-		ui.Column(c).Width(480).Gap(8).Padding(12).Radius(theme.RadiusWindow).
+		ui.Column(c).Key("palette-panel").Width(480).Gap(8).Padding(12).Radius(theme.RadiusWindow).
 			Background(t.Surface).Border(1, t.Line).
 			Shadow(0, 12, 40, 0, ui.RGBA(0, 0, 0, 0.22)).
+			Transition(dialogTransition(150)).
 			Children(func() {
 				placeholder := i18n.T("palettePlaceholder")
 				if a.palette.mode == paletteFiles {
@@ -260,8 +261,13 @@ func (a *App) paletteDialog(c *ui.Context, t theme.Tokens) {
 				}
 				for i, row := range rows {
 					chosen := i == a.palette.index
-					item := ui.ButtonBase(c).FillWidth().Height(30).Padding(0, 12).Gap(8).
-						Radius(theme.RadiusControl).AlignItems(ui.Center).Cursor(ui.CursorPointer)
+					rowKey := row.slug
+					if rowKey == "" {
+						rowKey = row.label
+					}
+					item := ui.ButtonBase(c).Key("pal:"+rowKey).FillWidth().Height(30).Padding(0, 12).Gap(8).
+						Radius(theme.RadiusControl).AlignItems(ui.Center).Cursor(ui.CursorPointer).
+						Transition(ui.ElementTransition{Animation: animCurve(150), Position: true, Colors: true})
 					if chosen {
 						// A filled row, not a tint: the reader has to see where ⏎
 						// will land without hunting for it, and the panel's own

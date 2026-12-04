@@ -497,7 +497,8 @@ func (a *App) stepsRow(c *ui.Context, t theme.Tokens, row threadRow) {
 				return
 			}
 			groups := groupSteps(row.steps)
-			ui.Column(c).FillWidth().Padding(4, 0, 4, 8).Gap(4).Children(func() {
+			ui.Column(c).Key("steps-body:"+key).FillWidth().Padding(4, 0, 4, 8).Gap(4).
+				Transition(collapseTransition()).Children(func() {
 				// Four calls read at a glance and a table of contents for them is
 				// noise. Past that the run opens on what it used, because `bash
 				// ×16` says more than the sixteen calls under it do — and the last
@@ -531,7 +532,10 @@ func (a *App) stepsRow(c *ui.Context, t theme.Tokens, row threadRow) {
 						a.invalidate()
 					})
 					if unfolded {
-						a.stepLines(c, t, group.steps)
+						ui.Column(c).Key("steps-group:" + gkey).FillWidth().
+							Transition(collapseTransition()).Children(func() {
+							a.stepLines(c, t, group.steps)
+						})
 					}
 				}
 			})
@@ -973,10 +977,12 @@ func (a *App) images(c *ui.Context, images []imageRef, w, h float32) {
 			// The thumbnail is also the way in: a screenshot at 180 points is a
 			// placeholder for the picture, not the picture.
 			picture := images[i]
+			imgKey := imageMatchKey(picture)
 			shot := ui.ButtonBase(c).Size(w, h).Radius(theme.RadiusControl).Cursor(ui.CursorPointer).
 				Tooltip(i18n.T("openImage"))
 			shot.Children(func() {
-				ui.Image(c, bitmap).Size(w, h).Radius(theme.RadiusControl).Clip()
+				ui.Image(c, bitmap).Key("thumb:"+imgKey).Size(w, h).Radius(theme.RadiusControl).Clip().
+					Transition(flyTransition(imgKey, 250, true))
 			})
 			shot.OnClick(func() { a.zoomImage(picture) })
 		}

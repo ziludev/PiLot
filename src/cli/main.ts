@@ -386,6 +386,10 @@ ${c.bold("权限")}
   durable trace [n]            最近 n 次运行的 span（默认 15，看哪一步慢）
   durable trace --session <id> 某个会话的所有 trace
   durable trace --id <traceId> 一轮的 span 树（哪个工具慢、错在哪）
+  durable trace --active       当前正在执行的工具调用（callId、耗时、末尾输出）
+  durable interrupt <callId>   只中断当前卡住的工具调用，保留任务上下文继续跑
+  durable worktree prune [--days N]
+                               安全清理闲置超过 N 天（默认 7 天）且干净无未合并提交的 worktree
   durable outbox               待发消息 + 死信（超时/超次数发不出去的那几条）
   durable outbox retry <id|all>
                                把死信放回队列重发（下一轮 drain 会捡起来）
@@ -493,6 +497,22 @@ function printTrace(trace: { traceId: string; spans: readonly TraceSpan[] }): vo
 }
 
 async function trace(args: string[]): Promise<void> {
+  if (args.includes("--active")) {
+    type ActiveTool = { callId: string; tool: string; cwd: string; elapsedMs: number; lastLine: string };
+    const { tools } = await api<{ tools: ActiveTool[] }>("/api/tools/active");
+    if (tools.length === 0) {
+      console.log(c.dim("当前没有正在执行的工具调用。"));
+      return;
+    }
+    for (const item of tools) {
+      const sec = (item.elapsedMs / 1000).toFixed(1);
+      console.log(`${c.cyan(item.callId)}  ${c.bold(item.tool)}  ${c.yellow(`${sec}s`)}  ${c.dim(item.cwd)}`);
+      if (item.lastLine) console.log(`  ${c.dim("↳")} ${item.lastLine}`);
+    }
+    console.log(c.dim("\n单步中断：durable interrupt <callId>"));
+    return;
+  }
+
   const { readTraces, readTracesForSession, readTrace } = await import("../telemetry.ts");
   const dbPath = join(HOME, ".data", "agent.sqlite");
   const limitOf = (at: number): number => Math.max(1, Number(args[at]) || 15);
@@ -641,6 +661,38 @@ try {
       break;
     case "trace":
       await trace(rest);
+      break;
+    case "interrupt":
+      if (rest[0] === undefined) throw new Error("用法: durable interrupt <callId>");
+      {
+        const res = await api<{ ok: boolean; callId: string }>("/api/task/interrupt-tool", {
+          method: "POST",
+          body: JSON.stringify({ callId: rest[0] }),
+        });
+        console.log(res.ok ? c.green(`✓ 已中断工具调用 ${res.callId}`) : c.dim(`未找到在途调用 ${res.callId}`));
+      }
+      break;
+    case "worktree":
+      if (rest[0] !== "prune") throw new Error("用法: durable worktree prune [--days N]");
+      {
+        const daysAt = rest.indexOf("--days");
+        const days = daysAt >= 0 ? Number(rest[daysAt + 1]) : undefined;
+        if (daysAt >= 0 && (!Number.isFinite(days) || (days ?? -1) < 0)) {
+          throw new Error("--days 需要是非负数字");
+        }
+        type PruneResult = {
+          removed: Array<{ conversationId: number; branch: string }>;
+          kept: Array<{ conversationId: number; branch: string; reason: string; detail?: string }>;
+        };
+        const res = await api<PruneResult>("/api/worktrees/prune", {
+          method: "POST",
+          body: JSON.stringify(days === undefined ? {} : { days }),
+        });
+        console.log(c.green(`✓ 已安全清理 ${res.removed.length} 个干净/闲置 worktree，保留 ${res.kept.length} 个`));
+        for (const item of res.kept) {
+          console.log(`  ${c.dim("·")} conv-${item.conversationId} (${item.branch}): ${item.reason}${item.detail ? ` · ${item.detail}` : ""}`);
+        }
+      }
       break;
     case "outbox":
       await outbox(rest);

@@ -351,13 +351,15 @@ func (a *App) taskDetailDialog(c *ui.Context, t theme.Tokens) {
 		return
 	}
 	ui.Modal(c, &a.detail.open, func() {
-		ui.Column(c).Width(460).Padding(16).Gap(12).Radius(theme.RadiusWindow).MaxHeight(taskDialogMaxHeight).
+		ui.Column(c).Key("task-detail-panel").Width(460).Padding(16).Gap(12).Radius(theme.RadiusWindow).MaxHeight(taskDialogMaxHeight).
 			Background(t.Surface).Border(1, t.Line).
 			Shadow(0, 12, 40, 0, ui.RGBA(0, 0, 0, 0.22)).Children(func() {
 			title := a.detailTitle()
 			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, title).FontSize(theme.TextTitle).FontWeight(600).
-					TextColor(t.Ink).MaxLines(2).Grow(1)
+				ui.Text(c, title).Key("task-detail-title").FontSize(theme.TextTitle).FontWeight(600).
+					TextColor(t.Ink).MaxLines(2).Grow(1).
+					Transition(flyTransition("task-title:"+itoa(a.detail.id), 240, true)).
+					ContentTransition(ui.ContentTransition{Morph: true})
 				a.taskStateBadge(c, t)
 			})
 			// The body scrolls, the title and the buttons do not: a task's input
@@ -767,7 +769,10 @@ func (a *App) taskStages(c *ui.Context, t theme.Tokens, task *api.TaskDetail) {
 					Width(stageFailWidth).TextAlign(ui.End).Shrink(0)
 			})
 			if row.open || row.inline {
-				a.taskStepList(c, t, row.steps, row.more)
+				ui.Column(c).Key("task-stage:" + itoa(row.conv)).FillWidth().
+					Transition(collapseTransition()).Children(func() {
+					a.taskStepList(c, t, row.steps, row.more)
+				})
 			}
 		}
 	})

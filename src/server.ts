@@ -23,6 +23,8 @@ import { createBranch, deleteBranch, listBranches } from "./branches.ts";
 import { deriveStages } from "./stages.ts";
 import { createMergeRequest, findMergeRequest, mergeMergeRequest } from "./mr.ts";
 import { jobTrace, pipelineWithJobs, retryWork } from "./pipeline.ts";
+import { activeToolCalls, interruptToolCall } from "./toolbox/client.ts";
+import { existsSync } from "node:fs";
 import { readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { ConversationProjectDoc } from "./projects.ts";
@@ -212,7 +214,15 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
     const conversation = await resolveConversation(conversationId);
     if (conversation === undefined) return config.workspace;
     const agent = await conversation.agent(context).catch(() => undefined);
-    return agent?.cwd ?? config.workspace;
+    const cwd = agent?.cwd;
+    if (cwd !== undefined && cwd.length > 0 && existsSync(cwd)) return cwd;
+    // A sweep can drop an idle checkout under a live chat. Rebuild it rather than hand
+    // every tool call a directory that is gone.
+    if (conversationId !== undefined) {
+      const healed = await runtime.ensureCheckout(conversationId).catch(() => undefined);
+      if (healed !== undefined) return healed;
+    }
+    return cwd ?? config.workspace;
   };
 
   const server = createServer(async (req, res) => {
@@ -507,6 +517,8 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
         const result = await removeWorktree(await runtime.projectPathOf(conversationId), conversationId, {
           force,
           base: await runtime.baseBranchOf(conversationId),
+          // An adopted stray is not where the conversation id says it is.
+          dir: await runtime.checkoutDir(conversationId),
         });
         // The conversation and its transcript stay: only the checkout is gone. Point it
         // back at the shared workspace so the chat keeps working instead of failing
@@ -900,6 +912,8 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
           await runtime.projectPathOf(conversationId),
           conversationId,
           await runtime.baseBranchOf(conversationId),
+          // An adopted stray is not where the conversation id says it is.
+          await runtime.checkoutDir(conversationId),
         );
         log("http", "merge requested", { conversationId, status: result.status });
         return send(res, 200, result);
@@ -1187,6 +1201,7 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
           // A running task has no outcome yet; its children are where the work (and any sign of life)
           // actually is.
           subAgents: subAgentActivity(config.dbPath, id),
+          activeTools: activeToolCalls(),
         });
       }
 
@@ -1202,13 +1217,35 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
         return send(res, 200, { id, stages: taskLog(config.dbPath, id, conversationId ?? null) });
       }
 
+      if (req.method === "GET" && path === "/api/tools/active") {
+        return send(res, 200, { tools: activeToolCalls() });
+      }
+
+      if (req.method === "POST" && path === "/api/worktrees/prune") {
+        const body = await readJson(req);
+        const days = typeof body["days"] === "number" && Number.isFinite(body["days"]) && body["days"] >= 0
+          ? body["days"]
+          : undefined;
+        const result = await runtime.reclaimOrphans(days);
+        return send(res, 200, result);
+      }
+
       if (req.method === "POST" && path === "/api/task/cancel") {
         const body = await readJson(req);
         const id = Number(body["id"]);
         if (!Number.isFinite(id)) return send(res, 400, { error: "id required" });
         await runtime.harness.abortTask(id as never, context);
         log("http", "task cancelled", { id });
-        return send(res, 200, { ok: true });
+        return send(res, 200, { ok: true, id });
+      }
+
+      if (req.method === "POST" && path === "/api/task/interrupt-tool") {
+        const body = await readJson(req);
+        const callId = typeof body["callId"] === "string" ? body["callId"].trim() : "";
+        if (!callId) return send(res, 400, { error: "callId required" });
+        const ok = interruptToolCall(callId);
+        if (ok) log("http", "tool call interrupted", { callId });
+        return send(res, ok ? 200 : 404, { ok, callId });
       }
 
       if (req.method === "POST" && path === "/api/task/reschedule") {

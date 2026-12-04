@@ -1,9 +1,11 @@
 import { spawn, execFile, type ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { log, logError } from "../log.ts";
+import { knownSecrets, type MaskedStream } from "../secrets.ts";
 
 /**
  * The client half of `toolbox-go/`: it starts the service, sends one call per
@@ -118,6 +120,46 @@ async function ensureBinary(bin: string): Promise<void> {
   });
 }
 
+export type ActiveToolCall = {
+  callId: string;
+  tool: string;
+  cwd: string;
+  startedAt: number;
+  elapsedMs: number;
+  lastLine: string;
+};
+
+type InflightEntry = {
+  callId: string;
+  tool: string;
+  cwd: string;
+  startedAt: number;
+  lastLine: string;
+  abort: () => void;
+};
+
+const inflightCalls = new Map<string, InflightEntry>();
+
+/** Live tool calls currently executing across all Toolbox instances. */
+export function activeToolCalls(now = Date.now()): ActiveToolCall[] {
+  return [...inflightCalls.values()].map((entry) => ({
+    callId: entry.callId,
+    tool: entry.tool,
+    cwd: entry.cwd,
+    startedAt: entry.startedAt,
+    elapsedMs: Math.max(0, now - entry.startedAt),
+    lastLine: entry.lastLine,
+  }));
+}
+
+/** Interrupts one inflight tool call without cancelling the surrounding durable task. */
+export function interruptToolCall(callId: string): boolean {
+  const entry = inflightCalls.get(callId);
+  if (!entry) return false;
+  entry.abort();
+  return true;
+}
+
 export class Toolbox {
   readonly socketPath: string;
   readonly #child: ChildProcess;
@@ -193,19 +235,51 @@ export class Toolbox {
    */
   async call(tool: string, args: unknown, options: ToolboxCallOptions): Promise<ToolboxOutcome> {
     if (this.#closed) throw new Error("toolbox: already closed");
-    const socket = await this.#connect(options.signal);
-    const request = JSON.stringify({ tool, args, cwd: options.cwd, callId: options.callId });
+    const callId = options.callId ?? randomUUID();
+    const controller = new AbortController();
+    const onParentAbort = () => controller.abort();
+    options.signal?.addEventListener("abort", onParentAbort, { once: true });
+    if (options.signal?.aborted) controller.abort();
+
+    const socket = await this.#connect(controller.signal).catch((err) => {
+      options.signal?.removeEventListener("abort", onParentAbort);
+      throw err;
+    });
+    const request = JSON.stringify({ tool, args, cwd: options.cwd, callId });
+
+    const entry: InflightEntry | undefined =
+      tool === "ping"
+        ? undefined
+        : {
+            callId,
+            tool,
+            cwd: options.cwd,
+            startedAt: Date.now(),
+            lastLine: "",
+            abort: () => controller.abort(),
+          };
+    if (entry) inflightCalls.set(callId, entry);
 
     return await new Promise<ToolboxOutcome>((done, fail) => {
       let buffer = "";
+      let pendingSkipped: number | undefined;
+      const chunkStream: MaskedStream | undefined = options.onChunk
+        ? knownSecrets.createStream((chunk) => {
+            options.onChunk?.(chunk, pendingSkipped);
+            pendingSkipped = undefined;
+          })
+        : undefined;
       const onAbort = () => {
         socket.destroy();
         fail(abortedCall());
       };
-      options.signal?.addEventListener("abort", onAbort, { once: true });
+      controller.signal.addEventListener("abort", onAbort, { once: true });
 
       const finish = (error: Error | undefined, outcome?: ToolboxOutcome) => {
-        options.signal?.removeEventListener("abort", onAbort);
+        options.signal?.removeEventListener("abort", onParentAbort);
+        controller.signal.removeEventListener("abort", onAbort);
+        if (entry) inflightCalls.delete(callId);
+        chunkStream?.flush();
         socket.destroy();
         if (error) fail(error);
         else if (outcome) done(outcome);
@@ -228,7 +302,20 @@ export class Toolbox {
             finish(new Error(`toolbox: unreadable event: ${line.slice(0, 200)}`));
             return;
           }
-          const ended = this.#handle(event, options, finish);
+          const ended = this.#handle(
+            event,
+            options,
+            (chunk, skipped) => {
+              if (skipped !== undefined) pendingSkipped = skipped;
+              if (entry && chunk !== "") {
+                const lines = knownSecrets.maskText(chunk).split(/\r?\n/).filter((l) => l.trim() !== "");
+                const last = lines.at(-1);
+                if (last !== undefined) entry.lastLine = last.slice(0, 200);
+              }
+              chunkStream?.write(chunk);
+            },
+            finish,
+          );
           if (ended) return;
         }
       });
@@ -242,31 +329,33 @@ export class Toolbox {
   #handle(
     event: ToolboxEvent,
     options: ToolboxCallOptions,
+    onChunk: (data: string, skipped?: number) => void,
     finish: (error?: Error, outcome?: ToolboxOutcome) => void,
   ): boolean {
     switch (event.type) {
       case "chunk":
-        options.onChunk?.(event.data ?? "", event.skipped);
+        onChunk(event.data ?? "", event.skipped);
         return false;
       case "diagnostic":
         options.onDiagnostic?.({
           severity: event.severity ?? "info",
           code: event.code ?? "toolbox",
-          message: event.message ?? "",
+          message: knownSecrets.maskText(event.message ?? ""),
         });
         return false;
       case "result":
-        finish(undefined, { result: (event.result ?? {}) as Record<string, unknown> });
+        finish(undefined, { result: knownSecrets.maskValue((event.result ?? {}) as Record<string, unknown>) });
         return true;
       case "error": {
+        const maskedMessage = knownSecrets.maskText(event.message ?? "");
         // A failure the tool decided on carries a code the agent maps onto its own
         // error handling; anything else is the toolbox itself misbehaving.
         if (event.code === undefined) {
-          finish(new Error(event.message ?? "toolbox: call failed"));
+          finish(new Error(maskedMessage || "toolbox: call failed"));
           return true;
         }
         finish(undefined, {
-          failure: { code: event.code, message: event.message ?? "", spillPath: event.spillPath },
+          failure: { code: event.code, message: maskedMessage, spillPath: event.spillPath },
         });
         return true;
       }

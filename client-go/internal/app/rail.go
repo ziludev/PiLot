@@ -21,7 +21,14 @@ const railCollapsedWidth = 56
 func (a *App) railView(c *ui.Context, t theme.Tokens) {
 	// The edge sits over the seam between the two columns, so the pointer finds
 	// it before the list underneath does.
-	ui.Column(c).Width(a.railCurrentWidth()).FillHeight().Background(t.Canvas).Children(func() {
+	col := ui.Column(c).Key("rail-col").Width(a.railCurrentWidth()).FillHeight().Background(t.Canvas)
+	if !a.dragging {
+		col = col.Transition(ui.ElementTransition{
+			Animation: animCurve(220),
+			Width:     true,
+		})
+	}
+	col.Children(func() {
 		edge := ui.Box(c).Absolute().Right(-3).Top(0).Width(6).FillHeight().Cursor(ui.CursorResizeEW)
 		if dx, _, held := edge.Dragged(); dx != 0 || a.dragging {
 			a.resizeRail(dx, held)
@@ -158,7 +165,8 @@ func sideTip(c *ui.Context, t theme.Tokens, anchor ui.Element, label string) {
 // icon box, the label at 14 medium, and a count at the right edge.
 func (a *App) sideRow(c *ui.Context, t theme.Tokens, icon *ui.SVG, label string, count int, active bool, onClick func()) {
 	btn := ui.ButtonBase(c).FillWidth().Height(32).Radius(theme.RadiusControl).Padding(0, 8).
-		Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer).Tooltip(label)
+		Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer).Tooltip(label).
+		Transition(ui.ElementTransition{Animation: animCurve(180), Colors: true})
 	if a.railCollapsed {
 		btn = btn.Justify(ui.Center).Padding(0, 4)
 	}
@@ -213,9 +221,15 @@ func (a *App) sideSearch(c *ui.Context, t theme.Tokens) {
 	}
 	ui.Row(c).FillWidth().Height(32).Padding(0, 8, 8, 8).AlignItems(ui.Center).Gap(4).Children(func() {
 		if a.railSearch {
-			ui.Row(c).Grow(1).Height(32).Radius(theme.RadiusControl).Padding(0, 8).Gap(8).
-				Background(t.Field).Border(1, t.LineSoft).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, icons.Search).Size(14, 14).TextColor(t.Ink3)
+			ui.Row(c).Key("rail-search-box").Grow(1).Height(32).Radius(theme.RadiusControl).Padding(0, 8).Gap(8).
+				Background(t.Field).Border(1, t.LineSoft).AlignItems(ui.Center).
+				Transition(ui.ElementTransition{
+					Animation: animCurve(180),
+					Enter:     &ui.Motion{X: 10, Opacity: 0},
+					Exit:      &ui.Motion{X: 10, Opacity: 0},
+				}).Children(func() {
+				ui.Icon(c, icons.Search).Key("rail-search-icon-active").Size(14, 14).TextColor(t.Ink3).
+					Transition(flyTransition("rail-search-icon", 180, false))
 				ui.TextInputBase(c, &a.filter).FontSize(theme.TextBody).
 					Placeholder(i18n.T("filter")).Height(22).Grow(1)
 				if a.filter != "" {
@@ -245,7 +259,10 @@ func (a *App) sideSearch(c *ui.Context, t theme.Tokens) {
 		if find.Hovered() {
 			find = find.Background(t.Hover2)
 		}
-		find.Children(func() { ui.Icon(c, icons.Search).Size(14, 14).TextColor(t.Ink3) })
+		find.Children(func() {
+			ui.Icon(c, icons.Search).Key("rail-search-icon-idle").Size(14, 14).TextColor(t.Ink3).
+				Transition(flyTransition("rail-search-icon", 180, false))
+		})
 		find.OnClick(func() {
 			a.railSearch = true
 			a.invalidate()

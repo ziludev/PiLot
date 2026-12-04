@@ -1,6 +1,6 @@
 import type { Harness } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
-import { ChatMemory, GlobalMemory, MemoryTombstones, WorkMemory, type Note } from "./memory.ts";
+import { ChatMemory, GlobalMemory, isNoteExpired, MemoryTombstones, WorkMemory, type Note } from "./memory.ts";
 import { ChatPolicy, isIsolatedPolicy } from "./access.ts";
 import { log, logError } from "./log.ts";
 import { isDuplicate } from "./similar.ts";
@@ -184,6 +184,20 @@ export async function curateMemory(
     logError("curator", "curation failed", error);
     return { suggestions: [], scanned: 0, tokens: 0, error: (error as Error).message };
   }
+}
+
+/** Drops expired notes from global and work memory; returns the number removed. */
+export async function pruneExpiredNotes(harness: Harness, context: Context, nowMs = Date.now()): Promise<number> {
+  let removed = 0;
+  await harness.commit(async (tx) => {
+    for (const doc of [await tx.doc(GlobalMemory), await tx.doc(WorkMemory)]) {
+      const kept = doc.notes.filter((note) => !isNoteExpired(note, nowMs));
+      removed += doc.notes.length - kept.length;
+      if (kept.length !== doc.notes.length) doc.notes.splice(0, doc.notes.length, ...kept);
+    }
+  }, context);
+  if (removed > 0) log("curator", "pruned expired notes", { removed });
+  return removed;
 }
 
 /** Writes the accepted suggestions; global writes are capped harder than work. */
