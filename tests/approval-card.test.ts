@@ -89,6 +89,23 @@ test("risk classes are stable strings the grant can key on", () => {
 });
 
 /**
+ * The card has to say when the match is a line of a script being written rather than a command about
+ * to run: the same shape asked three times on 12-05, twice unanswered for ten minutes each.
+ */
+test("a match inside a heredoc body says so, and points at write", () => {
+  const script = approvalReason("bash", {
+    command: "cat > /tmp/zz_probe.sh <<'EOF'\nrm -rf /etc/nginx\nEOF",
+  });
+  assert.equal(script?.key, "rm");
+  assert.match(script?.reason ?? "", /heredoc 正文/);
+  // Outside a heredoc the reason is unchanged — the note is not sprayed on every card.
+  assert.doesNotMatch(approvalReason("bash", { command: "rm -rf /etc/nginx" })?.reason ?? "", /heredoc/);
+  // A heredoc nobody opened is not a body: an unterminated one keeps the plain reason.
+  const unterminated = approvalReason("bash", { command: "cat <<'EOF'\nrm -rf /etc/nginx" });
+  assert.doesNotMatch(unterminated?.reason ?? "", /heredoc/);
+});
+
+/**
  * A settled card is the record of what was allowed: it must keep the request it asked about and
  * the answer that was used, and it must stop accepting clicks. Replacing it with one line (what
  * this card did before) left the chat history with 「✅ 已允许」 and nothing it referred to.

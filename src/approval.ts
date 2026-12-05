@@ -301,6 +301,45 @@ export function destructiveCommand(command: string): string | undefined {
   return undefined;
 }
 
+/** Character ranges of heredoc bodies: bytes a shell writes somewhere, not commands it runs. */
+function heredocRanges(command: string): Array<readonly [number, number]> {
+  const ranges: Array<readonly [number, number]> = [];
+  const lines = command.split("\n");
+  let offset = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    const bodyStart = offset + line.length + 1;
+    const open = /<<-?\s*(["']?)([A-Za-z_]\w*)\1/.exec(line);
+    if (open === null) {
+      offset = bodyStart;
+      continue;
+    }
+    const word = open[2] ?? "";
+    let end = bodyStart;
+    let j = i + 1;
+    while (j < lines.length && (lines[j] ?? "").trim() !== word) {
+      end += (lines[j] ?? "").length + 1;
+      j++;
+    }
+    if (j < lines.length) ranges.push([bodyStart, end]);
+    offset = end + (lines[j] ?? "").length + 1;
+    i = j;
+  }
+  return ranges;
+}
+
+/**
+ * A card for a match inside a heredoc body is usually a card for text on its way to a file: a probe
+ * script that prints `git reset --hard` resets nothing. Writing such a script by heredoc asked for
+ * a card three times on 12-05 and two of them timed out unanswered — twenty minutes of a turn. The
+ * call still asks (the same bytes could be handed to `bash` a line later), but the card now says
+ * what it is, and points at the call that would not have asked at all.
+ */
+function insideHeredoc(ranges: ReadonlyArray<readonly [number, number]>, index: number): string {
+  const inside = ranges.some(([start, end]) => index >= start && index < end);
+  return inside ? "（命中在 heredoc 正文：写文件不要用 heredoc，改用 write 工具直接写到 /tmp，就不用过审批）" : "";
+}
+
 type ApprovalNeed = { reason: string; key: string };
 
 /** Returns why a call needs a human, or undefined when it may run unattended. */
@@ -314,15 +353,17 @@ export function approvalReason(
     // Not in RISKY: this one needs the whole command line, not one pattern.
     const twoStep = downloadThenRun(command);
     if (twoStep !== undefined) return { reason: twoStep, key: "pipe-to-shell" };
+    const ranges = heredocRanges(command);
     for (const risky of RISKY) {
-      if (!risky.pattern.test(command)) continue;
+      const hit = risky.pattern.exec(command);
+      if (hit === null) continue;
       // Deleting is judged by its targets, not by the word `rm` appearing in the line.
       if (risky.key === "rm") {
         const destructive = destructiveCommand(command);
         if (destructive === undefined) continue;
-        return { reason: destructive, key: "rm" };
+        return { reason: `${destructive}${insideHeredoc(ranges, hit.index)}`, key: "rm" };
       }
-      return { reason: `${risky.reason}：${command.slice(0, 120)}`, key: risky.key };
+      return { reason: `${risky.reason}：${command.slice(0, 120)}${insideHeredoc(ranges, hit.index)}`, key: risky.key };
     }
     return undefined;
   }
