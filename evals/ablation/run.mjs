@@ -4,7 +4,7 @@
 //   REPS=1 ONLY=A node evals/ablation/run.mjs     # one pilot run
 //
 // Output: /tmp/ablation/<condition>-<n>/ (work copy + transcript) and /tmp/ablation/scorecard.json
-import { execFileSync, execSync } from "node:child_process";
+import { execFileSync, execSync, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -53,17 +53,25 @@ function runOne(condition, n) {
   writeFileSync(join(dir, "CLAUDE.md"), CONDITIONS[condition]);
   const transcript = join(dir, ".transcript.jsonl");
   const started = Date.now();
-  try {
-    execFileSync(CLAUDE, ["-p", TASK, "--permission-mode", "acceptEdits", "--output-format", "stream-json", "--verbose"], {
+  // acceptEdits alone blocks Bash, and the task requires running the eval suite:
+  // the model would write nothing after being told it cannot run npm.
+  // Output is always captured: a run that exits without editing must stay diagnosable.
+  const res = spawnSync(
+    CLAUDE,
+    ["-p", TASK, "--permission-mode", "bypassPermissions", "--output-format", "stream-json", "--verbose"],
+    {
       cwd: dir,
       encoding: "utf8",
       timeout: 900_000,
+      maxBuffer: 64 * 1024 * 1024,
       stdio: ["ignore", "pipe", "pipe"],
       env: { ...process.env, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1" },
-    });
-  } catch (error) {
-    writeFileSync(transcript, String(error.stdout ?? "") + String(error.stderr ?? error.message ?? ""));
-    return { dir, condition, n, ms: Date.now() - started, failed: String(error.message).slice(0, 300) };
+    },
+  );
+  writeFileSync(transcript, String(res.stdout ?? "") + String(res.stderr ?? ""));
+  if (res.error !== undefined || res.status !== 0) {
+    const why = res.error?.message ?? `claude exited ${res.status}`;
+    return { dir, condition, n, ms: Date.now() - started, failed: why.slice(0, 300) };
   }
   return { dir, condition, n, ms: Date.now() - started };
 }
@@ -155,16 +163,22 @@ async function worker() {
   for (;;) {
     const item = queue.shift();
     if (item === undefined) return;
-    const run = runOne(item.condition, item.n);
+    let run = runOne(item.condition, item.n);
+    let attempts = 1;
+    // An empty diff means the model gave up, not that the text set was useless: rerun once.
+    if (run.failed !== undefined || diff(run.dir).trim() === "") {
+      run = runOne(item.condition, item.n);
+      attempts = 2;
+    }
     const probe = score(run.dir);
-    const record = { ...item, ms: run.ms, failed: run.failed, probe, diff: diff(run.dir), opened: opened(run.dir) };
+    const record = { ...item, ms: run.ms, attempts, failed: run.failed, probe, diff: diff(run.dir), opened: opened(run.dir) };
     record.judge = judge(record);
     record.total = probe.mechanical + (record.judge.score ?? 0);
     done.push(record);
-    console.log(`${item.condition}-${item.n}: mechanical ${probe.mechanical}/7 judge ${record.judge.score ?? "?"}/4 -> ${record.total}`);
+    console.log(`${item.condition}-${item.n} (attempts ${attempts}): mechanical ${probe.mechanical}/5 judge ${record.judge.score ?? "?"}/4 -> ${record.total}`);
   }
 }
-await Promise.all(Array.from({ length: Number(process.env.CONC ?? 3) }, worker));
+await Promise.all(Array.from({ length: Number(process.env.CONC ?? 1) }, worker));
 
 const median = (xs) => {
   const s = [...xs].sort((a, b) => a - b);

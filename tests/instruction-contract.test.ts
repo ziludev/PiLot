@@ -22,7 +22,7 @@ test("the standing instructions stay under the budget", () => {
   assert.ok(bytes > 0, "IDENTITY was not found");
   // 4258 bytes at the 2026-12-04 audit, 2063 after moving four rules into the bash tool. The cap
   // only goes down: a new line has to replace one, or be enforced by code instead.
-  assert.ok(bytes <= 2200, `IDENTITY grew to ${bytes} bytes (cap 2200): enforce it in code or cut a line`);
+  assert.ok(bytes <= 2000, `IDENTITY grew to ${bytes} bytes (cap 2000): enforce it in code or cut a line`);
 });
 
 test("the prompt does not restate what a tool or the guard already does", () => {
