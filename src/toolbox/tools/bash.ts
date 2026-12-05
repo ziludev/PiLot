@@ -20,8 +20,81 @@ function validateTimeout(timeout: number | undefined): void {
   }
 }
 
-/** The same diagnostics and errors the in-process tool produces, from a toolbox failure. */
-function failureOf(failure: ToolboxFailure, timeout: number | undefined, api: ToolExecutionApi, context: {
+/**
+ * One shell call is short unless it says otherwise.
+ *
+ * The prompt used to ask for this ("keep a single bash call under 60 seconds; builds and full test
+ * runs are the exception and must pass `timeout`"). That is a rule the tool can hold on its own: an
+ * unspecified timeout now means 60s, so a build that needs five minutes has to say so and the
+ * transcript shows it did. Same default as the old prose, enforced instead of remembered.
+ */
+export const DEFAULT_TIMEOUT_SECONDS = 60;
+
+/** A `for i in $(seq …); do sleep …; done` (or `while true`) — polling an external system. */
+const POLL_LOOP = /(?:for\s+\w+\s+in\s+\$\(\s*seq\s+([^)]*)\)|while\s+(?:true|:))\s*;?\s*do(?:(?!\bdone\b)[\s\S]){0,400}?\bsleep\s+([0-9.]+)/g;
+
+/**
+ * Total seconds a command would spend in sleep loops, if it polls long enough to matter.
+ *
+ * Polling in one call is what the prompt was fighting: nothing lands in the chat until the whole
+ * loop finishes, so alex sits on "处理中" for minutes and cannot stop it. Separate short calls make
+ * each step visible. The threshold is the same 60s as the default timeout — anything under it was
+ * never the problem.
+ */
+export function longPollSeconds(command: string): number | undefined {
+  let total = 0;
+  for (const match of command.matchAll(POLL_LOOP)) {
+    const perSleep = Number(match[2]);
+    if (!Number.isFinite(perSleep) || perSleep <= 0) continue;
+    const numbers = (match[1] ?? "")
+      .split(/\s+/)
+      .map((part) => Number(part))
+      .filter((value) => Number.isFinite(value));
+    // `seq 1 16` -> 16 iterations; `seq 1 6 30` -> the step; bare `while true` -> assume it is the
+    // kind of loop that never ends on its own, so a single long sleep is enough to trip.
+    let iterations = 1;
+    if (numbers.length >= 2) {
+      const first = numbers[0] as number;
+      const second = numbers[1] as number;
+      const third = numbers[2];
+      iterations = third === undefined
+        ? Math.max(1, Math.abs(second - first) + 1)
+        : Math.max(1, Math.floor(Math.abs(third - second) / first) + 1);
+    } else if (match[1] === undefined) {
+      iterations = perSleep >= 60 ? 1 : 0;
+    }
+    total += iterations * perSleep;
+  }
+  return total >= DEFAULT_TIMEOUT_SECONDS ? Math.round(total) : undefined;
+}
+
+/** `sed -n '1,50p' file`: paging a file with the shell instead of reading it. */
+const SED_PAGE = /^\s*sed\s+-n\s*'?\s*\d+\s*,\s*\d+\s*p\s*'?\s+(\S+)/;
+
+/** `-f body=@/tmp/x.md` — glab and gh never expand that, the path is sent literally. */
+const AT_FILE = /(?:^|\s)(?:-f|-F)\s+(?:body|description|message|note)=@(\/\S+)/;
+
+/**
+ * Two mistakes the prompt used to describe in prose, now refused with the right call in hand.
+ *
+ * Both are one-line rules with a single correct replacement, so a message at the moment of the
+ * mistake teaches more than a bullet in the system prompt that has to be recalled from memory.
+ */
+export function refuseCommand(command: string): string | undefined {
+  const page = SED_PAGE.exec(command);
+  if (page !== null) {
+    return `Use the read tool instead: \`read({ path: "${page[1]}" })\` reads 2000 lines at once, and ` +
+      "offset/limit takes the next slice. Shell paging costs a round trip per 50 lines.";
+  }
+  const at = AT_FILE.exec(command);
+  if (at !== null && /\b(?:glab|gh)\b/.test(command)) {
+    return `glab and gh do not expand @file: \`${at[1]}\` would be sent as that literal text. Inline it ` +
+      `instead: -f body="$(cat ${at[1]})". (Only \`curl -d @file\` and \`gh api -F k=@file\` expand it.)`;
+  }
+  return undefined;
+}
+
+/** The same diagnostics and errors the in-process tool produces, from a toolbox failure. */function failureOf(failure: ToolboxFailure, timeout: number | undefined, api: ToolExecutionApi, context: {
   abortSignal?: AbortSignal;
 }): Error {
   if (failure.spillPath !== undefined) {
@@ -50,6 +123,17 @@ export function createBashToolProxy(toolbox: Toolbox) {
       validateTimeout(args.timeout);
       // The reference's exec refuses an already-aborted call before it starts anything.
       if (context.abortSignal?.aborted) throw abortedCall();
+      const refused = refuseCommand(args.command);
+      if (refused !== undefined) throw new Error(refused);
+      const polled = longPollSeconds(args.command);
+      if (polled !== undefined) {
+        throw new Error(
+          `Refusing a command that sleeps for about ${polled}s: waiting on an external system belongs in ` +
+            "several short calls, so each step shows up in the chat and can be stopped. Run one short " +
+            "check now, then another when it may have changed.",
+        );
+      }
+      const timeout = args.timeout ?? DEFAULT_TIMEOUT_SECONDS;
       // A second slice of the same file is answering a question the first slice raised; the whole
       // file answers it and the next few. Falls through to the shell when the read itself fails.
       const slice = parseSliceRead(args.command);
@@ -80,14 +164,14 @@ export function createBashToolProxy(toolbox: Toolbox) {
       }
       const call = await toolbox.call(
         "bash",
-        { command: args.command, timeout: args.timeout },
+        { command: args.command, timeout },
         {
           cwd: requireCwd(api),
           signal: context.abortSignal,
           onChunk: (text) => api.output(text),
         },
       );
-      if (call.failure !== undefined) throw failureOf(call.failure, args.timeout, api, context);
+      if (call.failure !== undefined) throw failureOf(call.failure, timeout, api, context);
 
       const fullOutputPath = call.result.fullOutputPath as string | undefined;
       if (fullOutputPath !== undefined) {

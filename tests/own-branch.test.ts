@@ -119,7 +119,8 @@ test("a branch another checkout already holds is an error, not a silent shared t
   // chat working in the shared tree as if it had isolation.
   const again = await ensureWorktree(root, 15, "main", "feat/shared");
   assert.equal(again.status, "error");
-  assert.match(again.status === "error" ? again.message : "", /already checked out/);
+  // git translates this message (a Chinese locale says 已经被工作区), so match either form.
+  assert.match(again.status === "error" ? again.message : "", /already checked out|已被工作区|已经被工作区/);
 });
 
 test("merge finds the branch a checkout is really on, not the one its id derives", async () => {
