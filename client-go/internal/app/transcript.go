@@ -827,31 +827,32 @@ func (a *App) errorRow(t theme.Tokens, row threadRow) {
 // ((column + |row - 1|) * 90ms) over a 650ms round; the view asks for another
 // frame while it is on screen, which is only while a turn is running.
 func (a *App) loaderGrid(t theme.Tokens) {
-	c := ui.Current()
 	const cell, gap = float32(4), float32(1.5)
 	const round = float32(650)
-	phase := float32(c.Now().UnixMilli()%int64(round)) / round
+	// The sweep is one looping value: it asks the window for frames while it
+	// plays, so the loader no longer asks for a rebuild of the window every
+	// 60ms to move by one step.
+	phase := ui.Loop(time.Duration(round)*time.Millisecond, ui.Linear)
 	ui.Column().Style(style.Gap(gap)).Children(func() {
 		for row := 0; row < 3; row++ {
 			ui.Row().Style(style.Gap(gap)).Children(func() {
 				for col := 0; col < 3; col++ {
-					// Each cell runs its own 650ms loop, offset by its delay.
+					// Each cell runs the same loop, offset by its delay.
 					shift := float32(col+absInt(row-1)) * 90 / round
-					local := phase - shift
-					for local < 0 {
-						local++
+					// A tent: dark at both ends of the round, lit in the middle.
+					lit := func() float32 {
+						local := phase.Get() - shift
+						for local < 0 {
+							local++
+						}
+						return 1 - absFloat(2*local-1)
 					}
-					// A tent: dark at both ends of the round, full in the middle.
-					lit := float32(1) - absFloat(2*local-1)
-					// TODO(mygo 1.0): .Style(style.Background(t.Ink.Alpha(0.15 + 0.85*lit))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					ui.Box().Style(style.Width(cell), style.Height(cell)).Style(style.Radius(1), style.Background(t.Ink.Alpha(0.15+0.85*lit)))
+					ui.Box().Style(style.Width(cell), style.Height(cell), style.Radius(1), style.Background(t.Ink)).
+						Style(ui.LiveOpacity(func() float32 { return 0.15 + 0.85*lit() }))
 				}
 			})
 		}
 	})
-	// TODO(mygo 1.0): 1.0 runs fn later instead of asking for a frame: the
-	// loader still needs its phase to be a signal to move again.
-	c.After(60*time.Millisecond, func() { a.invalidate() })
 }
 
 func absInt(v int) int {
