@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"pilot/internal/api"
@@ -49,6 +48,13 @@ type App struct {
 	rev      *ui.Signal[int]
 	revDirty bool
 	building bool
+	// Each part of the window builds on its own count, so a frame of a running
+	// turn rebuilds the transcript and leaves the rail, the composer and the
+	// menus holding the elements they have. invalidate() bumps them all.
+	railRev     *ui.Signal[int]
+	threadRev   *ui.Signal[int]
+	composerRev *ui.Signal[int]
+	overlayRev  *ui.Signal[int]
 	// railSig and countSig are where the two dragged widths live: a pointer
 	// drag writes them and the layout follows frame by frame, without a build
 	// per move. The plain floats beside them are what gets saved.
@@ -311,22 +317,26 @@ func New(cfg Config) *App {
 func newApp(cfg Config) *App {
 	ctx, cancel := context.WithCancel(context.Background())
 	a := &App{
-		cfg:       cfg,
-		rev:       ui.NewSignal(0),
-		railSig:   ui.NewSignal[float32](railWidth),
-		countSig:  ui.NewSignal[float32](0),
-		hoverChat: ui.NewSignal(0),
-		hoverTask: ui.NewSignal(0),
-		hoverMsg:  ui.NewSignal(""),
-		api:       api.New(cfg.BaseURL, cfg.Token),
-		ctx:       ctx,
-		cancel:    cancel,
-		inbox:     make(chan event, 256),
-		threads:   map[int]*threadStore{},
-		busy:      map[string]bool{},
-		histIndex: -1,
-		railW:     railWidth,
-		detail:    taskDetailPanel{scroll: ui.NewScrollState()},
+		cfg:         cfg,
+		rev:         ui.NewSignal(0),
+		railRev:     ui.NewSignal(0),
+		threadRev:   ui.NewSignal(0),
+		composerRev: ui.NewSignal(0),
+		overlayRev:  ui.NewSignal(0),
+		railSig:     ui.NewSignal[float32](railWidth),
+		countSig:    ui.NewSignal[float32](0),
+		hoverChat:   ui.NewSignal(0),
+		hoverTask:   ui.NewSignal(0),
+		hoverMsg:    ui.NewSignal(""),
+		api:         api.New(cfg.BaseURL, cfg.Token),
+		ctx:         ctx,
+		cancel:      cancel,
+		inbox:       make(chan event, 256),
+		threads:     map[int]*threadStore{},
+		busy:        map[string]bool{},
+		histIndex:   -1,
+		railW:       railWidth,
+		detail:      taskDetailPanel{scroll: ui.NewScrollState()},
 		vm: viewModel{
 			tails:      map[int]time.Time{},
 			unread:     map[int]bool{},
@@ -373,7 +383,9 @@ func (a *App) bump() {
 		a.revDirty = true
 		return
 	}
-	a.rev.Set(a.rev.Get() + 1)
+	for _, sig := range a.regionSignals() {
+		sig.Set(sig.Get() + 1)
+	}
 	if a.win != nil {
 		a.win.Invalidate()
 	}
@@ -407,6 +419,15 @@ func (a *App) post(ev event) {
 	// A build is what drains the inbox, so every event asks for one; without
 	// this the window would only catch up on the next mouse move.
 	a.invalidate()
+}
+
+// postThread is post for an event that only the transcript shows.
+func (a *App) postThread(ev event) {
+	select {
+	case a.inbox <- ev:
+	default:
+	}
+	a.invalidateThread()
 }
 
 type eventKind int
@@ -819,7 +840,9 @@ func (a *App) watch(convID int) {
 	frames := a.api.Watch(ctx, convID)
 	go func() {
 		for frame := range frames {
-			a.post(event{kind: evFrame, frame: &frameResult{convID: convID, frame: frame}})
+			// A frame changes the transcript and nothing else: it rebuilds
+			// that region, not the rail and not the field being typed in.
+			a.postThread(event{kind: evFrame, frame: &frameResult{convID: convID, frame: frame}})
 		}
 		a.post(event{kind: evWatchDown, convID: convID})
 	}()
@@ -1347,10 +1370,9 @@ func (a *App) View() {
 				a.invalidate()
 			}
 		}()
-		// What the widgets wrote back, then where the lists stood before this
-		// build made new ones.
+		// What the widgets wrote back. The lists remember where they stood
+		// inside their own regions, so a rebuild of one leaves the other alone.
 		a.syncBinds()
-		a.rememberScroll()
 		c := ui.Current()
 		a.fitWindowToDrawer()
 		// The menus the rail opens — the row's ⋯ and the others — are drawn by the
@@ -1377,56 +1399,22 @@ func (a *App) View() {
 		ui.Shortcut(ui.Super, ui.KeyBackslash, a.toggleRailCollapsed)
 		ui.Shortcut(ui.Super|ui.Shift, ui.KeySlash, a.toggleCheatsheet)
 		a.shell(t)
-		a.paletteDialog(t)
-		a.modelDialog(t)
-		a.cheatsheetDialog(t)
-		a.renameDialog(t)
-		a.newChatDialog(t)
-		a.settingsDialog(t)
-		a.taskDetailDialog(t)
-		a.zoomDialog(t)
-		a.usageDialog(t)
-		a.writeDialog(t)
-		a.restoreScroll()
+		// Dialogs and the floating drawer are the window's layer over the
+		// chat: they build on their own count, so a streaming frame does not
+		// rebuild a sheet that is open over it.
+		a.region(a.overlayRev, func() {
+			a.paletteDialog(t)
+			a.modelDialog(t)
+			a.cheatsheetDialog(t)
+			a.renameDialog(t)
+			a.newChatDialog(t)
+			a.settingsDialog(t)
+			a.taskDetailDialog(t)
+			a.zoomDialog(t)
+			a.usageDialog(t)
+			a.writeDialog(t)
+		})
 	})
-}
-
-// rememberScroll and restoreScroll keep the two lists where the reader left
-// them: a build makes new list elements, and a new list starts at its top.
-func (a *App) rememberScroll() {
-	a.anchorRail, a.anchorThread = -1, -1
-	a.railAtEnd, a.threadAtEnd = false, false
-	if l := a.vm.railList; l != nil {
-		if first, _ := l.Visible(); first > 0 {
-			a.anchorRail = first
-		}
-		a.railAtEnd = l.AtEnd()
-	}
-	if l := a.vm.threadList; l != nil {
-		if first, _ := l.Visible(); first > 0 {
-			a.anchorThread = first
-		}
-		a.threadAtEnd = l.AtEnd()
-	}
-}
-
-func (a *App) restoreScroll() {
-	if l := a.vm.railList; l != nil {
-		switch {
-		case a.railAtEnd:
-			l.ScrollToEnd()
-		case a.anchorRail > 0:
-			l.ScrollTo(a.anchorRail, style.Start)
-		}
-	}
-	if l := a.vm.threadList; l != nil && !a.vm.followEnd {
-		switch {
-		case a.threadAtEnd:
-			l.ScrollToEnd()
-		case a.anchorThread > 0:
-			l.ScrollTo(a.anchorThread, style.Start)
-		}
-	}
 }
 
 // fingerprint of an entry, for deciding whether a frame carried a new version.

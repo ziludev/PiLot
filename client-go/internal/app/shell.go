@@ -31,7 +31,13 @@ const (
 func (a *App) shell(t theme.Tokens) {
 	// TODO(mygo 1.0): .Style(s.Background(t.Page)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(t.Page)).Children(func() {
-		a.railView(t)
+		// The rail builds on its own count: a frame of a running turn does not
+		// rebuild the list the reader is scrolling.
+		a.region(a.railRev, func() {
+			a.rememberRailScroll()
+			a.railView(t)
+			a.restoreRailScroll()
+		})
 		// The inset is padding on a wrapper, not margin on each sheet: a Row
 		// drops a child's vertical margin, so a margin here would leave the card
 		// touching the window's top and bottom edges.
@@ -51,7 +57,7 @@ func (a *App) shell(t theme.Tokens) {
 	})
 	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.drawerOverlay {
-		ui.Overlay(func() { a.drawerOverlayView(t) })
+		a.region(a.overlayRev, func() { ui.Overlay(func() { a.drawerOverlayView(t) }) })
 	}
 }
 
@@ -125,9 +131,15 @@ func (a *App) paneView(t theme.Tokens) {
 		a.stageBar(t)
 		a.syncFind()
 		a.findBar(t)
-		a.transcriptView(t)
+		a.region(a.threadRev, func() {
+			a.rememberThreadScroll()
+			a.transcriptView(t)
+			a.restoreThreadScroll()
+		})
 		a.statusStrip(t)
-		a.composerArea(t)
+		// The composer keeps the element it has across a rebuild of anything
+		// else: it owns the keyboard, and a rebuild is where a caret goes.
+		a.region(a.composerRev, func() { a.composerArea(t) })
 	})
 }
 
