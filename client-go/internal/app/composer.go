@@ -58,7 +58,11 @@ func (a *App) composerCard(t theme.Tokens) {
 			input := ui.TextArea(a.bindStr(&a.draft)).Lines(1, 8).
 				Placeholder(i18n.T("composerPlaceholder"))
 			input.Style(style.Grow(1), style.MinHeight(22), style.FontSize(theme.TextBody))
-			if a.focusComposer {
+			// A build makes a new field, and a new field has no caret: if the
+			// keyboard was in the prompt when this build started, the caret
+			// goes back where the reader left it. A dialog over the prompt has
+			// the keyboard instead, so it is not taken from it.
+			if a.focusComposer || (ui.Current().FocusTakesText() && !a.modalOpen()) {
 				input.AutoFocus()
 				a.focusComposer = false
 			}
@@ -347,4 +351,15 @@ func compactCost(cost float64) string {
 		return fmt.Sprintf("$%.3f", cost)
 	}
 	return fmt.Sprintf("$%.2f", cost)
+}
+
+// modalOpen says a sheet is over the prompt: it owns the keyboard while it is
+// up, so the prompt must not take the focus back for it.
+func (a *App) modalOpen() bool {
+	switch {
+	case a.palette.open, a.pick.open, a.cheatsheet, a.rename.open, a.newChatPanel.open,
+		a.settings.open, a.detail.open, a.zoom.open, a.usage.open, a.write.open:
+		return true
+	}
+	return false
 }
