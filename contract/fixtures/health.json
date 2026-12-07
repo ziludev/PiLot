@@ -18,6 +18,7 @@
     "since": 1764331331480,
     "flaps": 0,
     "lastError": null,
+    "lastErrorAt": null,
     "started": true,
     "downMs": 0
   }

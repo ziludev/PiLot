@@ -56,6 +56,8 @@ export type Health = {
     /** Connect failures since start; a flapping link drops events while it is down. */
     flaps: number;
     lastError?: string | null;
+    /** Epoch ms when `lastError` was recorded; a healthy link keeps the error as history. */
+    lastErrorAt?: number | null;
     started: boolean;
     downMs: number;
   };

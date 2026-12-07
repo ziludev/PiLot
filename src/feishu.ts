@@ -1956,7 +1956,13 @@ type FeishuStatus = {
   since: number;
   /** Connect failures since start; a flapping link drops events while it is down. */
   flaps: number;
+  /**
+   * The most recent failure stays on the record after the link is healthy again: a status that only
+   * ever shows the present cannot explain a lost message. `lastErrorAt` is when it happened, so the
+   * two read as history instead of current state.
+   */
   lastError?: string;
+  lastErrorAt?: number;
 };
 
 /** One event forwarded by feishu-gw: the envelope's type, id and inner body. */
@@ -2006,6 +2012,16 @@ export function patchRetryDelay(attempt: number, error: unknown): number | undef
 
 const feishuStatus: FeishuStatus = { ready: false, since: Date.now(), flaps: 0 };
 let feishuStarted = false;
+
+/**
+ * One writer for the error pair, so a message never lands without the time it was recorded: on
+ * 2026-12-07 the status read `ready: true` next to `lastError: "not connected"`, which looks like a
+ * current failure and is the previous one — the age is what tells them apart.
+ */
+function noteFeishuError(message: string): void {
+  feishuStatus.lastError = message;
+  feishuStatus.lastErrorAt = Date.now();
+}
 
 /** Snapshot for the client: how long the bot has been deaf, in ms (0 while connected). */
 export const getFeishuStatus = (): FeishuStatus & { started: boolean; downMs: number } => ({
@@ -4981,16 +4997,16 @@ async function backfillChatNames(): Promise<void> {
         feishuStatus.since = Date.now();
       }
       feishuStatus.ready = ready;
-      if (!healthy) feishuStatus.lastError = "feishu-gw is up but not connected to Feishu";
-      else if (!ready) feishuStatus.lastError = "feishu-gw connected, nothing received yet";
+      if (!healthy) noteFeishuError("feishu-gw is up but not connected to Feishu");
+      else if (!ready) noteFeishuError("feishu-gw connected, nothing received yet");
       if ((health.dropped ?? 0) > 0) {
-        feishuStatus.lastError = `feishu-gw dropped ${health.dropped} event(s)`;
+        noteFeishuError(`feishu-gw dropped ${health.dropped} event(s)`);
       }
     } catch (error) {
       why = `网关进程没应答（${endpoint.url}）`;
       if (feishuStatus.ready) feishuStatus.since = Date.now();
       feishuStatus.ready = false;
-      feishuStatus.lastError = (error as Error)?.message ?? String(error);
+      noteFeishuError((error as Error)?.message ?? String(error));
     }
     const step = gatewayWatchStep(watch, healthy, Date.now());
     watch = step.state;

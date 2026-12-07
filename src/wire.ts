@@ -197,7 +197,10 @@ export type HealthInput = {
     ready: boolean;
     since: number;
     flaps: number;
+    /** The most recent failure, kept after the link is healthy again. */
     lastError?: string | null;
+    /** Epoch ms when `lastError` was recorded; null when nothing has failed since start. */
+    lastErrorAt?: number | null;
     started: boolean;
     downMs: number;
   };
@@ -231,6 +234,7 @@ export function buildHealth(input: HealthInput): Health {
       since: input.feishu.since,
       flaps: input.feishu.flaps,
       lastError: input.feishu.lastError ?? null,
+      lastErrorAt: input.feishu.lastErrorAt ?? null,
       started: input.feishu.started,
       downMs: input.feishu.downMs,
     },

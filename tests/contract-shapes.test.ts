@@ -44,6 +44,32 @@ test("health: GET /api/health sends the shape the client decodes", () => {
   );
 });
 
+test("health: a recovered link keeps the last error, with the time it happened", () => {
+  // 2026-12-07: the status read `ready: true` next to `lastError: "not connected"` and the error was
+  // the previous one. Keeping it explains a lost message; the timestamp is what stops it reading as
+  // current state.
+  const health = buildHealth({
+    pid: 1,
+    startedAt: Date.parse("2026-12-07T00:00:00.000Z"),
+    now: Date.parse("2026-12-07T00:10:00.000Z"),
+    version: "0.4.2",
+    submissions: [],
+    tasks: [],
+    conversations: 0,
+    feishu: {
+      ready: true,
+      since: Date.parse("2026-12-07T00:09:00.000Z"),
+      flaps: 1,
+      lastError: "feishu-gw is up but not connected to Feishu",
+      lastErrorAt: Date.parse("2026-12-07T00:01:00.000Z"),
+      started: true,
+      downMs: 0,
+    },
+  });
+  assert.equal(health.feishu.lastError, "feishu-gw is up but not connected to Feishu");
+  assert.equal(health.feishu.lastErrorAt, Date.parse("2026-12-07T00:01:00.000Z"));
+});
+
 test("surface: GET /api/state lists each chat in the shape the client decodes", () => {
   assert.deepEqual(
     buildSurface({
