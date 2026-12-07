@@ -96,7 +96,7 @@ func TestExportMarkdownPutsTheChatOnDisk(t *testing.T) {
 	// The word about the file goes through the inbox, so it arrives with the
 	// next frame rather than in the call.
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 
 	if !a.noticeOK || a.notice == "" {
 		t.Fatalf("no word about the export: ok=%v notice=%q", a.noticeOK, a.notice)

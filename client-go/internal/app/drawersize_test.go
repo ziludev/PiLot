@@ -101,9 +101,9 @@ func TestDrawerFloatsWhenTheWindowCannotGrow(t *testing.T) {
 		t.Fatal("no room to grow, but the drawer is not floating")
 	}
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	a.drain()
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("改动") {
 		t.Fatalf("the floating drawer is not drawn; drew %v", tt.Texts())
 	}

@@ -127,22 +127,22 @@ func TestBranchNameNamesTheChat(t *testing.T) {
 	a, bridge := branchFixture(t)
 	a.setChangesTab(tabBranches)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	a.drain()
-	tt.Frame()
+	frame(a, tt)
 	if r := renamesSent(bridge); r != nil {
 		t.Fatalf("opening the tab named a branch: %v", r)
 	}
 	if err := tt.Click("命名此会话的分支"); err != nil {
 		t.Fatalf("no name button to click: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	// The field starts at the branch the checkout is on, so a small edit is enough.
 	if a.changes.branchNameDraft != "agent/conv-12" {
 		t.Fatalf("the field starts at %q, wanted the current branch", a.changes.branchNameDraft)
 	}
 	a.changes.branchNameDraft = "feat/sky-blue"
-	tt.Frame()
+	frame(a, tt)
 	if err := tt.Click("确定"); err != nil {
 		t.Fatalf("no apply button: %v", err)
 	}
@@ -150,9 +150,9 @@ func TestBranchNameNamesTheChat(t *testing.T) {
 	// is a few frames later: spin rather than assume one drain is enough.
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		tt.Frame()
+		frame(a, tt)
 		a.drain()
-		tt.Frame()
+		frame(a, tt)
 		if got := renamesSent(bridge); len(got) == 1 && got[0] == "feat/sky-blue" && tt.HasText("分支已改名") {
 			break
 		}
@@ -175,9 +175,9 @@ func TestBranchTabListsTheRefsAndMovesTheBase(t *testing.T) {
 	a, bridge := branchFixture(t)
 	a.setChangesTab(tabBranches)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	a.drain()
-	tt.Frame()
+	frame(a, tt)
 
 	for _, want := range []string{"分支", "main", "agent/conv-12", "release/1.0", "当前", "设为基准"} {
 		if !tt.HasText(want) {
@@ -240,9 +240,9 @@ func TestSnapshotBranches(t *testing.T) {
 	a, _ := branchFixture(t)
 	a.setChangesTab(tabBranches)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	a.drain()
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("release/1.0") {
 		t.Fatalf("the snapshot has no branches; drew %v", tt.Texts())
 	}
@@ -257,11 +257,11 @@ func TestWorkflowTargetsShowAndSave(t *testing.T) {
 	a, bridge := branchFixture(t)
 	a.setChangesTab(tabBranches)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	// The tab reads the list and the workflow off the bridge; one drain applies
 	// both answers.
 	a.drain()
-	tt.Frame()
+	frame(a, tt)
 	for _, want := range []string{"提测去向", "release/test", "上线去向", "feature/server"} {
 		if !tt.HasText(want) {
 			t.Fatalf("the tab does not say %q; drew %v", want, tt.Texts())

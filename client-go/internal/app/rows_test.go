@@ -223,7 +223,7 @@ func TestLongTitleKeepsTheTimeOnTheRail(t *testing.T) {
 	}})
 	a.vm.tails[11] = a.now.Add(-3 * time.Minute)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("3m ago") {
 		t.Fatalf("the time fell off the rail; drew %v", tt.Texts())
 	}

@@ -168,7 +168,7 @@ func (a *App) transcriptView(t theme.Tokens) {
 				centeredRow(func() { a.olderLine(t) })
 			}
 			// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
-			ui.List(rows, func(r threadRow) string { return r.id }, func(_ threadRow, lr ui.ListRow) {
+			list := ui.List(rows, func(r threadRow) string { return r.id }, func(_ threadRow, lr ui.ListRow) {
 				row := lr.Index()
 				centeredRow(func() {
 					if row != divider {
@@ -179,6 +179,13 @@ func (a *App) transcriptView(t theme.Tokens) {
 					a.threadRowMarked(t, rows[row], a.findMark(row))
 				})
 			}).Style(style.Grow(1), style.Padding(8, 0, 12, 0))
+			// FollowEnd keeps the newest turn in view until the reader scrolls
+			// away: the list does it, without the view remembering where the end
+			// was.
+			if a.vm.followEnd {
+				list.FollowEnd()
+			}
+			a.vm.threadList = list
 			a.jumpToLatest(t, len(rows))
 		})
 	})
@@ -234,23 +241,23 @@ func (a *App) newLine(t theme.Tokens) {
 // transcript follows a running turn, so the only way to read an older answer is
 // to leave the end, and then the only way back is a button.
 func (a *App) jumpToLatest(t theme.Tokens, rows int) {
-	if rows == 0 || a.findBrowsing() {
+	if rows == 0 || a.findBrowsing() || a.vm.threadList == nil {
 		return
 	}
-	_, last := a.vm.threadList.Visible()
-	if last >= rows-1 {
-		return
-	}
-	// TODO(mygo 1.0): .Style(style.Background(t.Card)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Style(style.Border(t.Border)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	pill := ui.ButtonBase().Style(style.Position(style.Absolute), style.Right(24), style.Bottom(12), style.Height(26), style.Radius(13), style.Padding(0, 12), style.Gap(4), style.Align(style.Center), style.Background(t.Card), style.BorderWidth(1), style.BorderColor(t.Border), style.Cursor(style.CursorPointer)).Tooltip(i18n.T("jumpLatest"))
-	pill.Children(func() {
-		// TODO(mygo 1.0): .Style(style.TextColor(t.Foreground)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Icon(icons.ChevronDown).Style(style.Width(11), style.Height(11)).Style(style.TextColor(t.Foreground))
-		// TODO(mygo 1.0): .Style(style.TextColor(t.Foreground)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text(i18n.T("jumpLatest")).Style(style.FontSize(theme.TextMicro), style.TextColor(t.Foreground), style.MaxLines(1))
+	list := a.vm.threadList
+	// AtEnd is the list's own last-frame answer, a signal: the pill shows while
+	// the list is away from its end, without the view asking every frame.
+	ui.Dynamic(func() {
+		if list.AtEnd() {
+			return
+		}
+		pill := ui.ButtonBase().Style(style.Position(style.Absolute), style.Right(24), style.Bottom(12), style.Height(26), style.Radius(13), style.Padding(0, 12), style.Gap(4), style.Align(style.Center), style.Background(t.Card), style.BorderWidth(1), style.BorderColor(t.Border), style.Cursor(style.CursorPointer)).Tooltip(i18n.T("jumpLatest"))
+		pill.Children(func() {
+			ui.Icon(icons.ChevronDown).Style(style.Width(11), style.Height(11)).Style(style.TextColor(t.Foreground))
+			ui.Text(i18n.T("jumpLatest")).Style(style.FontSize(theme.TextMicro), style.TextColor(t.Foreground), style.MaxLines(1))
+		})
+		pill.OnClick(a.scrollToLatest)
 	})
-	pill.OnClick(a.scrollToLatest)
 }
 
 // scrollToLatest puts the reader back at the newest words and keeps them there
@@ -258,7 +265,9 @@ func (a *App) jumpToLatest(t theme.Tokens, rows int) {
 // cannot disagree.
 func (a *App) scrollToLatest() {
 	a.vm.followEnd = true
-	a.vm.threadList.ScrollToEnd()
+	if a.vm.threadList != nil {
+		a.vm.threadList.ScrollToEnd()
+	}
 	a.invalidate()
 }
 
@@ -330,7 +339,7 @@ func (a *App) userRow(t theme.Tokens, row threadRow) {
 					a.answerBody(t, row, t.Field)
 				}
 			})
-			a.messageActions(t, row, a.hoverMsg == row.id, true)
+			a.messageActions(t, row, true)
 		})
 		a.userAvatarView(t, avatarSize)
 	})
@@ -352,7 +361,7 @@ func (a *App) assistantRow(t theme.Tokens, row threadRow) {
 			if row.text != "" {
 				a.answerBody(t, row, t.Surface)
 			}
-			a.messageActions(t, row, a.hoverMsg == row.id, false)
+			a.messageActions(t, row, false)
 		})
 	})
 }
@@ -1044,6 +1053,9 @@ func (a *App) olderLoader(th *threadStore) {
 	if th == nil || !th.hasMore || th.loadingOlder {
 		return
 	}
+	if a.vm.threadList == nil {
+		return
+	}
 	first, last := a.vm.threadList.Visible()
 	// A screen early: the page is read while the reader is still moving
 	// towards it, so it lands like the next message rather than like a load.
@@ -1051,7 +1063,7 @@ func (a *App) olderLoader(th *threadStore) {
 		// Not laid out yet, or the top of this page is not on screen.
 		return
 	}
-	if a.vm.threadList.AtEnd() {
+	if a.vm.threadList == nil || a.vm.threadList.AtEnd() {
 		// Still reading the end of the chat: the page behind this one can
 		// wait until the reader walks up to it.
 		return
@@ -1072,21 +1084,16 @@ func (a *App) olderLine(t theme.Tokens) {
 	})
 }
 
-// threadHover reports the row under the pointer: a message's action bar and the
-// rail's ⋯ are built from what hoverMsg says, and a change rebuilds.
+// threadHover reports the row under the pointer: a message's action bar is
+// built from what hoverMsg says, without a build of the whole view.
 func (a *App) threadHover(id string) func(bool) {
 	return func(in bool) {
 		if in {
-			if a.hoverMsg == id {
-				return
-			}
-			a.hoverMsg = id
-			a.invalidate()
+			a.hoverMsg.Set(id)
 			return
 		}
-		if a.hoverMsg == id {
-			a.hoverMsg = ""
-			a.invalidate()
+		if a.hoverMsg.Get() == id {
+			a.hoverMsg.Set("")
 		}
 	}
 }

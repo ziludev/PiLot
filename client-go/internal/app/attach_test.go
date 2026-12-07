@@ -24,7 +24,7 @@ func TestDroppedFileBecomesItsPath(t *testing.T) {
 
 	a.putPaths([]string{path})
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 
 	if !strings.Contains(a.draft, path) {
 		t.Fatalf("draft = %q, want the dropped path in it", a.draft)
@@ -45,7 +45,7 @@ func TestDroppedPathWithASpaceStaysOneWord(t *testing.T) {
 	}
 	a.putPaths([]string{big})
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 
 	if !strings.Contains(a.draft, "`"+big+"`") {
 		t.Fatalf("draft = %q, want the path in backticks", a.draft)
@@ -64,7 +64,7 @@ func TestTextFileIsStillQuoted(t *testing.T) {
 
 	a.attachPath(path)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 
 	if !strings.Contains(a.draft, "package main") || !strings.Contains(a.draft, "```") {
 		t.Fatalf("draft = %q, want the file quoted", a.draft)

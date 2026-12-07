@@ -137,6 +137,7 @@ func (a *App) openRename(convID int) {
 // commitRename closes the dialog and writes the title: the mirror first, so the
 // row shows the new name on this frame, then the bridge.
 func (a *App) commitRename() {
+	a.syncBinds()
 	convID, title := a.rename.conv, strings.TrimSpace(a.rename.text)
 	a.rename.open = false
 	if convID == 0 {

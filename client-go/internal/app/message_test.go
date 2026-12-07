@@ -14,7 +14,7 @@ func TestMessageActionsShowOnHover(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 
 	rows := a.threadRows(a.active)
 	assistant := -1
@@ -38,8 +38,8 @@ func TestMessageActionsShowOnHover(t *testing.T) {
 	if !ok {
 		t.Fatalf("the copy action was never laid out; drew %v", tt.Texts())
 	}
-	tt.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
-	tt.Frame()
+	tt.MoveTo(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2})
+	frame(a, tt)
 	moved, ok := tt.Find("复制")
 	if !ok || moved.Y != rect.Y {
 		t.Fatalf("hover moved the action bar: %+v then %+v", rect, moved)
@@ -52,18 +52,18 @@ func TestCopyMessageFillsTheClipboard(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 
 	rect, ok := tt.Find("复制")
 	if !ok {
 		t.Fatal("copy was never laid out")
 	}
-	tt.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
-	tt.Frame()
+	tt.MoveTo(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2})
+	frame(a, tt)
 	if err := tt.Click("复制"); err != nil {
 		t.Fatalf("copy was not clickable: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	// The first bar in row order is the question's; the mechanism is the same
 	// for the answer's, which is what the assistant test below checks by hand.
 	if got := tt.Clipboard(); got != "why is the sky blue? and can you check the build while you answer" {
@@ -80,18 +80,18 @@ func TestEditResendPutsTheQuestionBack(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 
 	rect, ok := tt.Find("编辑重发")
 	if !ok {
 		t.Fatal("edit was never laid out")
 	}
-	tt.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
-	tt.Frame()
+	tt.MoveTo(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2})
+	frame(a, tt)
 	if err := tt.Click("编辑重发"); err != nil {
 		t.Fatalf("edit was not clickable: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	if a.draft != "why is the sky blue? and can you check the build while you answer" {
 		t.Fatalf("draft %q", a.draft)
 	}
@@ -106,13 +106,14 @@ func TestJumpToLatestAppearsWhenScrolledAway(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
 	tt := ui.NewTester(a.View, 1180, 520)
-	tt.Frame()
+	frame(a, tt)
 
 	if tt.HasText("回到最新") {
 		t.Fatal("the pill was up while the transcript sat at the end")
 	}
 
-	tt.Scroll(700, 300, 0, -400)
+	tt.Scroll(ui.Point{X: 700, Y: 300}, 0, -400)
+
 	tt.Frame()
 	if !tt.HasText("回到最新") {
 		t.Fatalf("scrolling away did not offer the way back; drew %v", tt.Texts())
@@ -121,8 +122,8 @@ func TestJumpToLatestAppearsWhenScrolledAway(t *testing.T) {
 	if err := tt.Click("回到最新"); err != nil {
 		t.Fatalf("pill not clickable: %v", err)
 	}
-	tt.Frame()
-	if !a.vm.threadList.FollowEnd {
+	frame(a, tt)
+	if !a.vm.followEnd {
 		t.Fatal("the pill did not resume following the end")
 	}
 	if tt.HasText("回到最新") {

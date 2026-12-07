@@ -15,7 +15,7 @@ func findFixture(t *testing.T) (*App, *ui.Tester) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	return a, tt
 }
 
@@ -26,7 +26,7 @@ func TestFindCountsRowsAndWalksThem(t *testing.T) {
 
 	a.find.open = true
 	a.find.query = "build"
-	tt.Frame()
+	frame(a, tt)
 
 	// The question, the folded go build step, and the reply that says "The build
 	// is green".
@@ -37,12 +37,12 @@ func TestFindCountsRowsAndWalksThem(t *testing.T) {
 		t.Fatalf("walk stands in the wrong place: marks %d and %d",
 			a.findMark(a.find.matches[0]), a.findMark(a.find.matches[1]))
 	}
-	if a.vm.threadList.FollowEnd {
+	if a.vm.followEnd {
 		t.Fatal("the transcript still follows the end while a hit holds the view")
 	}
 
 	a.find.current = 1
-	tt.Frame()
+	frame(a, tt)
 	if a.findMark(a.find.matches[0]) != 0 || a.findMark(a.find.matches[1]) != 1 {
 		t.Fatal("stepping to the second hit did not move the mark")
 	}
@@ -55,7 +55,7 @@ func TestFindReachesIntoFoldedSteps(t *testing.T) {
 
 	a.find.open = true
 	a.find.query = "build ok"
-	tt.Frame()
+	frame(a, tt)
 
 	if len(a.find.matches) != 1 {
 		t.Fatalf("a folded tool call was not searched: %v", a.find.matches)
@@ -71,14 +71,14 @@ func TestFindClosesBackToTheEnd(t *testing.T) {
 	a, tt := findFixture(t)
 	a.find.open = true
 	a.find.query = "build"
-	tt.Frame()
+	frame(a, tt)
 
 	a.ToggleFind()
-	tt.Frame()
+	frame(a, tt)
 	if a.find.open || a.findBrowsing() || len(a.find.matches) != 0 {
 		t.Fatalf("closing left state behind: open=%v matches=%v", a.find.open, a.find.matches)
 	}
-	if !a.vm.threadList.FollowEnd {
+	if !a.vm.followEnd {
 		t.Fatal("the transcript did not go back to following the end")
 	}
 }
@@ -89,7 +89,7 @@ func TestFindSaysNothingWhenNothingMatches(t *testing.T) {
 	a, tt := findFixture(t)
 	a.find.open = true
 	a.find.query = "около"
-	tt.Frame()
+	frame(a, tt)
 
 	if len(a.find.matches) != 0 {
 		t.Fatalf("matched %v", a.find.matches)

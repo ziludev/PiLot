@@ -150,7 +150,7 @@ func TestSavedLanguageIsTheWindowsAtLaunch(t *testing.T) {
 	}
 	// Not just the global: the frame the window opens on is drawn in English.
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("Chats") {
 		t.Fatalf("the window opened in Chinese; drew %v", tt.Texts())
 	}
@@ -166,11 +166,11 @@ func TestPickingEnglishSticks(t *testing.T) {
 	a.settings.open = true
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if err := tt.Click("English"); err != nil {
 		t.Fatalf("click English: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("Chats") {
 		t.Fatalf("the window did not redraw in English; drew %v", tt.Texts())
 	}

@@ -156,7 +156,7 @@ func TestDividerShowsInTheTranscript(t *testing.T) {
 	a.vm.newFrom[11] = 44
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("新消息") {
 		t.Fatalf("no line drawn; texts = %v", tt.Texts())
 	}
@@ -183,7 +183,7 @@ func TestZoomOverlayDraws(t *testing.T) {
 	a.zoom = zoomState{open: true, bitmap: bitmap, caption: "image/png · 42 KB"}
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("image/png · 42 KB") {
 		t.Fatalf("overlay drew no caption; texts = %v", tt.Texts())
 	}

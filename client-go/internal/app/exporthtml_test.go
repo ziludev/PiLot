@@ -49,7 +49,7 @@ func TestShortcutSheetOpensAndCloses(t *testing.T) {
 		t.Fatal("palette stayed open under the sheet")
 	}
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("Keyboard shortcuts") || !tt.HasText("⌘P") {
 		t.Fatalf("sheet not drawn: %v", tt.Texts())
 	}
@@ -94,7 +94,7 @@ func TestExportHTMLLandsNextToTheMarkdown(t *testing.T) {
 
 	a.exportHTMLTo(dir)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 
 	entries, err := os.ReadDir(dir)
 	if err != nil {

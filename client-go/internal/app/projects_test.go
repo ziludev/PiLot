@@ -118,7 +118,7 @@ func settle(t *testing.T, a *App, cond func() bool) {
 func TestProjectsDrawerListsTheRepositories(t *testing.T) {
 	a, _ := projectsFixture(t)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	for _, want := range []string{"workspace", "dora-service", i18n.T("projectBuiltin")} {
 		if !tt.HasText(want) {
 			t.Errorf("the drawer does not show %q; drew %v", want, tt.Texts())
@@ -215,7 +215,7 @@ func TestBuiltinCannotBeForgotten(t *testing.T) {
 func TestClickingAProjectOpensAChatThere(t *testing.T) {
 	a, bridge := projectsFixture(t)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if err := tt.Click("dora-service"); err != nil {
 		t.Fatalf("could not click the project: %v", err)
 	}

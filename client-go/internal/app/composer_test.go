@@ -164,7 +164,7 @@ func TestApprovalCardReplacesComposer(t *testing.T) {
 	a.draft = "half-written message"
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	for _, want := range []string{
 		"Approval needed: bash", "rm -rf ./build", "Allow", "Deny",
 	} {
@@ -226,7 +226,7 @@ func TestEventReachesTheNextFrame(t *testing.T) {
 	a := fixtureApp(t, false)
 	a.post(event{kind: evNotice, notice: "bridge said no"})
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("bridge said no") {
 		t.Fatalf("the event never reached a frame; drew %v", tt.Texts())
 	}
@@ -253,7 +253,7 @@ func TestStepsExpand(t *testing.T) {
 	}
 	a.vm.folds[steps.id] = true
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("bash") {
 		t.Fatalf("expanded steps drew no tool line; drew %v", tt.Texts())
 	}
@@ -292,7 +292,7 @@ func TestApprovalCardOffersSessionGrant(t *testing.T) {
 	}}
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("Allow this kind") || !tt.HasText("Allow all in this chat") {
 		t.Fatalf("a grantable approval drew no session answers; drew %v", tt.Texts())
 	}
@@ -340,7 +340,7 @@ func TestApprovalCardOffersBlanketGrant(t *testing.T) {
 	}}
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	a.decideSessionAll("call-3")
 	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return decided })
 	mu.Lock()
@@ -358,7 +358,7 @@ func TestComposerShowsChatSpend(t *testing.T) {
 	a := fixtureApp(t, false)
 	a.active = 5
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if tt.HasText("tok") {
 		t.Fatal("a chat with no turns drew a spend")
 	}

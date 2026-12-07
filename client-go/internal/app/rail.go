@@ -27,6 +27,15 @@ func (a *App) railView(t theme.Tokens) {
 	col := ui.Column().Key("rail-col").Style(s.Width(func() float32 { return a.railCurrentWidth() }), s.Height(s.Fill), s.Background(t.Canvas))
 	// A width transition would lag the seam behind the pointer: the drag writes
 	// the width signal, so the animation is the signal's own.
+	// The rail is where the rows live: leaving it clears the row under the
+	// pointer. Clearing when the pointer crosses onto a row's own ⋯ would take
+	// the ⋯ from under it, which marks the row again: the two wake each other.
+	col.OnHover(func(in bool) {
+		if !in {
+			a.hoverChat.Set(0)
+			a.hoverTask.Set(0)
+		}
+	})
 	col.Children(func() {
 		edge := ui.Box().Style(s.Position(s.Absolute), s.Right(-3), s.Top(0), s.Width(6), s.Height(s.Fill), s.Cursor(s.CursorResizeEW))
 		edge.OnPointer(a.railSeamPointer)
@@ -79,7 +88,7 @@ func (a *App) sideHeader(t theme.Tokens) {
 			// Full width, centred like a nav row: a 28-point button sat six points
 			// left of the icons, so the logo was off the rail's axis.
 			open := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(32), s.Radius(theme.RadiusControl), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
-			sideTip(t, open, i18n.T("expandRail"))
+			a.sideTip(t, open, i18n.T("expandRail"))
 			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			open = open.Style(s.Hover(s.Background(t.Hover2)))
 			open.Children(func() { a.avatarView(20) })
@@ -87,7 +96,7 @@ func (a *App) sideHeader(t theme.Tokens) {
 			return
 		}
 		ws := ui.ButtonBase().Style(s.Grow(1), s.Height(32), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer))
-		sideTip(t, ws, i18n.T("projects"))
+		a.sideTip(t, ws, i18n.T("projects"))
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		ws = ws.Style(s.Hover(s.Background(t.Hover2)))
 		ws.Children(func() {
@@ -110,7 +119,7 @@ func (a *App) sideHeader(t theme.Tokens) {
 		ws.OnClick(a.toggleProjects)
 
 		fold := ui.ButtonBase().Style(s.Width(32), s.Height(32)).Style(s.Radius(theme.RadiusControl), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
-		sideTip(t, fold, i18n.T("collapseRail"))
+		a.sideTip(t, fold, i18n.T("collapseRail"))
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		fold = fold.Style(s.Hover(s.Background(t.Hover2)))
 		fold.Children(func() {
@@ -150,17 +159,15 @@ func (a *App) sideNav(t theme.Tokens) {
 // sideTip shows a tip beside a control in the top strip. The default placement is
 // above the control, which is where the window's traffic lights are: a tip there
 // covers them and reads as a stray label over the window's own controls.
-func sideTip(t theme.Tokens, anchor ui.Element, label string) {
-	// TODO(mygo 1.0): the tip sits above the anchor again, the library's own
-	// placement; the right-hand offset this had is not in the 1.0 API surface
-	// used here yet.
-	ui.TooltipBase(anchor, label, func(tip ui.Element) {
-		tip.Style(s.Padding(4, 8), s.Radius(theme.RadiusChip)).Style(s.Background(t.TipBg)).Style(s.TextColor(t.TipFg))
+func (a *App) sideTip(t theme.Tokens, anchor ui.Element, label string) {
+	open := a.tipSignal(label)
+	anchor.OnHover(func(in bool) { open.Set(in) })
+	ui.PopoverBase(anchor, open, func(tip ui.Element) {
+		tip.Style(s.Padding(4, 8), s.Radius(theme.RadiusChip), s.Background(t.TipBg))
 		tip.Children(func() {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.TipFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(label).Style(s.FontSize(theme.TextSmall), s.FontWeight(500), s.TextColor(t.TipFg), s.MaxLines(1))
 		})
-	})
+	}, ui.Placement{Side: ui.SideRight, Align: s.Center, Offset: 8})
 }
 
 // sideRow is one destination, the shape Beautiful UI's RailButton has: a 20px
@@ -355,10 +362,12 @@ func (a *App) railList(t theme.Tokens) {
 		}
 		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
 		// TODO(mygo 1.0): .Style(s.Width(a.railW - 16)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.List(withIndex(rows), func(r indexed[railRow]) int { return r.I }, func(r indexed[railRow], _ ui.ListRow) {
+		list := ui.List(withIndex(rows), func(r indexed[railRow]) int { return r.I }, func(r indexed[railRow], _ ui.ListRow) {
 			row := r.I
 			a.railRow(t, rows[row])
 		}).Style(s.Grow(1), s.Width(func() float32 { return a.railCurrentWidth() - 16 }))
+		list.Key("rail-list")
+		a.vm.railList = list
 		if a.rail == railTasks {
 			a.taskTableFoot(t)
 		}
@@ -465,7 +474,9 @@ func (a *App) toggleSection(section string) {
 	if !a.prefs.Sections[section] {
 		for i, row := range a.railRowsCached() {
 			if row.kind == railGroup && row.section == section {
-				a.vm.railList.ScrollTo(i, s.Start)
+				if a.vm.railList != nil {
+					a.vm.railList.ScrollTo(i, s.Start)
+				}
 				break
 			}
 		}
@@ -491,19 +502,9 @@ func (a *App) railChatRow(t theme.Tokens, row railRow) {
 	// The ⋯ belongs to the chat on screen and to the row under the pointer; its
 	// space is kept either way, so a title never jumps as the pointer crosses.
 	chatID := row.conv.ConversationID
-	menuShown := active || a.hoverChat == chatID
 	item.OnHover(func(in bool) {
 		if in {
-			if a.hoverChat == chatID {
-				return
-			}
-			a.hoverChat = chatID
-			a.invalidate()
-			return
-		}
-		if a.hoverChat == chatID {
-			a.hoverChat = 0
-			a.invalidate()
+			a.hoverChat.Set(chatID)
 		}
 	})
 	item.Children(func() {
@@ -545,9 +546,7 @@ func (a *App) railChatRow(t theme.Tokens, row railRow) {
 			ui.Box().Style(s.Width(5), s.Height(5)).Style(s.Radius(3), s.Background(t.Brand))
 		}
 		ui.Box().Style(s.Width(14), s.Height(14)).Children(func() {
-			if menuShown {
-				a.railChatMenu(t, row.conv, row.at)
-			}
+			a.railChatMenu(t, row.conv, row.at)
 		})
 	})
 	item.OnClick(func() { a.selectConversation(row.conv.ConversationID) })
@@ -559,20 +558,28 @@ func (a *App) railChatRow(t theme.Tokens, row railRow) {
 func (a *App) railChatMenu(t theme.Tokens, conv protocol.Surface, at time.Time) {
 	button := ui.ButtonBase().Style(s.Width(14), s.Height(14)).Style(s.Radius(3), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("chatMenu"))
 	button.Children(func() {
-		// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text("⋯").Style(s.FontSize(theme.TextSmall), s.FontWeight(600), s.TextColor(t.MutedFg))
+		// The row's ⋯: it shows for the chat on screen and for the row under the
+		// pointer. The button stays mounted either way, so its menu has an anchor
+		// that a rebuild does not take away.
+		ui.Show(func() bool {
+			return a.active == conv.ConversationID || a.hoverChat.Get() == conv.ConversationID
+		}, func() {
+			ui.Text("⋯").Style(s.FontSize(theme.TextSmall), s.FontWeight(600), s.TextColor(t.MutedFg))
+		})
 	})
 	archived := a.autoArchived(conv, at)
 	pinned := a.prefs.pinnedChat(conv.ConversationID)
-	button.Menu(func(m *ui.Menu) {
+	button.PopoverMenuButton(func(m *ui.Menu) {
 		pinLabel := i18n.T("pin")
 		if pinned {
 			pinLabel = i18n.T("unpin")
 		}
 		m.Item(pinLabel).OnClick(func() {
+			a.menuSignal("chat/" + itoa(conv.ConversationID)).Set(false)
 			a.post(event{kind: evPinChat, convID: conv.ConversationID, archived: !pinned})
 		})
 		m.Item(i18n.T("rename")).OnClick(func() {
+			a.menuSignal("chat/" + itoa(conv.ConversationID)).Set(false)
 			a.post(event{kind: evRenameChat, convID: conv.ConversationID})
 		})
 		label := i18n.T("archive")
@@ -580,8 +587,12 @@ func (a *App) railChatMenu(t theme.Tokens, conv protocol.Surface, at time.Time) 
 			label = i18n.T("unarchive")
 		}
 		m.Item(label).OnClick(func() {
+			a.menuSignal("chat/" + itoa(conv.ConversationID)).Set(false)
 			a.post(event{kind: evArchiveChat, convID: conv.ConversationID, archived: !archived})
 		})
+	}, ui.PopoverMenuButtonOptions{
+		Open:      a.menuSignal("chat/" + itoa(conv.ConversationID)),
+		Placement: ui.Placement{Align: s.End},
 	})
 }
 

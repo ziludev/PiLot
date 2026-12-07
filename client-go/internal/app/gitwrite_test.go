@@ -96,9 +96,9 @@ func TestCommitAsksForAMessageThenCommits(t *testing.T) {
 	a.api = api.New(server.URL, "")
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	tt.Click(i18n.T("commitAction"))
-	tt.Frame()
+	frame(a, tt)
 	if !a.write.open || a.write.kind != writeCommit {
 		t.Fatalf("提交 did not ask anything: open=%v kind=%q", a.write.open, a.write.kind)
 	}
@@ -169,7 +169,7 @@ func TestMergeConflictNamesTheFilesAndStays(t *testing.T) {
 		}
 	}
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("notes.md") {
 		t.Fatalf("the conflict left the screen; drew %v", tt.Texts())
 	}

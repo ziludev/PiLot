@@ -65,9 +65,9 @@ func TestNewChatDialogCarriesTheBranch(t *testing.T) {
 	a, bridge := newChatFixture(t)
 	a.openNewChat()
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	a.drain()
-	tt.Frame()
+	frame(a, tt)
 
 	for _, want := range []string{"新会话", "项目", "内置沙箱", "dora-service", "分支名（可空）", "创建"} {
 		if !tt.HasText(want) {
@@ -77,15 +77,15 @@ func TestNewChatDialogCarriesTheBranch(t *testing.T) {
 	if err := tt.Click("dora-service"); err != nil {
 		t.Fatalf("no project row to click: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	a.newChatPanel.branch = "feat/sky-blue"
-	tt.Frame()
+	frame(a, tt)
 	if err := tt.Click("创建"); err != nil {
 		t.Fatalf("no create button: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	a.drain()
-	tt.Frame()
+	frame(a, tt)
 
 	project, branch, asked := createdBy(bridge)
 	if asked != 1 {
@@ -106,15 +106,15 @@ func TestNewChatEmptyBranchIsStillSent(t *testing.T) {
 	a, bridge := newChatFixture(t)
 	a.openNewChat()
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	a.drain()
-	tt.Frame()
+	frame(a, tt)
 	if err := tt.Click("创建"); err != nil {
 		t.Fatalf("no create button: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	a.drain()
-	tt.Frame()
+	frame(a, tt)
 	project, branch, asked := createdBy(bridge)
 	if asked != 1 || project != "" || branch != "" {
 		t.Fatalf("asked %d times for project %q branch %q, wanted one ask with neither", asked, project, branch)
@@ -126,11 +126,11 @@ func TestSnapshotNewChat(t *testing.T) {
 	a, _ := newChatFixture(t)
 	a.openNewChat()
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	a.drain()
-	tt.Frame()
+	frame(a, tt)
 	a.newChatPanel.branch = "feat/device-context"
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("创建") {
 		t.Fatalf("the dialog did not draw; drew %v", tt.Texts())
 	}

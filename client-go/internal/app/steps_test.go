@@ -43,7 +43,7 @@ func TestStepsListToolsWhenThereAreMany(t *testing.T) {
 	openFolds(a, 11)
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	for _, want := range []string{"bash ×4", "read ×2"} {
 		if !tt.HasText(want) {
 			t.Fatalf("missing %q; drew %v", want, tt.Texts())
@@ -60,7 +60,7 @@ func TestStepsListToolsWhenThereAreMany(t *testing.T) {
 	if err := tt.Click("bash ×4"); err != nil {
 		t.Fatalf("group head: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("echo 0") || !tt.HasText("echo 3") {
 		t.Fatalf("opening bash did not show its calls; drew %v", tt.Texts())
 	}
@@ -79,7 +79,7 @@ func TestFewStepsStayFlat(t *testing.T) {
 	openFolds(a, 11)
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if tt.HasText("bash ×1") || tt.HasText("read ×1") {
 		t.Fatalf("two calls were given a table of contents; drew %v", tt.Texts())
 	}
@@ -109,19 +109,19 @@ func TestToolOutputCopiesWithoutTheAnswer(t *testing.T) {
 	a.vm.groups = map[string]bool{}
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 
 	// Faint until the pointer is on the block, but always there to find.
 	rect, ok := tt.Find(i18n.T("copy") + " verify")
 	if !ok {
 		t.Fatalf("the output had no copy button; drew %v", tt.Texts())
 	}
-	tt.Move(rect.X+rect.W/2, rect.Y+rect.H/2)
-	tt.Frame()
+	tt.MoveTo(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2})
+	frame(a, tt)
 	if err := tt.Click(i18n.T("copy") + " verify"); err != nil {
 		t.Fatalf("copy button: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	if got := tt.Clipboard(); got != "FAIL src/queue.test.ts\n  Expected: 5\n  Received: 3" {
 		t.Fatalf("clipboard holds %q", got)
 	}
@@ -141,7 +141,7 @@ func TestFailedToolShowsWithTheFoldShut(t *testing.T) {
 		`[{"role":"toolResult","content":[{"type":"text","text":"build failed"}],"isError":true,"timestamp":__ts}]`))
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !hasAnyText(tt, "1 步 · 1 个失败") {
 		t.Fatalf("the failed call did not say so with the fold shut; drew %v", tt.Texts())
 	}
@@ -167,7 +167,7 @@ func TestStepsGroupByConsecutiveTool(t *testing.T) {
 	a.vm.groups = map[string]bool{}
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	// The head records its own Label and the text inside it, so a group shows up
 	// twice; what matters is that no stretch was merged into a ×2.
 	seen := map[string]bool{}
@@ -197,7 +197,7 @@ func TestStepArgsOpenAboveTheResult(t *testing.T) {
 	openFolds(a, 11)
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText(i18n.T("toolArgs")) {
 		t.Fatalf("the arguments block was not drawn; drew %v", tt.Texts())
 	}
@@ -221,7 +221,7 @@ func TestSingleKeyArgumentsStayOnTheHeader(t *testing.T) {
 	openFolds(a, 11)
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if tt.HasText(i18n.T("toolArgs")) {
 		t.Fatalf("a single-key call was given an arguments block; drew %v", tt.Texts())
 	}
@@ -251,7 +251,7 @@ func TestTheNewestRunOpensByItself(t *testing.T) {
 	}
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("echo newest") {
 		t.Fatalf("the newest run did not open on itself; drew %v", tt.Texts())
 	}
@@ -262,7 +262,7 @@ func TestTheNewestRunOpensByItself(t *testing.T) {
 	// A fold the reader makes is theirs: the newest run folded by hand stays
 	// folded, even though it is the newest.
 	a.vm.folds[newest.id] = false
-	tt.Frame()
+	frame(a, tt)
 	if tt.HasText("echo newest") {
 		t.Fatalf("the run reopened after the reader folded it; drew %v", tt.Texts())
 	}

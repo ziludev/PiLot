@@ -55,7 +55,7 @@ func TestFoldedRailLightsOneRow(t *testing.T) {
 	a.projects.open = true
 	a.toggleRailCollapsed()
 	tt := ui.NewTester(a.View, 900, 620)
-	tt.Frame()
+	frame(a, tt)
 	shot := tt.Image()
 	b := shot.Bounds()
 	img := &image_RGBAProxy{w: b.Dx(), h: b.Dy(), pix: func(x, y int) (uint32, uint32, uint32, uint32) {

@@ -96,7 +96,7 @@ func straysFixture(t *testing.T, adopt string) (*App, *strayBridge) {
 func TestStraysSectionShowsWhatEachCheckoutHolds(t *testing.T) {
 	a, _ := straysFixture(t, "")
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	for _, want := range []string{
 		"遗留工作区",
 		"agent/conv-41", "agent/conv-7", "agent/conv-9",
@@ -114,7 +114,7 @@ func TestStraysSectionShowsWhatEachCheckoutHolds(t *testing.T) {
 func TestAdoptSendsTheDirectory(t *testing.T) {
 	a, bridge := straysFixture(t, `{"conversationId":188,"surfaceId":"s188","dir":"/Users/alex/code/dora-service/.worktrees/conv-41","branch":"agent/conv-41"}`)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if err := tt.Click("打开"); err != nil {
 		t.Fatalf("the adopt button is not clickable: %v", err)
 	}
@@ -137,8 +137,8 @@ func TestAdoptSendsTheDirectory(t *testing.T) {
 func TestSnapshotProjects(t *testing.T) {
 	a, _ := straysFixture(t, "")
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
-	tt.Frame()
+	frame(a, tt)
+	frame(a, tt)
 	if !tt.HasText("遗留工作区") || !tt.HasText("agent/conv-41") {
 		t.Fatalf("the leftovers are missing; drew %v", tt.Texts())
 	}

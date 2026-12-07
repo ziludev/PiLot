@@ -60,6 +60,25 @@ func flyTransition(match any, ms int, scaleContent bool) s.Attr {
 type bindRec[T comparable] struct {
 	sig  *ui.Signal[T]
 	last T
+	p    *T
+}
+
+// syncDown writes what the widget put in the signal back to the field. It runs
+// at the start of a build and before a handler reads the field, because a
+// watch made inside a build dies with the build it was made in: the widget's
+// last click would never reach the model.
+func (r *bindRec[T]) syncDown() {
+	if v := r.sig.Peek(); v != r.last {
+		r.last = v
+		*r.p = v
+	}
+}
+
+// syncBinds pulls every bound widget's value into the field behind it.
+func (a *App) syncBinds() {
+	for _, v := range a.binds {
+		v.(interface{ syncDown() }).syncDown()
+	}
 }
 
 func bindGen[T comparable](a *App, p *T) *ui.Signal[T] {
@@ -74,12 +93,8 @@ func bindGen[T comparable](a *App, p *T) *ui.Signal[T] {
 		}
 		return r.sig
 	}
-	r := &bindRec[T]{sig: ui.NewSignal(*p), last: *p}
+	r := &bindRec[T]{sig: ui.NewSignal(*p), last: *p, p: p}
 	a.binds[p] = r
-	ui.Watch(func() T { return r.sig.Get() }, func(v, _ T) {
-		r.last = v
-		*p = v
-	})
 	return r.sig
 }
 

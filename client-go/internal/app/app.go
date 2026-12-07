@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"pilot/internal/api"
@@ -54,16 +55,28 @@ type App struct {
 	railSig  *ui.Signal[float32]
 	countSig *ui.Signal[float32]
 	// hoverChat, hoverTask and hoverMsg are what the pointer is over right now
-	// — the ⋯ of a row, the bar under a message — so a build shows what the
-	// old per-frame view asked the elements.
-	hoverChat int
-	hoverTask int
-	hoverMsg  string
+	// — the ⋯ of a row, the bar under a message. They are signals, so what they
+	// show is rebuilt without a build of the whole view: a menu closing under
+	// the pointer because the pointer crossed a row is not a thing to ship.
+	hoverChat *ui.Signal[int]
+	hoverTask *ui.Signal[int]
+	hoverMsg  *ui.Signal[string]
 	// seamX is where the pointer held the seam last, so a move knows its step
-	seamX float32
-	cfg   Config
-	api   *api.Client
-	win   *mygo.Window
+	zzBuilds    int
+	zzThemeDark bool
+	menus       map[string]*ui.Signal[bool]
+	tips        map[string]*ui.Signal[bool]
+	seamX       float32
+	// anchorRail and anchorThread are where the two lists stood when the last
+	// build began: a build makes new elements, and a list that is new starts at
+	// its top, so where the reader was is put back afterwards.
+	anchorRail   int
+	anchorThread int
+	railAtEnd    bool
+	threadAtEnd  bool
+	cfg          Config
+	api          *api.Client
+	win          *mygo.Window
 	// windowGrew is the width this app has added to the window for the open
 	// drawer, so closing it gives back exactly that and no more.
 	windowGrew float32
@@ -215,7 +228,7 @@ type App struct {
 
 // TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type viewModel struct {
-	railList   *ui.ListElement[railRow, string]
+	railList   *ui.ListElement[indexed[railRow], int]
 	threadList *ui.ListElement[threadRow, string]
 	followEnd  bool
 	// tails is the newest entry time per chat, as probed from the bridge.
@@ -302,6 +315,9 @@ func newApp(cfg Config) *App {
 		rev:       ui.NewSignal(0),
 		railSig:   ui.NewSignal[float32](railWidth),
 		countSig:  ui.NewSignal[float32](0),
+		hoverChat: ui.NewSignal(0),
+		hoverTask: ui.NewSignal(0),
+		hoverMsg:  ui.NewSignal(""),
 		api:       api.New(cfg.BaseURL, cfg.Token),
 		ctx:       ctx,
 		cancel:    cancel,
@@ -310,6 +326,7 @@ func newApp(cfg Config) *App {
 		busy:      map[string]bool{},
 		histIndex: -1,
 		railW:     railWidth,
+		detail:    taskDetailPanel{scroll: ui.NewScrollState()},
 		vm: viewModel{
 			tails:      map[int]time.Time{},
 			unread:     map[int]bool{},
@@ -340,8 +357,18 @@ func (a *App) invalidate() {
 	if a.rev == nil {
 		return
 	}
-	// A build that changes state asks for the next build rather than starting
-	// one inside itself.
+	// Signals are the UI thread's: Update runs the bump there, whether this is
+	// called from a handler, a build, or a goroutine reading the bridge.
+	if a.win != nil {
+		a.win.Update(a.bump)
+		return
+	}
+	// A test has no window to run on: the frame the test draws is what builds.
+	a.revDirty = true
+}
+
+// bump is one build's worth of change, on the UI thread.
+func (a *App) bump() {
 	if a.building {
 		a.revDirty = true
 		return
@@ -352,7 +379,16 @@ func (a *App) invalidate() {
 	}
 }
 
-// setRailW is how the seam moves the rail: the number the preference saves and
+// forceBuild builds whatever the state is now, and is how a test says so.
+func (a *App) forceBuild() {
+	if a.rev == nil {
+		return
+	}
+	a.revDirty = false
+	a.rev.Set(a.rev.Get() + 1)
+}
+
+// setRailW// setRailW is how the seam moves the rail: the number the preference saves and
 // the signal the layout reads, kept in step.
 func (a *App) setRailW(w float32) {
 	a.railW = w
@@ -368,7 +404,7 @@ func (a *App) post(ev event) {
 	case a.inbox <- ev:
 	default:
 	}
-	// A frame is what drains the inbox, so every event asks for one; without
+	// A build is what drains the inbox, so every event asks for one; without
 	// this the window would only catch up on the next mouse move.
 	a.invalidate()
 }
@@ -1301,6 +1337,7 @@ func (a *App) fitWindowToDrawer() {
 }
 
 func (a *App) View() {
+	a.drain()
 	ui.DynamicOn(func() int { return a.rev.Get() }, func(int) {
 		a.building = true
 		defer func() {
@@ -1310,6 +1347,10 @@ func (a *App) View() {
 				a.invalidate()
 			}
 		}()
+		// What the widgets wrote back, then where the lists stood before this
+		// build made new ones.
+		a.syncBinds()
+		a.rememberScroll()
 		c := ui.Current()
 		a.fitWindowToDrawer()
 		// The menus the rail opens — the row's ⋯ and the others — are drawn by the
@@ -1346,7 +1387,46 @@ func (a *App) View() {
 		a.zoomDialog(t)
 		a.usageDialog(t)
 		a.writeDialog(t)
+		a.restoreScroll()
 	})
+}
+
+// rememberScroll and restoreScroll keep the two lists where the reader left
+// them: a build makes new list elements, and a new list starts at its top.
+func (a *App) rememberScroll() {
+	a.anchorRail, a.anchorThread = -1, -1
+	a.railAtEnd, a.threadAtEnd = false, false
+	if l := a.vm.railList; l != nil {
+		if first, _ := l.Visible(); first > 0 {
+			a.anchorRail = first
+		}
+		a.railAtEnd = l.AtEnd()
+	}
+	if l := a.vm.threadList; l != nil {
+		if first, _ := l.Visible(); first > 0 {
+			a.anchorThread = first
+		}
+		a.threadAtEnd = l.AtEnd()
+	}
+}
+
+func (a *App) restoreScroll() {
+	if l := a.vm.railList; l != nil {
+		switch {
+		case a.railAtEnd:
+			l.ScrollToEnd()
+		case a.anchorRail > 0:
+			l.ScrollTo(a.anchorRail, style.Start)
+		}
+	}
+	if l := a.vm.threadList; l != nil && !a.vm.followEnd {
+		switch {
+		case a.threadAtEnd:
+			l.ScrollToEnd()
+		case a.anchorThread > 0:
+			l.ScrollTo(a.anchorThread, style.Start)
+		}
+	}
 }
 
 // fingerprint of an entry, for deciding whether a frame carried a new version.
@@ -1498,4 +1578,44 @@ func (a *App) applyOlder(result *olderResult) {
 	if result.prefetch && th.hasMore {
 		a.prefetchOlder(result.convID)
 	}
+}
+
+// menuSignal is the open state of the menu of the row named key, made once so a
+// rebuild of the row finds the menu the reader opened still open: a menu whose
+// state lives inside the element it was opened from closes with the next frame.
+func (a *App) menuSignal(key string) *ui.Signal[bool] {
+	if a.menus == nil {
+		a.menus = map[string]*ui.Signal[bool]{}
+	}
+	sig, ok := a.menus[key]
+	if !ok {
+		sig = ui.NewSignal(false)
+		a.menus[key] = sig
+	}
+	return sig
+}
+
+// tipSignal is the open state of the tip labelled label, made once for the same
+// reason: the pointer is still on the control across a rebuild.
+func (a *App) tipSignal(label string) *ui.Signal[bool] {
+	if a.tips == nil {
+		a.tips = map[string]*ui.Signal[bool]{}
+	}
+	sig, ok := a.tips[label]
+	if !ok {
+		sig = ui.NewSignal(false)
+		a.tips[label] = sig
+	}
+	return sig
+}
+
+// menuOpenNow says whether a menu the window draws is open: a rebuild under an
+// open menu would close it, and a window does not.
+func (a *App) menuOpenNow() bool {
+	for _, sig := range a.menus {
+		if sig.Get() {
+			return true
+		}
+	}
+	return false
 }

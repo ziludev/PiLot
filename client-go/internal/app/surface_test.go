@@ -90,23 +90,32 @@ func TestRailMenuArchive(t *testing.T) {
 	a := openRailSections(railApp(t, bridge.srv.URL))
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
+	// The ⋯ is the row's, shown under the pointer: hover it first, as a
+	// hand does, so the frame that follows draws the entry point.
+	if err := tt.Hover("⋯"); err != nil {
+		t.Fatalf("no ⋯ to hover: %v", err)
+	}
+	frame(a, tt)
 	if err := tt.Click("⋯"); err != nil {
 		t.Fatalf("the row menu has no entry point: %v", err)
 	}
-	tt.Frame()
-	if got := tt.Menu(); len(got) != 3 || got[0] != "Pin to top" ||
-		got[1] != "Rename" || got[2] != "Archive" {
-		t.Fatalf("menu = %v, want Pin to top, Rename, Archive", got)
+	frame(a, tt)
+	// The window draws its menus, so the items are elements: the three verbs
+	// are what the row's ⋯ offers.
+	for _, item := range []string{"Pin to top", "Rename", "Archive"} {
+		if !tt.HasText(item) {
+			t.Fatalf("the row menu has no %q; drew %v", item, tt.Texts())
+		}
 	}
 	writePNG(t, "/tmp/clientv2-menu.png", tt.Image())
-	if err := tt.ChooseMenuItem("Archive"); err != nil {
+	if err := tt.Click("Archive"); err != nil {
 		t.Fatalf("choose archive: %v", err)
 	}
 
 	// A menu choice only queues an event; the frame after it applies the patch.
-	tt.Frame()
-	tt.Frame()
+	frame(a, tt)
+	frame(a, tt)
 	for _, s := range a.surfaceSnapshot() {
 		if s.ConversationID == 12 && !s.Archived {
 			t.Fatalf("surface = %+v, want 12 archived", s)
@@ -144,20 +153,26 @@ func TestRailMenuArchive(t *testing.T) {
 	// pointer is parked off the list first: the click that archived 12 left it
 	// over the row that moved up into 12's place, and two rows showing a ⋯ make
 	// "the ⋯" ambiguous.
-	tt.Move(900, 700)
-	tt.Frame()
+	tt.MoveTo(ui.Point{X: 900, Y: 700})
+	frame(a, tt)
+	// The ⋯ is the row's, shown under the pointer: hover it first, as a
+	// hand does, so the frame that follows draws the entry point.
+	if err := tt.Hover("⋯"); err != nil {
+		t.Fatalf("no ⋯ to hover: %v", err)
+	}
+	frame(a, tt)
 	if err := tt.Click("⋯"); err != nil {
 		t.Fatalf("open the archived chat's menu: %v", err)
 	}
-	tt.Frame()
-	if got := tt.Menu(); len(got) != 3 || got[2] != "Unarchive" {
-		t.Fatalf("menu = %v, want Unarchive on an archived chat", got)
+	frame(a, tt)
+	if !tt.HasText("Unarchive") {
+		t.Fatalf("an archived chat offers no Unarchive; drew %v", tt.Texts())
 	}
-	if err := tt.ChooseMenuItem("Unarchive"); err != nil {
+	if err := tt.Click("Unarchive"); err != nil {
 		t.Fatalf("choose unarchive: %v", err)
 	}
-	tt.Frame()
-	tt.Frame()
+	frame(a, tt)
+	frame(a, tt)
 	if patch := bridge.take(t); patch["archived"] != false {
 		t.Fatalf("wrote %v, want the chat brought back", patch)
 	}
@@ -270,30 +285,36 @@ func TestRenameThroughTheMenu(t *testing.T) {
 	a := openRailSections(railApp(t, bridge.srv.URL))
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
+	// The ⋯ is the row's, shown under the pointer: hover it first, as a
+	// hand does, so the frame that follows draws the entry point.
+	if err := tt.Hover("⋯"); err != nil {
+		t.Fatalf("no ⋯ to hover: %v", err)
+	}
+	frame(a, tt)
 	if err := tt.Click("⋯"); err != nil {
 		t.Fatalf("open the row menu: %v", err)
 	}
-	tt.Frame()
-	if err := tt.ChooseMenuItem("Rename"); err != nil {
+	frame(a, tt)
+	if err := tt.Click("Rename"); err != nil {
 		t.Fatalf("choose rename: %v", err)
 	}
-	tt.Frame()
-	tt.Frame()
+	frame(a, tt)
+	frame(a, tt)
 	if !a.rename.open || a.rename.conv != 12 || a.rename.text != "sky" {
 		t.Fatalf("dialog = %+v, want it open on chat 12 with its title", a.rename)
 	}
 
 	tt.Type("!")
-	tt.Frame()
+	frame(a, tt)
 	if a.rename.text != "sky!" {
 		t.Fatalf("text = %q, want the typed name", a.rename.text)
 	}
 	if err := tt.Click("Save"); err != nil {
 		t.Fatalf("press save: %v", err)
 	}
-	tt.Frame()
-	tt.Frame()
+	frame(a, tt)
+	frame(a, tt)
 
 	if a.rename.open {
 		t.Fatal("the dialog stayed open after saving")
@@ -323,7 +344,7 @@ func TestRailMenuFollowsThePointer(t *testing.T) {
 	i18n.Set(i18n.EN)
 	a := openRailSections(railApp(t, ""))
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if got := countText(tt.Texts(), "⋯"); got != 1 {
 		t.Fatalf("⋯ count = %d, want only the chat on screen's", got)
 	}
@@ -332,14 +353,14 @@ func TestRailMenuFollowsThePointer(t *testing.T) {
 	if !ok {
 		t.Fatal("the other chat is not on the rail")
 	}
-	tt.Move(where.X+where.W/2, where.Y+where.H/2)
-	tt.Frame()
+	tt.MoveTo(ui.Point{X: where.X + where.W/2, Y: where.Y + where.H/2})
+	frame(a, tt)
 	if got := countText(tt.Texts(), "⋯"); got != 2 {
 		t.Fatalf("⋯ count = %d, want one more for the row under the pointer", got)
 	}
 
-	tt.Move(600, 600) // off the rail, over the conversation
-	tt.Frame()
+	tt.MoveTo(ui.Point{X: 600, Y: 600}) // off the rail, over the conversation
+	frame(a, tt)
 	if got := countText(tt.Texts(), "⋯"); got != 1 {
 		t.Fatalf("⋯ count = %d, want the pointer's one gone", got)
 	}
@@ -356,11 +377,11 @@ func TestSearchHitOpensItsChat(t *testing.T) {
 	a.search.hits = []protocol.SearchHit{{ConversationID: 12, EntryID: 4, Snippet: "deploy at six"}}
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if err := tt.Click("deploy at six"); err != nil {
 		t.Fatalf("press the hit: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	if a.active != 12 {
 		t.Fatalf("active = %d, want the hit's chat", a.active)
 	}

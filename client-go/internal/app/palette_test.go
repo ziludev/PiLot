@@ -100,10 +100,10 @@ func TestPaletteOpensFromTheKeyboard(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 
 	tt.Key(ui.Super, ui.KeyK)
-	tt.Frame()
+	frame(a, tt)
 	if !a.palette.open {
 		t.Fatal("⌘K did not open the palette")
 	}
@@ -112,13 +112,13 @@ func TestPaletteOpensFromTheKeyboard(t *testing.T) {
 	}
 
 	tt.Type("deploy")
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("Deploy checklist for the 0.4 train") {
 		t.Fatalf("typed title not drawn: %v", tt.Texts())
 	}
 
 	tt.Key(0, ui.KeyEnter)
-	tt.Frame()
+	frame(a, tt)
 	if a.palette.open {
 		t.Fatal("⏎ left the palette open")
 	}
@@ -133,28 +133,28 @@ func TestPaletteArrowKeysWalkTheRows(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	tt.Key(ui.Super, ui.KeyK)
-	tt.Frame()
+	frame(a, tt)
 
 	rows := a.paletteRows()
 	tt.Key(0, ui.KeyDown)
-	tt.Frame()
+	frame(a, tt)
 	if a.palette.index != 1 {
 		t.Fatalf("↓ left the highlight on %d", a.palette.index)
 	}
 	tt.Key(0, ui.KeyUp)
-	tt.Frame()
+	frame(a, tt)
 	if a.palette.index != 0 {
 		t.Fatalf("↑ left the highlight on %d", a.palette.index)
 	}
 	tt.Key(0, ui.KeyUp)
-	tt.Frame()
+	frame(a, tt)
 	if a.palette.index != len(rows)-1 {
 		t.Fatalf("↑ from the top went to %d of %d", a.palette.index, len(rows))
 	}
 	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
+	frame(a, tt)
 	if a.palette.open {
 		t.Fatal("esc left the palette open")
 	}

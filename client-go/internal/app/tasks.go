@@ -162,17 +162,26 @@ func taskCancelLabel(state string) string {
 func (a *App) railTaskMenu(t theme.Tokens, task protocol.Task) {
 	button := ui.ButtonBase().Style(style.Width(14), style.Height(14)).Style(style.Radius(3), style.Justify(style.Center), style.Align(style.Center), style.Cursor(style.CursorPointer)).Tooltip(i18n.T("taskMenu"))
 	button.Children(func() {
-		// TODO(mygo 1.0): .Style(style.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.Text("⋯").Style(style.FontSize(theme.TextSmall), style.FontWeight(600), style.TextColor(t.Ink3))
+		// As the chat row's: mounted always, drawn for the task at work or under
+		// the pointer.
+		ui.Show(func() bool {
+			return task.State == "working" || task.State == "running" || a.hoverTask.Get() == task.ID
+		}, func() {
+			ui.Text("⋯").Style(style.FontSize(theme.TextSmall), style.FontWeight(600), style.TextColor(t.Ink3))
+		})
 	})
 	label := taskCancelLabel(task.State)
 	id := task.ID
-	button.Menu(func(m *ui.Menu) {
+	button.PopoverMenuButton(func(m *ui.Menu) {
 		m.Item(label).OnClick(func() {
 			// A menu build must not write: the click queues, the frame after it
 			// is where the bridge hears about it.
+			a.menuSignal("task/" + itoa(id)).Set(false)
 			a.post(event{kind: evTaskCancel, taskID: id})
 		})
+	}, ui.PopoverMenuButtonOptions{
+		Open:      a.menuSignal("task/" + itoa(id)),
+		Placement: ui.Placement{Align: style.End},
 	})
 }
 
@@ -186,23 +195,12 @@ func (a *App) railTaskRow(t theme.Tokens, row railRow) {
 	// The ⋯ belongs to the row under the pointer and to the task at work — the
 	// one a reader is looking for a stop on. Its space is kept either way, so a
 	// pill never jumps as the pointer crosses.
-	menuShown := row.task.State == "working" || row.task.State == "running" || a.hoverTask == row.task.ID
-	if row.task.State != "working" && row.task.State != "running" {
-		taskID := row.task.ID
-		item.OnHover(func(in bool) {
-			if in {
-				if a.hoverTask != taskID {
-					a.hoverTask = taskID
-					a.invalidate()
-				}
-				return
-			}
-			if a.hoverTask == taskID {
-				a.hoverTask = 0
-				a.invalidate()
-			}
-		})
-	}
+	taskID := row.task.ID
+	item.OnHover(func(in bool) {
+		if in {
+			a.hoverTask.Set(taskID)
+		}
+	})
 	cancellable := taskStoppable(row.task.State) || taskClosable(row.task.State)
 	name := a.taskTitle(row.task)
 	tone := taskTone(t, row.task.State)
@@ -247,7 +245,7 @@ func (a *App) railTaskRow(t theme.Tokens, row railRow) {
 		ui.Row().Style(style.Gap(4), style.Align(style.Center)).Children(func() {
 			taskStatePill(t, row.task.State)
 			ui.Box().Style(style.Width(12), style.Height(12)).Children(func() {
-				if menuShown && cancellable {
+				if cancellable {
 					a.railTaskMenu(t, row.task)
 				}
 			})

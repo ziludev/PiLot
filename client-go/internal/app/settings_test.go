@@ -17,7 +17,7 @@ func TestSettingsDialogPicksThemeAndLanguage(t *testing.T) {
 	a.settings.open = true
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	for _, want := range []string{"设置", "语言", "外观", "跟随系统", "浅色", "深色"} {
 		if !tt.HasText(want) {
 			t.Fatalf("settings missing %q; drew %v", want, tt.Texts())
@@ -25,7 +25,7 @@ func TestSettingsDialogPicksThemeAndLanguage(t *testing.T) {
 	}
 
 	tt.Click("深色")
-	tt.Frame()
+	frame(a, tt)
 	if a.prefs.Theme != "dark" {
 		t.Fatalf("picking 深色 left prefs.Theme=%q", a.prefs.Theme)
 	}
@@ -34,13 +34,13 @@ func TestSettingsDialogPicksThemeAndLanguage(t *testing.T) {
 	}
 
 	tt.Click("跟随系统")
-	tt.Frame()
+	frame(a, tt)
 	if a.prefs.Theme != "" {
 		t.Fatalf("picking 跟随系统 left prefs.Theme=%q", a.prefs.Theme)
 	}
 
 	tt.Click("English")
-	tt.Frame()
+	frame(a, tt)
 	if i18n.Current() != i18n.EN || a.prefs.Lang != "en" {
 		t.Fatalf("picking English left lang=%v pref=%q", i18n.Current(), a.prefs.Lang)
 	}
@@ -56,7 +56,7 @@ func TestSettingsDialogReadsPrefsWhenItOpens(t *testing.T) {
 	a.settings.open = true
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("浅色") {
 		t.Fatal("浅色 not drawn")
 	}
@@ -64,7 +64,7 @@ func TestSettingsDialogReadsPrefsWhenItOpens(t *testing.T) {
 	// sees labels, so the proof is that clicking the *other* side changes the
 	// pref and this one does not.
 	tt.Click("浅色")
-	tt.Frame()
+	frame(a, tt)
 	if a.prefs.Theme != "light" {
 		t.Fatalf("clicking the already-chosen side changed prefs.Theme to %q", a.prefs.Theme)
 	}
@@ -80,7 +80,7 @@ func TestSettingsTurnDeliveryDown(t *testing.T) {
 	a.settings.open = true
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	writePNG(t, "/tmp/settings-delivery.png", tt.Image())
 	for _, want := range []string{"夜间静音", "22:00–08:00", "每天最多", "5 条提醒", "不限"} {
 		if !tt.HasText(want) {
@@ -89,7 +89,7 @@ func TestSettingsTurnDeliveryDown(t *testing.T) {
 	}
 
 	tt.Click("不静音")
-	tt.Frame()
+	frame(a, tt)
 	if a.prefs.Quiet != "off" {
 		t.Fatalf("picking 不静音 left Quiet=%q", a.prefs.Quiet)
 	}
@@ -98,7 +98,7 @@ func TestSettingsTurnDeliveryDown(t *testing.T) {
 	}
 
 	tt.Click("不限")
-	tt.Frame()
+	frame(a, tt)
 	if a.prefs.DailyCap != "off" {
 		t.Fatalf("picking 不限 left DailyCap=%q", a.prefs.DailyCap)
 	}

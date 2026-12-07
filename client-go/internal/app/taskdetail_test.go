@@ -26,7 +26,7 @@ func TestTaskRowOpensItsDetail(t *testing.T) {
 	a.rail = railTasks
 	a.invalidate()
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 
 	rows := a.railRowsCached()
 	target := -1
@@ -45,7 +45,7 @@ func TestTaskRowOpensItsDetail(t *testing.T) {
 	// Two copies: openTaskDetail reads once on its own, and the test reads once
 	// more to hand the result to the dialog without waiting on a frame loop.
 	a.api = api.New(stubBridge(t, body, body), "")
-	tt.Frame()
+	frame(a, tt)
 
 	// The row itself is the way in: the click has to reach the dialog.
 	if err := tt.Click("Follow up on the review thread"); err != nil {
@@ -59,14 +59,14 @@ func TestTaskRowOpensItsDetail(t *testing.T) {
 	// Let the dialog's own read land and settle, then hand it the body the stub
 	// was given: the stub answers the detail and the step list, and which of the
 	// two arrives last is not this test's business.
-	tt.Frame()
-	tt.Frame()
+	frame(a, tt)
+	frame(a, tt)
 	var task api.TaskDetail
 	if err := json.Unmarshal([]byte(body), &task); err != nil {
 		t.Fatalf("fixture body: %v", err)
 	}
 	a.applyTaskDetail(id, a.detail.seq, &task, nil)
-	tt.Frame()
+	frame(a, tt)
 
 	// The prompt reads as the sentence it was, not as the JSON that carried it.
 	for _, want := range []string{"Follow up on the review thread", "运行中", "要求", "read the week", "原始输入", "步骤", "扫日志", "停止任务", "收起"} {
@@ -107,7 +107,7 @@ func TestTaskDetailShowsTheBridgesRefusal(t *testing.T) {
 	tt := ui.NewTester(a.View, 1180, 820)
 	a.openTaskDetail(9)
 	a.applyTaskDetail(9, 0, nil, errors.New("no such task"))
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("no such task") {
 		t.Fatalf("the failure was swallowed; drew %v", tt.Texts())
 	}
@@ -179,7 +179,7 @@ func TestUsageGridReadsTheDays(t *testing.T) {
 	}
 	a.usage.open = true
 	a.applyUsage(0, days, nil)
-	tt.Frame()
+	frame(a, tt)
 
 	if !tt.HasText("用量日历") {
 		t.Fatalf("the calendar did not draw; %v", tt.Texts())
@@ -220,7 +220,7 @@ func TestAStoppedTaskSaysWhatSurvives(t *testing.T) {
 	a.applyTaskDetail(9, a.detail.seq, &api.TaskDetail{ID: 9, Status: "aborted", Title: "Review the diff"}, nil)
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	// The words, not the key: i18n.T("taskStopLeaves") would pass even if the
 	// table had no such entry, because T falls back to the key it was given.
 	if !tt.HasText("接着说一句就能续") {
@@ -236,8 +236,8 @@ func detailWithLog(t *testing.T, a *App, tt *ui.Tester, task api.TaskDetail, sta
 	// Let the dialog's own reads land first: they answer the same question from
 	// the stub bridge, and whichever arrives last is what the dialog shows. The
 	// frame after this is the one under test.
-	tt.Frame()
-	tt.Frame()
+	frame(a, tt)
+	frame(a, tt)
 	a.applyTaskDetail(task.ID, a.detail.seq, &task, nil)
 	a.applyTaskLog(task.ID, a.detail.seq, stages, nil)
 }
@@ -260,7 +260,7 @@ func TestAStageOpensOntoItsSteps(t *testing.T) {
 		},
 	}})
 
-	tt.Frame()
+	frame(a, tt)
 	if tt.HasText("go test ./...") {
 		t.Fatal("the steps were open before anyone asked")
 	}
@@ -271,7 +271,7 @@ func TestAStageOpensOntoItsSteps(t *testing.T) {
 	if err := tt.Click("扫日志"); err != nil {
 		t.Fatalf("the stage row was not clickable: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	writePNG(t, "/tmp/task-steps.png", tt.Image())
 	for _, want := range []string{"bash", "go test ./...", "✗ 1"} {
 		if !tt.HasText(want) {
@@ -284,7 +284,7 @@ func TestAStageOpensOntoItsSteps(t *testing.T) {
 	if err := tt.Click("扫日志"); err != nil {
 		t.Fatalf("the open row was not clickable: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	if tt.HasText("go test ./...") {
 		t.Fatal("the steps stayed open after a second click")
 	}
@@ -304,14 +304,14 @@ func TestATaskWithNoChildrenShowsItsOwnTurn(t *testing.T) {
 		Steps:          []api.TaskLogStep{{ID: 1, Kind: "tool", Tool: "bash", Label: "go build ./...", State: "ok"}},
 	}})
 
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText(i18n.T("taskDid")) {
 		t.Fatalf("a task with no children did not offer its own steps; drew %v", tt.Texts())
 	}
 	if err := tt.Click(i18n.T("taskDid")); err != nil {
 		t.Fatalf("its own stage was not clickable: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("go build ./...") {
 		t.Fatalf("its own steps did not open; drew %v", tt.Texts())
 	}
@@ -331,11 +331,11 @@ func TestTheStepListKeepsItsTail(t *testing.T) {
 		ID: 9, Kind: "pi.generation", ConversationID: 11, Status: "terminal", Title: "Long one",
 	}, []api.TaskLogStage{{ConversationID: 11, Parent: true, Steps: steps, More: 5}})
 
-	tt.Frame()
+	frame(a, tt)
 	if err := tt.Click(i18n.T("taskDid")); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("step 29") {
 		t.Fatalf("the tail was cut instead of the head; drew %v", tt.Texts())
 	}
@@ -364,7 +364,7 @@ func TestTheRowThatStartedTheTaskIsNotABash(t *testing.T) {
 		}},
 	})
 
-	tt.Frame()
+	frame(a, tt)
 	writePNG(t, "/tmp/task-start.png", tt.Image())
 	if !tt.HasText(i18n.T("taskStartedFrom")) {
 		t.Fatalf("the start row is missing; drew %v", tt.Texts())
@@ -401,12 +401,12 @@ func TestLongTaskInputIsAllThere(t *testing.T) {
 		ID: 9, Kind: "pi.generation", ConversationID: 11, Status: "dormant",
 		Title: "Recap the day", Input: raw,
 	}, nil)
-	tt.Frame()
+	frame(a, tt)
 	// The record is folded behind 原始输入 until someone asks for it.
 	if err := tt.Click("原始输入"); err != nil {
 		t.Fatalf("the raw input has no way in: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 
 	// The last field is the proof the whole block was laid out, not the first
 	// twelve lines of it.
@@ -416,7 +416,7 @@ func TestLongTaskInputIsAllThere(t *testing.T) {
 	// And the body it sits in has somewhere to go: MaxY is what the wheel has to
 	// travel, and a dialog whose overflow is zero cannot show its own last line.
 	tt.Advance(400 * time.Millisecond)
-	if a.detail.scroll.MaxY <= 0 {
+	if a.detail.scroll.MaxY() <= 0 {
 		t.Fatal("the dialog has no room to scroll, so its tail is unreachable")
 	}
 }
@@ -435,7 +435,7 @@ func TestRescheduleReplacesTheRoutine(t *testing.T) {
 		ID: 7, Kind: "app.routine", ConversationID: 11, Status: "sleeping",
 		Until: time.Now().Add(6 * time.Hour).UnixMilli(), Title: "每天早上看红灯", Input: input,
 	}, nil)
-	tt.Frame()
+	frame(a, tt)
 
 	// The schedule is stated, not just editable: "when" is the question a
 	// sleeping task is opened to answer.
@@ -445,7 +445,7 @@ func TestRescheduleReplacesTheRoutine(t *testing.T) {
 	if err := tt.Click("改日程"); err != nil {
 		t.Fatalf("the change button was not clickable: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	if !a.detail.editing {
 		t.Fatal("clicking the button did not open the picker")
 	}
@@ -471,7 +471,7 @@ func TestRescheduleReplacesTheRoutine(t *testing.T) {
 
 	a.detail.freq = 2
 	a.detail.at = time.Date(a.detail.at.Year(), a.detail.at.Month(), a.detail.at.Day(), 8, 30, 0, 0, a.detail.at.Location())
-	tt.Frame()
+	frame(a, tt)
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("the save button was not clickable: %v", err)
 	}
@@ -579,16 +579,16 @@ func TestThePickerIsClickedNotTyped(t *testing.T) {
 		ID: 7, Kind: "app.routine", ConversationID: 11, Status: "sleeping",
 		Until: time.Now().Add(6 * time.Hour).UnixMilli(), Title: "每天早上看红灯", Input: input,
 	}, nil)
-	tt.Frame()
+	frame(a, tt)
 	if err := tt.Click("改日程"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Frame()
+	frame(a, tt)
 
 	if err := tt.Click("工作日"); err != nil {
 		t.Fatalf("weekdays was not clickable: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	if a.detail.freq != 1 || a.scheduleLine() != "weekdays 09:00" {
 		t.Fatalf("weekdays gave freq=%d line=%q", a.detail.freq, a.scheduleLine())
 	}
@@ -596,7 +596,7 @@ func TestThePickerIsClickedNotTyped(t *testing.T) {
 	if err := tt.Click("每隔"); err != nil {
 		t.Fatalf("every was not clickable: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	if a.detail.freq != 3 || a.scheduleLine() != "every 6h" {
 		t.Fatalf("every gave freq=%d line=%q", a.detail.freq, a.scheduleLine())
 	}
@@ -635,7 +635,7 @@ func TestASleepingTaskCanBeClosed(t *testing.T) {
 	tt := ui.NewTester(a.View, 1180, 820)
 	a.openTaskDetail(9)
 	a.applyTaskDetail(9, a.detail.seq, &api.TaskDetail{ID: 9, Kind: "app.routine", Status: "sleeping", Title: "记忆整理"}, nil)
-	tt.Frame()
+	frame(a, tt)
 
 	if !tt.HasText("关闭任务") {
 		t.Fatalf("a sleeping task offered no close; drew %v", tt.Texts())
@@ -650,8 +650,8 @@ func TestASleepingTaskCanBeClosed(t *testing.T) {
 	if err := tt.Click("关闭任务"); err != nil {
 		t.Fatalf("the close button was not clickable: %v", err)
 	}
-	tt.Frame()
-	tt.Frame()
+	frame(a, tt)
+	frame(a, tt)
 
 	deadline := time.Now().Add(2 * time.Second)
 	for {
@@ -671,7 +671,7 @@ func TestASleepingTaskCanBeClosed(t *testing.T) {
 	}
 	// The answer and the re-read land on later frames; pump until they do.
 	for i := 0; i < 100 && !(a.detail.task != nil && a.detail.task.AbortRequested); i++ {
-		tt.Frame()
+		frame(a, tt)
 		time.Sleep(5 * time.Millisecond)
 	}
 	if a.detail.task == nil || !a.detail.task.AbortRequested || a.canClose() {
@@ -707,26 +707,26 @@ func TestTheRowMenuClosesASleepingTask(t *testing.T) {
 	a.invalidate()
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	title, ok := tt.Find("记忆整理")
 	if !ok {
 		t.Fatalf("the task row did not draw; %v", tt.Texts())
 	}
 	// The ⋯ belongs to the row under the pointer, so the pointer has to get there.
-	tt.Move(title.X+title.W/2, title.Y+title.H/2)
-	tt.Frame()
+	tt.MoveTo(ui.Point{X: title.X + title.W/2, Y: title.Y + title.H/2})
+	frame(a, tt)
 	if err := tt.Click("⋯"); err != nil {
 		t.Fatalf("the task row has no menu: %v", err)
 	}
-	tt.Frame()
-	if got := tt.Menu(); len(got) != 1 || got[0] != "关闭任务" {
-		t.Fatalf("menu = %v, want 关闭任务", got)
+	frame(a, tt)
+	if !tt.HasText("关闭任务") {
+		t.Fatalf("the task menu has no 关闭任务; drew %v", tt.Texts())
 	}
-	if err := tt.ChooseMenuItem("关闭任务"); err != nil {
+	if err := tt.Click("关闭任务"); err != nil {
 		t.Fatalf("choose close: %v", err)
 	}
-	tt.Frame()
-	tt.Frame()
+	frame(a, tt)
+	frame(a, tt)
 	if a.detail.open {
 		t.Fatal("the row's ⋯ opened the dialog: the menu is not the row")
 	}
@@ -762,7 +762,7 @@ func TestATaskOpensOnItsWordsNotItsJSON(t *testing.T) {
 		ID: 7, Kind: "app.routine", ConversationID: 11, Status: "sleeping",
 		Until: time.Now().Add(6 * time.Hour).UnixMilli(), Title: "盯 dev 上 DH 语音代回的日志", Input: input,
 	}, nil)
-	tt.Frame()
+	frame(a, tt)
 
 	if !tt.HasText("盯 dev 上 DH 语音代回的两类日志，命中就告警") {
 		t.Fatalf("the routine's own words did not draw; drew %v", tt.Texts())
@@ -777,14 +777,14 @@ func TestATaskOpensOnItsWordsNotItsJSON(t *testing.T) {
 	if err := tt.Click("原始输入"); err != nil {
 		t.Fatalf("the raw input has no way in: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText(`"everyMs"`) {
 		t.Fatalf("the raw input did not open; drew %v", tt.Texts())
 	}
 	if err := tt.Click("收起原始输入"); err != nil {
 		t.Fatalf("the raw input has no way out: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	if tt.HasText(`"everyMs"`) {
 		t.Fatal("the raw input did not fold back")
 	}

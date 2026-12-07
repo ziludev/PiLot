@@ -90,7 +90,7 @@ func TestExtensionsListSaysWhatEachOneBrings(t *testing.T) {
 		{Name: "subagents", Tools: []string{"spawn", "wait", "stop"}, Enabled: false},
 	})
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	for _, want := range []string{
 		"扩展", "coding-tools", "digest", "subagents",
 		"可开关", "系统", "3 个工具", "没有工具，只有钩子",
@@ -109,7 +109,7 @@ func TestFlippingAnExtensionNamesIt(t *testing.T) {
 		{Name: "digest", Enabled: true},
 	})
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if err := tt.Click("digest"); err != nil {
 		t.Fatalf("the digest row is not clickable: %v", err)
 	}
@@ -139,7 +139,7 @@ func TestExtensionsNeedAChat(t *testing.T) {
 	a.loadExtensions()
 	a.drain()
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("先打开一个会话") {
 		t.Errorf("an unopened chat should say why the list is empty: %v", tt.Texts())
 	}
@@ -154,6 +154,6 @@ func TestSnapshotExtensions(t *testing.T) {
 		{Name: "workflow", Tools: []string{"workflow_status"}, Enabled: true},
 	})
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	writePNG(t, "/tmp/clientv2-extensions.png", tt.Image())
 }

@@ -118,7 +118,7 @@ func TestSnapshotWindow(t *testing.T) {
 		}
 		tt := ui.NewTester(a.View, 1180, 820)
 		tt.SetDark(c.dark)
-		tt.Frame()
+		frame(a, tt)
 
 		img := tt.Image()
 		want := theme.Light()
@@ -257,7 +257,7 @@ func TestSnapshotLoading(t *testing.T) {
 	a.draft = ""
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	for _, text := range []string{"思考中", "already ran"} {
 		if text == "already ran" {
 			continue // the clock is drawn in the row, not always the strip
@@ -285,7 +285,7 @@ func TestSnapshotRunning(t *testing.T) {
 	a.draft = ""
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	for _, text := range []string{
 		"已经跑了 1m32s",
 		"正在跑 bash",
@@ -322,7 +322,7 @@ func TestSnapshotRailSearch(t *testing.T) {
 	}
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	for _, text := range []string{"搜索结果", "Why is the sky blue", "deploy at six", "已归档"} {
 		if !tt.HasText(text) {
 			t.Fatalf("missing %q; drew %v", text, tt.Texts())
@@ -358,7 +358,7 @@ func TestSnapshotToolOutput(t *testing.T) {
 	}
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	for _, text := range []string{
 		"npx vitest run src/queue.test.ts",
 		"@@ -12,7 +12,7 @@",
@@ -399,10 +399,10 @@ func TestSnapshotModelPanel(t *testing.T) {
 	}
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	// Google is folded to a heading until it is asked for.
 	tt.Click("Google")
-	tt.Frame()
+	frame(a, tt)
 	for _, text := range []string{"Claude Sonnet 4.5 · high", "Gemini 2.5 Pro", "Anthropic · 200k · $3/$15", "思考", "high"} {
 		if !tt.HasText(text) {
 			t.Fatalf("missing %q; texts = %v", text, tt.Texts())
@@ -419,7 +419,7 @@ func TestSnapshotPalette(t *testing.T) {
 	a.openPalette()
 	a.palette.query = "deploy"
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("↑↓ 选择 · ⏎ 打开 · esc 关闭") {
 		t.Fatalf("the palette did not draw; %v", tt.Texts())
 	}
@@ -455,7 +455,7 @@ func TestSnapshotUsage(t *testing.T) {
 	a.usage.open = true
 	a.applyUsage(0, days, nil)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	writePNG(t, "/tmp/clientv2-usage.png", tt.Image())
 }
 
@@ -475,7 +475,7 @@ func TestSnapshotTasks(t *testing.T) {
 	}
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	for _, text := range []string{"从过去 24 小时的真实痕迹里找出流程哪里不对", "Why is the sky blue", "用量采样", "例行任务", "对话回合"} {
 		if !tt.HasText(text) {
 			t.Fatalf("missing %q; drew %v", text, tt.Texts())
@@ -516,7 +516,7 @@ func TestSnapshotCodeBlock(t *testing.T) {
 		`[{"role":"assistant","content":[{"type":"text","text":`+string(quoted)+`}],"timestamp":__ts}]`))
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	for _, want := range []string{"go", "func (q *Queue) retry(job Job) error {", "the counter resets on success"} {
 		if !tt.HasText(want) {
 			t.Fatalf("missing %q; drew %v", want, tt.Texts())
@@ -533,7 +533,7 @@ func TestSnapshotTimeline(t *testing.T) {
 	a.tl.open = true
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	for _, text := range []string{
 		i18n.T("timeline"),
 		i18n.T("tlUser"),
@@ -564,7 +564,7 @@ func TestSnapshotTasksNarrowRail(t *testing.T) {
 	}
 
 	tt := ui.NewTester(a.View, 900, 560)
-	tt.Frame()
+	frame(a, tt)
 	for _, text := range []string{"All", "Working", "Waiting", "Sleeping"} {
 		if !tt.HasText(text) {
 			t.Fatalf("missing %q; drew %v", text, tt.Texts())

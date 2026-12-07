@@ -57,7 +57,7 @@ func TestGoToFileWritesThePathIntoTheMessage(t *testing.T) {
 	}
 	rows[0].run()
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 
 	if !strings.Contains(a.draft, "/repo/internal/app/palette.go") {
 		t.Fatalf("draft = %q, want the file's path", a.draft)

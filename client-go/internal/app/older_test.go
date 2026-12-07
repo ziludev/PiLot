@@ -68,19 +68,19 @@ func TestThePageBehindIsReadAhead(t *testing.T) {
 	a.setSurfaces([]protocol.Surface{{ConversationID: 5, Kind: "client", Title: "long"}})
 	a.active = 5
 	// Opening a chat follows its end: the prefetch must not wait for a scroll.
-	a.vm.threadList.FollowEnd = true
+	a.vm.followEnd = true
 	a.loadThread(5)
 
 	th := a.thread(5)
 	tt := ui.NewTester(a.View, 1180, 820)
 	for i := 0; i < 200 && !th.loaded; i++ {
-		tt.Frame()
+		frame(a, tt)
 		time.Sleep(5 * time.Millisecond)
 	}
 	if !th.loaded {
 		t.Fatal("the first page never arrived")
 	}
-	tt.Frame()
+	frame(a, tt)
 
 	mu.Lock()
 	n := len(befores)
@@ -94,7 +94,7 @@ func TestThePageBehindIsReadAhead(t *testing.T) {
 
 	// The prefetched page lands on its own, without scrolling.
 	for i := 0; i < 400 && len(th.entries) < 320; i++ {
-		tt.Frame()
+		frame(a, tt)
 		time.Sleep(5 * time.Millisecond)
 	}
 	if len(th.entries) != 320 {
@@ -106,8 +106,8 @@ func TestThePageBehindIsReadAhead(t *testing.T) {
 
 	// Walking to the top has nothing left to fetch.
 	for i := 0; i < 8; i++ {
-		tt.Scroll(800, 400, 0, -1200)
-		tt.Frame()
+		tt.Scroll(ui.Point{X: 800, Y: 400}, 0, -1200)
+		frame(a, tt)
 	}
 	time.Sleep(120 * time.Millisecond)
 	mu.Lock()

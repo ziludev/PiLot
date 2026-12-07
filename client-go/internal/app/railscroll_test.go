@@ -33,7 +33,7 @@ func TestRailListScrolls(t *testing.T) {
 	a.setSurfaces(surfaces)
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	first, last := a.vm.railList.Visible()
 	if last-first+1 >= len(surfaces) {
 		t.Fatalf("rail shows %d of %d rows: nothing left to scroll", last-first+1, len(surfaces))
@@ -48,7 +48,8 @@ func TestRailListScrolls(t *testing.T) {
 	if first == 0 {
 		t.Fatal("rail did not move after scrolling to the end")
 	}
-	if want := len(a.railRows()) - 1; last != want {
+	// Visible's last is the row after the last one on screen, as a range's end is.
+	if want := len(a.railRows()); last != want {
 		t.Fatalf("rail ended at row %d of %d", last, want)
 	}
 }

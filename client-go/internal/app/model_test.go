@@ -141,12 +141,12 @@ func TestModelChipOpensAndPicks(t *testing.T) {
 	b := newModelBridge(t)
 	a := pickerApp(t, b)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 
 	if err := tt.Click("Claude Sonnet 4.5"); err != nil {
 		t.Fatalf("chip: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	if !a.pick.open {
 		t.Fatal("chip did not open the panel")
 	}
@@ -155,11 +155,11 @@ func TestModelChipOpensAndPicks(t *testing.T) {
 	if err := tt.Click("Google"); err != nil {
 		t.Fatalf("provider heading: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	if err := tt.Click("Gemini 2.5 Pro"); err != nil {
 		t.Fatalf("row: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	if a.pick.open {
 		t.Error("panel stayed open after a pick")
 	}
@@ -184,10 +184,10 @@ func TestModelKeyboardPicks(t *testing.T) {
 	a := pickerApp(t, b)
 	tt := ui.NewTester(a.View, 1180, 820)
 	a.openModelPicker()
-	tt.Frame()
+	frame(a, tt)
 
 	a.pick.filter = "claude"
-	tt.Frame()
+	frame(a, tt)
 	if a.pick.sel != 0 {
 		t.Fatalf("a new filter starts at the top, sel = %d", a.pick.sel)
 	}
@@ -223,7 +223,7 @@ func TestModelLevelChips(t *testing.T) {
 	a := pickerApp(t, b)
 	a.pick.open = true
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 
 	// Nothing has been chosen in this chat, so the chips start at the bottom
 	// stop, which is also what the bridge does with no level set.
@@ -234,8 +234,8 @@ func TestModelLevelChips(t *testing.T) {
 	if !ok {
 		t.Fatalf("no middle chip; drew %v", tt.Texts())
 	}
-	tt.ClickAt(low.X+low.W/2, low.Y+low.H/2)
-	tt.Frame()
+	tt.ClickAt(ui.Point{X: low.X + low.W/2, Y: low.Y + low.H/2})
+	frame(a, tt)
 	if a.thinking != "low" {
 		t.Fatalf("thinking = %q, want the middle stop", a.thinking)
 	}
@@ -320,7 +320,7 @@ func TestModelGroupsFoldByProvider(t *testing.T) {
 	a := pickerApp(t, b)
 	a.openModelPicker()
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 
 	if tt.HasText("Gemini 2.5 Pro") {
 		t.Fatalf("a folded provider drew its models; texts = %v", tt.Texts())
@@ -331,14 +331,14 @@ func TestModelGroupsFoldByProvider(t *testing.T) {
 	if err := tt.Click("Google"); err != nil {
 		t.Fatalf("heading: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("Gemini 2.5 Pro") {
 		t.Fatalf("unfolding did not show the model; texts = %v", tt.Texts())
 	}
 	if err := tt.Click("Google"); err != nil {
 		t.Fatalf("heading again: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	if tt.HasText("Gemini 2.5 Pro") {
 		t.Fatalf("folding back did not hide the model; texts = %v", tt.Texts())
 	}
@@ -352,18 +352,18 @@ func TestModelPickerClickAwayCloses(t *testing.T) {
 	b := newModelBridge(t)
 	a := pickerApp(t, b)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 
 	if err := tt.Click("Claude Sonnet 4.5"); err != nil {
 		t.Fatalf("chip: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	if !a.pick.open {
 		t.Fatal("chip did not open the picker")
 	}
 	// Anywhere else will do: the backdrop covers the window.
-	tt.ClickAt(940, 300)
-	tt.Frame()
+	tt.ClickAt(ui.Point{X: 940, Y: 300})
+	frame(a, tt)
 	if a.pick.open {
 		t.Error("a click outside the picker left it open")
 	}

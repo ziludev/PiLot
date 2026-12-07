@@ -68,7 +68,7 @@ func (b *baseBridge) baseWrites() int {
 func TestBaseIsNamedButNotOffered(t *testing.T) {
 	a := baseFixture(t)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	label := i18n.TF("baseChip", map[string]any{"branch": "main"})
 	if !tt.HasText(label) {
 		t.Fatalf("the footer does not name the base; drew %v", tt.Texts())
@@ -81,7 +81,7 @@ func TestBaseIsNamedButNotOffered(t *testing.T) {
 	}
 	// And clicking it is a no-op, not a quiet re-read of everything.
 	_ = tt.Click(label)
-	tt.Frame()
+	frame(a, tt)
 	if a.changes.base != "main" {
 		t.Fatalf("clicking the chip moved the base to %q", a.changes.base)
 	}
@@ -92,4 +92,15 @@ func TestBaseIsNamedButNotOffered(t *testing.T) {
 		}
 	case <-time.After(60 * time.Millisecond):
 	}
+}
+
+// frame announces what the test changed and draws it: mygo 1.0 builds a view
+// once, so the state a test sets has to ask for the build the frame then draws.
+func frame(a *App, tt *ui.Tester) {
+	// A menu is the engine's layer, not the view's: a build makes a new button
+	// and the menu it had opened goes with the old one.
+	if !a.menuOpenNow() {
+		a.forceBuild()
+	}
+	tt.Frame()
 }

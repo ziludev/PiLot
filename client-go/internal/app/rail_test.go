@@ -50,7 +50,7 @@ func TestRailListScrollsToItsSections(t *testing.T) {
 		t.Fatalf("rail has %d rows, the test needs more than a window of them", rows)
 	}
 	tt := ui.NewTester(a.View, 1180, 560)
-	tt.Frame()
+	frame(a, tt)
 	// The list must be a window onto its rows, not the whole of them: this is the
 	// check that fails when it sizes itself to content again.
 	_, last := a.vm.railList.Visible()
@@ -58,8 +58,8 @@ func TestRailListScrollsToItsSections(t *testing.T) {
 		t.Fatalf("the list thinks all %d rows are on screen; it is not bounded", rows)
 	}
 	for i := 0; i < 20; i++ {
-		tt.Scroll(120, 300, 0, 200)
-		tt.Frame()
+		tt.Scroll(ui.Point{X: 120, Y: 300}, 0, 200)
+		frame(a, tt)
 	}
 	if _, last = a.vm.railList.Visible(); last < rows-1 {
 		t.Fatalf("the wheel never reached the end: last visible row %d of %d", last, rows)
@@ -151,7 +151,7 @@ func TestRailSpinsOnARunningChat(t *testing.T) {
 	})
 	a.runningConvs = map[int]bool{11: true}
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("why is the sky blue") {
 		t.Fatalf("the running chat's row is missing; drew %v", tt.Texts())
 	}

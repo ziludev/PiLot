@@ -46,7 +46,7 @@ func TestStageStripSaysWhatBlocks(t *testing.T) {
 		`{"key":"release","label":"发上线申请","state":"blocked","detail":"!3165","blockedBy":"机器评审已评 3 轮（上限 3）","nextAction":"人工 review 或改需求"},`+
 		`{"key":"ship","label":"上线","state":"todo"}]}`)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	// Folded, the strip is the blocked step and what to do about it: that is the
 	// whole reason it is on screen while it is stuck.
 	for _, want := range []string{"发上线申请", "人工 review 或改需求", "评审第 3/3 轮"} {
@@ -57,7 +57,7 @@ func TestStageStripSaysWhatBlocks(t *testing.T) {
 	if err := tt.Click("展开流程"); err != nil {
 		t.Fatalf("the whole pipeline is not one click away: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	for _, want := range []string{"开发", "提测到 release/test", "上线"} {
 		if !tt.HasText(want) {
 			t.Fatalf("the unfolded strip does not say %q; drew %v", want, tt.Texts())
@@ -77,7 +77,7 @@ func TestStageStripFoldsToTheStepThatMoves(t *testing.T) {
 		`{"key":"release","label":"发上线申请","state":"todo"},`+
 		`{"key":"ship","label":"上线","state":"todo"}]}`)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("提测到 release/test") || !tt.HasText("2/4") {
 		t.Fatalf("the folded strip does not show the live step; drew %v", tt.Texts())
 	}
@@ -96,7 +96,7 @@ func TestStageStripIsSilentWithoutAChat(t *testing.T) {
 	a := fixtureApp(t, false)
 	a.stageStrip = nil
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if a.stageStrip != nil {
 		t.Fatal("a strip appeared without a report")
 	}
@@ -114,12 +114,12 @@ func TestStageAskWritesTheNextStep(t *testing.T) {
 		`{"key":"release","label":"发上线申请","state":"todo"},`+
 		`{"key":"ship","label":"上线","state":"todo"}]}`)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	writePNG(t, "/tmp/clientv2-stages-active.png", tt.Image())
 	if err := tt.Click("让它做"); err != nil {
 		t.Fatalf("the ask button is not clickable: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	if a.draft == "" {
 		t.Fatal("nothing was written into the composer")
 	}
@@ -195,7 +195,7 @@ func TestStageStripKeepsItsWordsWhole(t *testing.T) {
 	a.changes.open = true
 	a.stageOpen = true
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	for _, want := range []string{"提测到 release/test", "发上线申请", "合到 release/test 并推送"} {
 		if !tt.HasText(want) {
 			t.Errorf("the strip broke %q into pieces; drew %v", want, tt.Texts())

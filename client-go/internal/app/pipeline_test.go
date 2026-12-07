@@ -105,7 +105,7 @@ func TestPipelineTabGroupsTheJobsByStage(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a, _ := pipelineFixture(t, ciRun, "", "")
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	for _, want := range []string{"流水线", "#21", "失败", "abc1234", "build", "31s", "test", "test:unit  12s", "lint  跳过"} {
 		if !tt.HasText(want) {
 			t.Errorf("the pipeline tab does not show %q; drew %v", want, tt.Texts())
@@ -119,14 +119,14 @@ func TestPipelineRowOpensTheLog(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a, bridge := pipelineFixture(t, ciRun, "", "step 1\ngo test ./...\nERROR: Job failed: exit code 1\n")
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if err := tt.Click("test:unit  12s"); err != nil {
 		t.Fatalf("the failed job is not clickable: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	waitFor(t, func() bool {
 		a.drain()
-		tt.Frame()
+		frame(a, tt)
 		return tt.HasText("ERROR: Job failed")
 	})
 	bridge.mu.Lock()
@@ -143,7 +143,7 @@ func TestPipelineRowOpensTheLog(t *testing.T) {
 	if err := tt.Click("作业"); err != nil {
 		t.Fatalf("the back button is not clickable: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("test:unit  12s") {
 		t.Fatalf("the back button did not return to the jobs; drew %v", tt.Texts())
 	}
@@ -155,12 +155,12 @@ func TestPipelineRetryNamesTheJob(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a, bridge := pipelineFixture(t, ciRun, "", "boom\n")
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	// The run's own retry is on the footer.
 	if err := tt.Click("重试"); err != nil {
 		t.Fatalf("the run retry is not clickable: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	bridge.mu.Lock()
 	writes := append(bridge.writes, struct {
 		Action     string `json:"action"`
@@ -180,7 +180,7 @@ func TestPipelineEmptyBranchSaysSo(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a, _ := pipelineFixture(t, `{"status":"ok","pipeline":null,"jobs":[],"stages":[]}`, "", "")
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("这个分支还没有跑过流水线") {
 		t.Fatalf("the empty tab does not say so; drew %v", tt.Texts())
 	}
@@ -191,7 +191,7 @@ func TestPipelineMissingLoginSaysWhichCommand(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a, _ := pipelineFixture(t, `{"status":"not-authenticated","message":"glab: no token found"}`, "", "")
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("glab auth login") {
 		t.Fatalf("the tab does not name the fix; drew %v", tt.Texts())
 	}
@@ -205,13 +205,13 @@ func TestSnapshotJobLog(t *testing.T) {
 		"warning: coverage under the threshold\nERROR: Job failed: exit code 1\n"
 	a, _ := pipelineFixture(t, ciRun, "", trace)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if err := tt.Click("test:unit  12s"); err != nil {
 		t.Fatalf("the failed job is not clickable: %v", err)
 	}
 	waitFor(t, func() bool {
 		a.drain()
-		tt.Frame()
+		frame(a, tt)
 		return tt.HasText("ERROR: Job failed")
 	})
 	writePNG(t, "/tmp/clientv2-joblog.png", tt.Image())
@@ -222,6 +222,6 @@ func TestSnapshotPipeline(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a, _ := pipelineFixture(t, ciRun, "", "")
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	writePNG(t, "/tmp/clientv2-pipeline.png", tt.Image())
 }

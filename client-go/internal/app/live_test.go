@@ -76,7 +76,7 @@ func TestRunningRowNamesTheToolAndWhatItDoes(t *testing.T) {
 	}
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("正在跑 bash · # fail 0") {
 		t.Fatalf("running row does not say what bash is doing; drew %v", tt.Texts())
 	}

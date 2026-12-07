@@ -40,7 +40,7 @@ func TestMemoryDrawerShowsEachScope(t *testing.T) {
 	a := memoryFixture(t)
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	writePNG(t, "/tmp/memory-notes.png", tt.Image())
 	for _, want := range []string{"记忆", "全局", "工作", "本会话", "Alex 说中文，结论先行"} {
 		if !tt.HasText(want) {
@@ -56,7 +56,7 @@ func TestMemoryDrawerShowsEachScope(t *testing.T) {
 	}
 
 	a.mem.tab = 1
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("代理 7890，阿里云要直连") {
 		t.Fatalf("work tab missing its note; drew %v", tt.Texts())
 	}
@@ -65,7 +65,7 @@ func TestMemoryDrawerShowsEachScope(t *testing.T) {
 	}
 
 	a.mem.tab = 2
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("折叠归用户，展开归打开会话") {
 		t.Fatalf("chat tab missing its note; drew %v", tt.Texts())
 	}
@@ -79,13 +79,13 @@ func TestMemoryDrawerSaysWhenItIsEmpty(t *testing.T) {
 	a.mem.open = true
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("这里还没有记忆") {
 		t.Fatalf("empty drawer said nothing; drew %v", tt.Texts())
 	}
 
 	a.mem.suggesting = true
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("这一轮没有值得写下的东西") {
 		t.Fatalf("empty proposal said nothing; drew %v", tt.Texts())
 	}
@@ -107,7 +107,7 @@ func TestMemoryProposalKeepsLinesByDefault(t *testing.T) {
 	}, nil)
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	writePNG(t, "/tmp/memory-proposal.png", tt.Image())
 	for _, want := range []string{"整理建议", "提测走 release/test 自己解冲突", "写入 2 条", "工作", "读了 9 段对话、2411 tokens"} {
 		if !tt.HasText(want) {
@@ -117,7 +117,7 @@ func TestMemoryProposalKeepsLinesByDefault(t *testing.T) {
 
 	// Unchecking the second line is what the row's button does.
 	a.mem.picked[1] = false
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("写入 1 条") {
 		t.Fatalf("count did not follow the boxes; drew %v", tt.Texts())
 	}
@@ -146,13 +146,13 @@ func TestMemoryCurationFailureIsShownNotSwallowed(t *testing.T) {
 		t.Fatal("a failed pass left the drawer spinning")
 	}
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("整理失败：model timed out") {
 		t.Fatalf("failed pass said nothing; drew %v", tt.Texts())
 	}
 	// The way out is still there.
 	a.closeSuggestions()
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("Alex 说中文，结论先行") {
 		t.Fatalf("cancel did not go back to the notes; drew %v", tt.Texts())
 	}
@@ -210,7 +210,7 @@ func TestMemoryNoteSaysWhereItCameFrom(t *testing.T) {
 	)
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	writePNG(t, "/tmp/memory-receipts.png", tt.Image())
 	for _, want := range []string{"来自 会话 #8", "来自夜间整理", "来自飞书备忘"} {
 		if !tt.HasText(want) {
@@ -229,14 +229,14 @@ func TestMemoryReceiptOpensTheChatItCameFrom(t *testing.T) {
 		protocol.Note{At: time.Now().Add(-4 * time.Hour).Format(time.RFC3339), Text: "周五不提测", Source: "chat:8"})
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if a.active == 8 {
 		t.Fatalf("fixture already on chat 8")
 	}
 	if err := tt.Click("· 来自 会话 #8"); err != nil {
 		t.Fatalf("receipt not clickable: %v", err)
 	}
-	tt.Frame()
+	frame(a, tt)
 	if a.active != 8 {
 		t.Fatalf("receipt left the window on chat %d, want 8", a.active)
 	}
@@ -256,7 +256,7 @@ func TestMemoryNoteFromThisChatNeedsNoReceipt(t *testing.T) {
 	}
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	for _, text := range tt.Texts() {
 		if strings.Contains(text, "来自 会话") {
 			t.Fatalf("chat tab repeated its own receipt: %q", text)

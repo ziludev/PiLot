@@ -63,7 +63,7 @@ type taskDetailPanel struct {
 	saveErr string
 	// scroll is the body's offset, kept across frames so the dialog stays where
 	// the reader left it while the task's log streams in.
-	scroll ui.ScrollState
+	scroll *ui.ScrollState
 	// rawInput opens the JSON the bridge kept. The words a person wrote are read
 	// as words; the record is one press away for the fields the dialog does not
 	// know how to say.
@@ -72,7 +72,7 @@ type taskDetailPanel struct {
 
 // openTaskDetail shows the dialog for id and asks the bridge about it.
 func (a *App) openTaskDetail(id int) {
-	a.detail = taskDetailPanel{open: true, id: id, busy: true}
+	a.detail = taskDetailPanel{open: true, id: id, busy: true, scroll: ui.NewScrollState()}
 	a.loadTaskDetail(id)
 	a.invalidate()
 }
@@ -312,6 +312,7 @@ func (a *App) startReschedule() {
 // sleeping task: a deadline belongs to the sleep it is in, so moving it means
 // a new task with the same text and the same chat.
 func (a *App) submitReschedule() {
+	a.syncBinds()
 	task := a.detail.task
 	if task == nil || a.detail.saving {
 		return
@@ -369,7 +370,7 @@ func (a *App) taskDetailDialog(t theme.Tokens) {
 			// The body scrolls, the title and the buttons do not: a task's input
 			// is JSON of whatever length its kind wanted, and a dialog that
 			// clipped it to a dozen lines showed a text it could not finish.
-			ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1)).TrackScroll(&a.detail.scroll).Children(func() {
+			ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1)).TrackScroll(a.detail.scroll).Children(func() {
 				ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
 					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if a.detail.busy && a.detail.task == nil {

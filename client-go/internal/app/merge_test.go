@@ -103,7 +103,7 @@ func mergeFixture(t *testing.T, read, write string) (*App, *mergeBridge) {
 func TestMergeTabShowsTheOpenRequest(t *testing.T) {
 	a, _ := mergeFixture(t, mergeOpen, `{}`)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	for _, want := range []string{"!3165", "feat: 设备上下文", "有冲突", "周永国", "合并", "打开网页"} {
 		if !tt.HasText(want) {
 			t.Errorf("the merge tab does not show %q; drew %v", want, tt.Texts())
@@ -117,7 +117,7 @@ func TestMergeTabOffersToOpenOne(t *testing.T) {
 	a, bridge := mergeFixture(t, `{"project":"/w","branch":"agent/conv-12","base":"main","status":"ok"}`,
 		`{"status":"created","url":"https://gitlab.example.com/g/p/-/merge_requests/7"}`)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("这个分支还没有合并请求") {
 		t.Fatalf("the empty tab does not say so; drew %v", tt.Texts())
 	}
@@ -134,7 +134,7 @@ func TestMergeTabOffersToOpenOne(t *testing.T) {
 func TestMergeTabSendsTheId(t *testing.T) {
 	a, bridge := mergeFixture(t, mergeOpen, `{"status":"merged","iid":3165}`)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if err := tt.Click("合并"); err != nil {
 		t.Fatalf("the merge button is not clickable: %v", err)
 	}
@@ -149,7 +149,7 @@ func TestMergeTabSendsTheId(t *testing.T) {
 func TestMergeTabNamesTheMissingLogin(t *testing.T) {
 	a, _ := mergeFixture(t, `{"status":"not-authenticated","message":"No token found"}`, `{}`)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("glab 没有登录") || !tt.HasText("glab auth login") {
 		t.Fatalf("the tab does not name the fix; drew %v", tt.Texts())
 	}
@@ -166,7 +166,7 @@ func TestMergeTabOpensTheRequestPage(t *testing.T) {
 	}
 	defer func() { openExternal = func(string) error { return nil } }()
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if err := tt.Click("打开网页"); err != nil {
 		t.Fatalf("the page button is not clickable: %v", err)
 	}
@@ -179,7 +179,7 @@ func TestMergeTabOpensTheRequestPage(t *testing.T) {
 func TestSnapshotMerge(t *testing.T) {
 	a, _ := mergeFixture(t, mergeOpen, `{}`)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
-	tt.Frame()
+	frame(a, tt)
+	frame(a, tt)
 	writePNG(t, "/tmp/clientv2-merge.png", tt.Image())
 }

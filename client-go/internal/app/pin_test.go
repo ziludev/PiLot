@@ -81,16 +81,22 @@ func TestPinFromTheMenu(t *testing.T) {
 	a := openRailSections(railApp(t, "http://127.0.0.1:1"))
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
+	// The ⋯ is the row's, shown under the pointer: hover it first, as a
+	// hand does, so the frame that follows draws the entry point.
+	if err := tt.Hover("⋯"); err != nil {
+		t.Fatalf("no ⋯ to hover: %v", err)
+	}
+	frame(a, tt)
 	if err := tt.Click("⋯"); err != nil {
 		t.Fatalf("no row menu: %v", err)
 	}
-	tt.Frame()
-	if err := tt.ChooseMenuItem("Pin to top"); err != nil {
+	frame(a, tt)
+	if err := tt.Click("Pin to top"); err != nil {
 		t.Fatalf("choose pin: %v", err)
 	}
-	tt.Frame()
-	tt.Frame()
+	frame(a, tt)
+	frame(a, tt)
 
 	if !a.prefs.pinnedChat(12) {
 		t.Fatalf("12 not pinned: %v", a.prefs.Pinned)

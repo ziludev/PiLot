@@ -75,7 +75,7 @@ func TestSplitPatchCutsByFile(t *testing.T) {
 func TestChangesDrawerListsThenShowsAPatch(t *testing.T) {
 	a := changesFixture(t)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	// The counts are two columns now, not one summary string: added and
 	// removed are separate facts with a colour each.
 	for _, want := range []string{"改动", "文件", "提交", "app/right-panel", "app.go", "notes.md", "+3", "−1", "+2"} {
@@ -85,7 +85,7 @@ func TestChangesDrawerListsThenShowsAPatch(t *testing.T) {
 	}
 
 	a.openChangeFile("app.go")
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("-old line") || !tt.HasText("+new line") {
 		t.Fatalf("patch did not draw; drew %v", tt.Texts())
 	}
@@ -94,7 +94,7 @@ func TestChangesDrawerListsThenShowsAPatch(t *testing.T) {
 	}
 
 	tt.Click("返回")
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("notes.md") {
 		t.Fatalf("返回 did not go back to the list; drew %v", tt.Texts())
 	}
@@ -109,7 +109,7 @@ func TestChangesDrawerSaysWhenTheWorktreeIsClean(t *testing.T) {
 	a.changes.conv = a.active
 
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("工作区没有改动") {
 		t.Fatalf("clean worktree said nothing; drew %v", tt.Texts())
 	}
@@ -177,7 +177,7 @@ func TestWholeFileShowsTheFile(t *testing.T) {
 	a := changesFixture(t)
 	tt := ui.NewTester(a.View, 1180, 820)
 	a.openChangeFile("notes.md")
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("first") {
 		t.Fatalf("the patch did not draw; %v", tt.Texts())
 	}
@@ -226,7 +226,7 @@ func TestWholeFileShowsTheFile(t *testing.T) {
 		t.Fatalf("the preview read from the wrong workspace: %q", asked)
 	}
 
-	tt.Frame()
+	frame(a, tt)
 	for _, want := range []string{"package app", "func main() {}", "1", "3"} {
 		if !tt.HasText(want) {
 			t.Errorf("the preview does not show %q; drew %v", want, tt.Texts())
@@ -256,7 +256,7 @@ func TestFileTextIsRetiredWhenTheDrawerMoves(t *testing.T) {
 func TestSnapshotChanges(t *testing.T) {
 	a := changesFixture(t)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	writePNG(t, "/tmp/clientv2-changes.png", tt.Image())
 }
 
@@ -265,7 +265,7 @@ func TestSnapshotChanges(t *testing.T) {
 func TestChangesFootSumsTheTable(t *testing.T) {
 	a := changesFixture(t)
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	for _, want := range []string{"2 个文件", "+5", "−1"} {
 		if !tt.HasText(want) {
 			t.Errorf("the foot does not say %q; drew %v", want, tt.Texts())

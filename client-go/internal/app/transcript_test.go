@@ -30,10 +30,10 @@ func TestTranscriptScrollBarSitsAtPaneEdge(t *testing.T) {
 	const width, height = 1600, 900
 	tt := ui.NewTester(a.View, width, height)
 	tt.SetDark(true)
-	tt.Frame()
+	frame(a, tt)
 	// The bar shows while the list overflows and the pointer is over it.
-	tt.Move(900, 400)
-	tt.Frame()
+	tt.MoveTo(ui.Point{X: 900, Y: 400})
+	frame(a, tt)
 
 	if _, last := a.vm.threadList.Visible(); last < 20 {
 		t.Fatalf("transcript shows %d rows: nothing to scroll, so no bar", last+1)
@@ -76,7 +76,7 @@ func TestNarrowPaneKeepsItsGutter(t *testing.T) {
 	a := fixtureApp(t, false)
 	tt := ui.NewTester(a.View, width, height)
 	tt.SetDark(true)
-	tt.Frame()
+	frame(a, tt)
 	img := tt.Image()
 	// The rail ends at railWidth, then the canvas gap and the card's hairline:
 	// the transcript's own gutter starts inside the card. Only text counts as a
@@ -109,12 +109,12 @@ func TestLongAnswerFolds(t *testing.T) {
 		a.now, `[{"role":"assistant","timestamp":__ts,"content":`+string(body)+`}]`)}
 	th.loaded = true
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("展开全文") {
 		t.Fatalf("a long answer has no fold; drew %v", tt.Texts())
 	}
 	tt.Click("展开全文")
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("收起") {
 		t.Fatalf("opening the answer did not offer to fold it again; drew %v", tt.Texts())
 	}
@@ -135,7 +135,7 @@ func TestSnapshotLongAnswer(t *testing.T) {
 		`[{"role":"assistant","timestamp":__ts,"content":`+string(body)+`}]`)}
 	th.loaded = true
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	writePNG(t, "/tmp/clientv2-longanswer.png", tt.Image())
 }
 
@@ -155,7 +155,7 @@ func TestUserTurnIsMarkdownAndFolds(t *testing.T) {
 		`[{"role":"user","timestamp":__ts,"content":`+string(body)+`}]`)}
 	th.loaded = true
 	tt := ui.NewTester(a.View, 1180, 820)
-	tt.Frame()
+	frame(a, tt)
 	if !tt.HasText("展开全文") {
 		t.Fatalf("a long user turn has no fold; drew %v", tt.Texts())
 	}

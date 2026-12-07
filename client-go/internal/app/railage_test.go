@@ -103,7 +103,7 @@ func TestFoldedRailPutsTheLogoOnTheIconsAxis(t *testing.T) {
 	a := fixtureApp(t, false)
 	a.toggleRailCollapsed()
 	tt := ui.NewTester(a.View, 900, 620)
-	tt.Frame()
+	frame(a, tt)
 	defer writePNG(t, "/tmp/clientv2-rail-folded.png", tt.Image())
 
 	shot := tt.Image()
