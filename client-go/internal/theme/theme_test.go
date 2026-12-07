@@ -15,13 +15,11 @@ import (
 func frame(t *testing.T, dark bool) *ui.Tester {
 	t.Helper()
 	tt := ui.NewTester(func() {
-		tk := Current()
-		Apply(tk)
+		Use(dark)
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Text("PiLot").Style(s.FontSize(13))
 		})
 	}, 200, 120)
-	tt.SetDark(dark)
 	tt.Frame()
 	savePNG(t, tt, dark)
 	return tt
@@ -99,21 +97,20 @@ func TestAccentIsPrimary(t *testing.T) {
 			tk = Dark()
 		}
 		tt := ui.NewTester(func() {
-			v := Current()
-			Apply(v)
+			Use(dark)
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 				ui.PrimaryButton("Send")
 			})
 		}, 240, 120)
-		tt.SetDark(dark)
 		tt.Frame()
 		rect, ok := tt.Find("Send")
 		if !ok {
 			t.Fatalf("dark=%v: the button did not paint", dark)
 		}
 		img := tt.Image()
-		// The button pads around its label, so sample left of the text run.
-		got := img.RGBAAt(int(rect.X-4), int(rect.Y+rect.H/2))
+		// The label sits centred in the button, so sample just inside the
+		// button's own left edge, clear of the text run.
+		got := img.RGBAAt(int(rect.X+4), int(rect.Y+rect.H/2))
 		if got.R != uint8(tk.Primary.R) || got.G != uint8(tk.Primary.G) || got.B != uint8(tk.Primary.B) {
 			t.Fatalf("dark=%v: button pixel = #%02x%02x%02x, want primary #%02x%02x%02x",
 				dark, got.R, got.G, got.B, tk.Primary.R, tk.Primary.G, tk.Primary.B)
@@ -130,14 +127,12 @@ func TestBorderComesFromTokens(t *testing.T) {
 			tk = Dark()
 		}
 		tt := ui.NewTester(func() {
-			v := Current()
-			Apply(v)
+			Use(dark)
 			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 				ui.Divider()
 				ui.Text("after")
 			})
 		}, 120, 120)
-		tt.SetDark(dark)
 		tt.Frame()
 		got := tt.Image().RGBAAt(0, 60)
 		// Translucent borders (dark mode) composite over the background.
