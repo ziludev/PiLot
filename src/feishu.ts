@@ -36,6 +36,7 @@ import {
   pending as pendingOutbox,
   redrive,
   releaseHeld,
+  sendKey,
   type OutboxEntry,
 } from "./outbox.ts";
 
@@ -2761,6 +2762,14 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
   }
 
   /**
+   * Feishu's message create and reply take a `uuid` — one message per uuid within the hour it
+   * remembers — but the SDK's types have not caught up with the field. This is all of that gap.
+   */
+  function withUuid<T extends object>(data: T, uuid: string): T {
+    return { ...data, uuid } as T;
+  }
+
+  /**
    * One outbox entry on its way. A card by default: the held text is markdown, and as plain text its
    * tables and bold arrive as characters.
    */
@@ -2774,15 +2783,18 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
       ? JSON.stringify({ text: entry.text })
       : JSON.stringify(card(entry.text, entry.meta, entry.buttons, entry.header));
     const msgType = entry.plain ? "text" : "interactive";
+    // The entry's id travels as Feishu's uuid: one message per id within the hour Feishu remembers
+    // it, so a retry cannot post a second copy of an answer Feishu already took.
+    const uuid = sendKey(entry.id);
     const response =
       entry.replyTo === undefined
         ? await im.message.create({
             params: { receive_id_type: "chat_id" },
-            data: { receive_id: entry.chatId, msg_type: msgType, content },
+            data: withUuid({ receive_id: entry.chatId, msg_type: msgType, content }, uuid),
           })
         : await im.message.reply({
             path: { message_id: entry.replyTo },
-            data: { msg_type: msgType, content, ...(entry.thread === true ? { reply_in_thread: true } : {}) },
+            data: withUuid({ msg_type: msgType, content, ...(entry.thread === true ? { reply_in_thread: true } : {}) }, uuid),
           });
     if ((response?.code ?? 0) !== 0) {
       throw new Error(`outbox send refused: ${response?.code} ${response?.msg ?? ""}`);

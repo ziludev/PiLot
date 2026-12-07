@@ -9,6 +9,8 @@
  *
  * The document is session-scoped, so it lands in sqlite and a restart resumes the retries.
  */
+import { createHash } from "node:crypto";
+
 import { defineDoc, type Harness, type JsonObject } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
 
@@ -63,6 +65,15 @@ const MAX_AGE_MS = 24 * 3_600_000;
 const MAX_ENTRIES = 50;
 /** Dead letters are a record, not a queue: keep the newest, drop the tail. */
 const MAX_DEAD = 50;
+
+/**
+ * The idempotency key a held message carries to Feishu: the entry's own id, hashed to what the API
+ * takes. Feishu posts at most one message per uuid within an hour, so a retry after a crash between
+ * "Feishu accepted it" and "we heard it did" returns the first message instead of posting a second.
+ */
+export function sendKey(id: string): string {
+  return createHash("sha256").update(id).digest("base64url").slice(0, 40);
+}
 
 /** Waiting gets longer after each failure: a gateway that is down will not be up in 15s. */
 export function retryDelay(attempts: number): number {

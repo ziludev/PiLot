@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Harness } from "@earendil-works/pi-durable";
-import { dead as deadLetters, discard, drain, redrive, releaseHeld, retryDelay, type DeadEntry, type OutboxEntry } from "../src/outbox.ts";
+import { dead as deadLetters, discard, drain, redrive, releaseHeld, retryDelay, sendKey, type DeadEntry, type OutboxEntry } from "../src/outbox.ts";
 
 function entry(text: string, chatId: string, at = 0): OutboxEntry {
   return { id: text, chatId, text, plain: false, createdAt: at, attempts: 0, nextAt: 0 };
@@ -20,6 +20,14 @@ const context = {} as never;
 
 test("waiting grows with each failure and stops growing", () => {
   assert.deepEqual([0, 1, 2, 3, 4, 9].map(retryDelay), [15_000, 60_000, 300_000, 900_000, 3_600_000, 3_600_000]);
+});
+
+// A retry after a crash must not post the answer twice: Feishu takes one message per uuid an hour.
+test("a held message keeps one uuid across retries, and a different one per entry", () => {
+  const key = sendKey("abc-123");
+  assert.equal(key, sendKey("abc-123"), "the same entry must hash the same on every attempt");
+  assert.notEqual(key, sendKey("abc-124"), "two entries must not share a uuid");
+  assert.match(key, /^[A-Za-z0-9_-]{40}$/, "Feishu's uuid is 40 url-safe characters");
 });
 
 test("a chat keeps its order: a failed message blocks the ones behind it, not other chats", async () => {
