@@ -27,6 +27,7 @@ import { stallExtension } from "./stall.ts";
 import { batchingExtension } from "./batching.ts";
 import { rulesExtension } from "./rules.ts";
 import { ledgerExtension } from "./ledger.ts";
+import { HandoffDoc, handoffExtension, takeRequest } from "./handoff.ts";
 import { turnLogExtension } from "./turn-log.ts";
 import { alertReport, reportLine } from "./alerts.ts";
 import { retryPolicy } from "./availability.ts";
@@ -52,6 +53,7 @@ import { connectMcp, type McpRuntime } from "./mcp.ts";
 import { personalExtension } from "./personal.ts";
 import { checkBudget, type BudgetCheck } from "./budget.ts";
 import { rememberSurface } from "./channel.ts";
+import { note } from "./notes.ts";
 import { setWaitRecorder } from "./approvals.ts";
 import { grantSession, loadGrants } from "./grants.ts";
 import { setRuntimeRef } from "./runtime-ref.ts";
@@ -207,6 +209,11 @@ export type AgentRuntime = {
   threads(): Promise<Record<string, { key: string; parent?: number; surfaceId?: string }>>;
   /** The surface a conversation belongs to, for rename/archive/cleanup by chat id. */
   surfaceOf(conversationId: number): Promise<string | undefined>;
+  /**
+   * Turn the page a finished turn asked for: a new conversation on the same project and checkout,
+   * with the note that was written as its first context. `undefined` when nothing was asked.
+   */
+  turnPage(conversationId: number): Promise<number | undefined>;
   /** Reply/thread conversation: forked at the answered message, or the chat itself. */
   conversationForThread(
     surfaceId: string,
@@ -303,6 +310,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
   registry.install(batchingExtension);
   registry.install(rulesExtension);
   registry.install(ledgerExtension);
+  registry.install(handoffExtension);
   registry.install(turnLogExtension);
   registry.install(subagentExtension);
   registry.install(projectExtension);
@@ -655,6 +663,47 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     }
   }
 
+  /**
+   * Turn the page a finished turn asked for: a new conversation on the same project and in the same
+   * checkout, with the note it wrote as the page's only context. The old page keeps its transcript
+   * and gets one line saying where the work went; the chat's mapping moves, so the next message
+   * lands on the new page.
+   */
+  async function turnPage(conversationId: number): Promise<number | undefined> {
+    const doc = await harness.snapshot(HandoffDoc, context).catch(() => undefined);
+    const asked = takeRequest(doc, conversationId);
+    if (asked === undefined) return undefined;
+    const surfaceId = await surfaceOf(conversationId);
+    if (surfaceId === undefined) return undefined;
+    const projectId = await projectOf(harness, context, conversationId).catch(() => undefined);
+    // The new page works where the old one did. A fresh worktree would leave the uncommitted half
+    // of the work behind, which is the one thing a handoff must not do.
+    const cwd = await cwdOf(conversationId).catch(() => undefined);
+    const created = await harness.createConversation(
+      { ownership: { kind: "ownerless" }, agent: cwd === undefined ? agentChange : { ...agentChange, cwd } },
+      context,
+    );
+    const next = created.id as unknown as number;
+    if (projectId !== undefined) await bindProject(harness, context, next, projectId);
+    const branch = await chatBranchOf(harness, context, conversationId).catch(() => undefined);
+    if (branch !== undefined) await setChatBranch(harness, context, next, branch);
+    await harness.commit(async (tx) => {
+      const chats = await tx.doc(ChatsToken);
+      chats.chats[surfaceId] = next;
+      const handoff = await tx.doc(HandoffDoc);
+      handoff.byConversation[String(next)] = { text: asked.text, at: asked.at, from: conversationId };
+      // One page turn per note: a second finished turn must not open another page.
+      delete handoff.byConversation[String(conversationId)];
+    }, context);
+    rememberSurface(next, surfaceId);
+    const previous = await harness.conversation(conversationId as never, context).catch(() => undefined);
+    if (previous !== undefined) {
+      await note(previous, context, `已翻页：接着做的是会话 #${String(next)}（交接笔记已带过去）。`);
+    }
+    log("handoff", "turned the page", { from: conversationId, to: next, surfaceId });
+    return next;
+  }
+
   async function conversationForThread(
     surfaceId: string,
     options: { threadKey?: string; parentMessageId?: string; title?: string },
@@ -885,6 +934,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     ensureCheckout,
     checkoutDir,
     newConversation,
+    turnPage,
     branchOf,
     setBranchName,
     extensions,

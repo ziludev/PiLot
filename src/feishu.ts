@@ -4536,14 +4536,27 @@ const continuing = new Set<string>();
         // A conversation this long makes every step cost about a minute, and the tokens still fit the
         // window, so threshold compaction never fires. Compact on message count instead, after the
         // answer is out, so the user is not left waiting for the next turn to be slow.
+        // A turn that asked for a page turn gets one now, while the answer is already out: the next
+        // message lands on the new page, whose context is the note and nothing else. That page has
+        // nothing to compact, so the count check below only runs when no page turned.
         const convId = conversation.id as unknown as number;
-        const carried = lastRequestMessages(convId);
-        const carriedTokens = lastRequestTokens(convId);
-        if (carriedTokens > COMPACT_ABOVE_TOKENS || carried > COMPACT_AFTER_MESSAGES) {
-          log("feishu", "conversation too long, compacting", { chatId, messages: carried, tokens: carriedTokens });
-          await conversation.compact(undefined, context).catch((error: unknown) =>
-            logError("feishu", "could not compact a long conversation", error),
+        const turned = await runtime.turnPage(convId).catch((error: unknown) => {
+          logError("handoff", "could not turn the page", error);
+          return undefined;
+        });
+        if (turned !== undefined) {
+          await sendNotice(chatId, `📄 翻页了：接着在会话 #${String(turned)} 上做，交接笔记已带过去。`).catch(
+            (error: unknown) => logError("handoff", "could not announce the page turn", error),
           );
+        } else {
+          const carried = lastRequestMessages(convId);
+          const carriedTokens = lastRequestTokens(convId);
+          if (carriedTokens > COMPACT_ABOVE_TOKENS || carried > COMPACT_AFTER_MESSAGES) {
+            log("feishu", "conversation too long, compacting", { chatId, messages: carried, tokens: carriedTokens });
+            await conversation.compact(undefined, context).catch((error: unknown) =>
+              logError("feishu", "could not compact a long conversation", error),
+            );
+          }
         }
       } else if (settled.reason === "turn_limit") {
         // The work sits in the transcript, so ask for the rest instead of making the owner type
