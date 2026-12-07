@@ -142,6 +142,9 @@ type Feishu struct {
 	DownMs    int64  `json:"downMs"`
 	Flaps     int    `json:"flaps"`
 	LastError string `json:"lastError"`
+	// LastErrorAt is when LastError last happened (ms), so a footer can say
+	// "2m ago" instead of leaving a stale error looking current.
+	LastErrorAt *int64 `json:"lastErrorAt"`
 }
 
 // SearchHit is one match of GET /api/search, which looks inside transcript text
