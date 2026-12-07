@@ -276,27 +276,41 @@ const (
 	TextFine float32 = 10
 )
 
-// Use installs the palette for this frame and flips the light/dark flag that
-// Current reads. Apply alone only recolours widgets, so a painter that asks
-// Current for tokens still got light ones — which is how a dark snapshot ends
-// up with white cards.
+// Use installs the palette for this frame: the window's two themes, light and
+// dark, from the tokens of each side, so the system's switch between them finds
+// a theme of ours to draw widgets with. A pinned side (dark chosen in settings)
+// is set after, as the app's own theme.
 func Use(dark bool) Tokens {
 	c := ui.Current()
-	t := Light()
-	if dark {
-		t = Dark()
+	lt, dt := Light(), Dark()
+	lightT, darkT := themeFrom(*ui.LightTheme(), lt), themeFrom(*ui.DarkTheme(), dt)
+	// Install our two themes once: setting them again every frame wakes the
+	// window's appearance follow, which wakes this build, and on it goes.
+	if bg := c.Theme().Background; bg != lt.Page && bg != dt.Page {
+		c.SetThemes(&lightT, &darkT)
 	}
-	base := *c.Theme()
-	base.Dark = dark
-	c.SetTheme(&base)
-	Apply(t)
-	return t
+	if c.Theme().Dark != dark {
+		pin := &lightT
+		if dark {
+			pin = &darkT
+		}
+		c.SetTheme(pin)
+	}
+	if dark {
+		return Dark()
+	}
+	return Light()
 }
 
-// Apply sets the widget theme for this frame from t.
+// Apply sets the widget theme for this frame from t, over the window's.
 func Apply(t Tokens) {
 	c := ui.Current()
-	base := *c.Theme()
+	th := themeFrom(*c.Theme(), t)
+	c.SetTheme(&th)
+}
+
+// themeFrom is the widget theme of t over base.
+func themeFrom(base ui.Theme, t Tokens) ui.Theme {
 	base.Background = t.Page
 	base.Surface = t.Surface
 	base.SurfaceHover = t.Hover
@@ -327,7 +341,7 @@ func Apply(t Tokens) {
 	if family := FontForWindow(); family != "" {
 		base.Font = family
 	}
-	c.SetTheme(&base)
+	return base
 }
 
 // Hover is a color nudged ten percent toward its own text color, which is the
