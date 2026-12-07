@@ -22,18 +22,20 @@ import (
 // messageActions draws the bar under one message. It is always built and hidden
 // with opacity rather than skipped, so the row keeps its height and the thread
 // does not jump as the pointer moves.
-func (a *App) messageActions(t theme.Tokens, row threadRow, hovered *ui.Signal[bool], fromUser bool) {
+func (a *App) messageActions(t theme.Tokens, row threadRow, hovered, fromUser bool) {
 	// Streaming Text's action row: 24px squares with 6px corners, a hair apart.
 	bar := ui.Row().Style(s.Width(s.Fill), s.Height(24), s.Gap(4), s.Align(s.Center))
 	if fromUser {
 		// TODO(mygo 1.0): .Justify is an attribute now: put s.Justify(…) in the element's Style, given a signal or a function of the state
 		bar = bar.Style(s.Justify(s.End))
 	}
+	// Hidden with opacity rather than skipped, so the row keeps its height: the
+	// pointer crossing a message must not move the thread under it.
+	if !hovered {
+		bar = bar.Style(s.Opacity(0)).IgnoreInput(true)
+	}
 	bar.Children(func() {
-		ui.Dynamic(func() {
-			if !hovered.Get() {
-				return
-			}
+		{
 			if fromUser {
 				a.messageAction(t, icons.Pencil, i18n.T("editResend"), func() { a.editMessage(row) })
 				a.messageAction(t, icons.Copy, i18n.T("copy"), func() { a.copyMessage(row) })
@@ -43,7 +45,7 @@ func (a *App) messageActions(t theme.Tokens, row threadRow, hovered *ui.Signal[b
 			if row.turn != 0 && strings.TrimSpace(row.text) != "" {
 				a.messageAction(t, icons.RefreshCw, i18n.T("regenerate"), func() { a.retryTurn(row.turn) })
 			}
-		})
+		}
 	})
 }
 

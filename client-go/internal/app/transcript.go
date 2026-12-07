@@ -313,8 +313,7 @@ func (a *App) dayRow(t theme.Tokens, row threadRow) {
 // not mistaken for the agent's.
 func (a *App) userRow(t theme.Tokens, row threadRow) {
 	outer := ui.Row().Style(style.Width(style.Fill), style.Justify(style.End), style.Padding(8, 0), style.Gap(12), style.Align(style.Start))
-	hovered := ui.NewSignal(false)
-	outer.OnHover(hovered.Set)
+	outer.OnHover(a.threadHover(row.id))
 	outer.Children(func() {
 		ui.Column().Style(style.MaxWidth(560), style.Gap(4)).Children(func() {
 			// The user's turn is a filled bubble in the same recessed tone as an
@@ -331,7 +330,7 @@ func (a *App) userRow(t theme.Tokens, row threadRow) {
 					a.answerBody(t, row, t.Field)
 				}
 			})
-			a.messageActions(t, row, hovered, true)
+			a.messageActions(t, row, a.hoverMsg == row.id, true)
 		})
 		a.userAvatarView(t, avatarSize)
 	})
@@ -341,8 +340,7 @@ func (a *App) userRow(t theme.Tokens, row threadRow) {
 // not to a card.
 func (a *App) assistantRow(t theme.Tokens, row threadRow) {
 	outer := ui.Row().Style(style.Width(style.Fill), style.Padding(8, 0), style.Gap(12), style.Align(style.Start))
-	hovered := ui.NewSignal(false)
-	outer.OnHover(hovered.Set)
+	outer.OnHover(a.threadHover(row.id))
 	outer.Children(func() {
 		if row.lead {
 			a.avatarView(avatarSize)
@@ -354,7 +352,7 @@ func (a *App) assistantRow(t theme.Tokens, row threadRow) {
 			if row.text != "" {
 				a.answerBody(t, row, t.Surface)
 			}
-			a.messageActions(t, row, hovered, false)
+			a.messageActions(t, row, a.hoverMsg == row.id, false)
 		})
 	})
 }
@@ -1072,4 +1070,23 @@ func (a *App) olderLine(t theme.Tokens) {
 		// TODO(mygo 1.0): .Style(style.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(i18n.T("loadingOlder")).Style(style.FontSize(theme.TextMicro), style.TextColor(t.MutedFg))
 	})
+}
+
+// threadHover reports the row under the pointer: a message's action bar and the
+// rail's ⋯ are built from what hoverMsg says, and a change rebuilds.
+func (a *App) threadHover(id string) func(bool) {
+	return func(in bool) {
+		if in {
+			if a.hoverMsg == id {
+				return
+			}
+			a.hoverMsg = id
+			a.invalidate()
+			return
+		}
+		if a.hoverMsg == id {
+			a.hoverMsg = ""
+			a.invalidate()
+		}
+	}
 }

@@ -186,9 +186,23 @@ func (a *App) railTaskRow(t theme.Tokens, row railRow) {
 	// The ⋯ belongs to the row under the pointer and to the task at work — the
 	// one a reader is looking for a stop on. Its space is kept either way, so a
 	// pill never jumps as the pointer crosses.
-	// TODO(mygo 1.0): the ⋯ does not follow the pointer yet: it needs a hover
-	// signal and a ui.Dynamic around the button.
-	menuShown := row.task.State == "working" || row.task.State == "running"
+	menuShown := row.task.State == "working" || row.task.State == "running" || a.hoverTask == row.task.ID
+	if row.task.State != "working" && row.task.State != "running" {
+		taskID := row.task.ID
+		item.OnHover(func(in bool) {
+			if in {
+				if a.hoverTask != taskID {
+					a.hoverTask = taskID
+					a.invalidate()
+				}
+				return
+			}
+			if a.hoverTask == taskID {
+				a.hoverTask = 0
+				a.invalidate()
+			}
+		})
+	}
 	cancellable := taskStoppable(row.task.State) || taskClosable(row.task.State)
 	name := a.taskTitle(row.task)
 	tone := taskTone(t, row.task.State)

@@ -493,7 +493,7 @@ func (a *App) changesBody(t theme.Tokens) {
 			ui.Text(i18n.T("changeFiles")).Style(s.FontSize(theme.TextRow), s.FontWeight(500), s.TextColor(t.Ink2), s.Grow(1))
 			a.countResizeHandle(t)
 			// TODO(mygo 1.0): .Style(s.Width(a.countColWidth())) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Row().Style(s.Width(a.countColWidth()), s.Justify(s.End)).Children(func() {
+			ui.Row().Style(s.Width(func() float32 { return a.countColWidth() }), s.Justify(s.End)).Children(func() {
 				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(i18n.T("changeStat")).Style(s.FontSize(theme.TextRow), s.FontWeight(500), s.TextColor(t.Ink2), s.MaxLines(1))
 			})
@@ -522,22 +522,36 @@ const (
 	changeCountMax   = 200
 )
 
+// countSeamPointer drags the column's left edge: dragging left widens the
+// column, and the width signal carries it frame by frame.
+func (a *App) countSeamPointer(ev ui.PointerEvent) {
+	switch ev.Kind {
+	case ui.PointerPress:
+		a.seamX = ev.Window.X
+		a.countSig.Set(a.countColWidth())
+	case ui.PointerMove:
+		w := a.countSig.Get() - (ev.Window.X - a.seamX)
+		a.seamX = ev.Window.X
+		a.countSig.Set(min(max(w, changeCountMin), changeCountMax))
+	case ui.PointerRelease, ui.PointerCancel:
+		a.changes.countW = a.countSig.Get()
+	}
+}
+
 // countColWidth is that width. The zero value means nobody has dragged it.
 func (a *App) countColWidth() float32 {
-	if a.changes.countW <= 0 {
-		return changeCountWidth
+	if a.countSig != nil {
+		if w := a.countSig.Get(); w > 0 {
+			return w
+		}
 	}
-	return a.changes.countW
+	return changeCountWidth
 }
 
 // countResizeHandle is the 12-point grab strip on the column's left edge —
 // Records Table's resize handle, and dragging left widens the column.
 func (a *App) countResizeHandle(t theme.Tokens) {
-	// TODO(mygo 1.0): the resize is not wired yet: it needs .Draggable(offset,
-	// ui.DraggableOptions{Axis: s.Horizontal}) with a *ui.Signal[ui.Point], and
-	// the column width has to be a signal for the drag to show frame by frame.
-	// The seam stays visible under the pointer until then.
-	ui.ButtonBase().Style(s.Width(12), s.Height(35), s.Cursor(s.CursorResizeColumn), s.Background(t.Line), s.Hover(s.Background(t.LineStrong)))
+	ui.ButtonBase().Style(s.Width(12), s.Height(35), s.Cursor(s.CursorResizeColumn), s.Background(t.Line), s.Hover(s.Background(t.LineStrong))).OnPointer(a.countSeamPointer)
 }
 
 // changesTotals is the table's foot: how many files, and what they add up to.
@@ -580,7 +594,7 @@ func (a *App) changeFileRow(t theme.Tokens, file protocol.FileChange) {
 		ui.Text(file.Path).Key("change-row:"+file.Path).Style(s.FontSize(theme.TextBody), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1), s.Grow(1)).Style(flyTransition("change-file:"+file.Path, 240, true)).
 			ContentTransition(ui.ContentTransition{Morph: true})
 		// TODO(mygo 1.0): .Style(s.Width(a.countColWidth())) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		counts := ui.Row().Style(s.Width(a.countColWidth()), s.Gap(4), s.Justify(s.End)).Children(func() {
+		counts := ui.Row().Style(s.Width(func() float32 { return a.countColWidth() }), s.Gap(4), s.Justify(s.End)).Children(func() {
 			// Added and removed are two facts, not a fraction: the colour says
 			// which is which without a slash between them.
 			if file.Added > 0 {

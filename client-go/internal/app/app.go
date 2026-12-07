@@ -41,6 +41,26 @@ type Config struct {
 // chat is too much work to hand back to the frame.
 type App struct {
 	binds map[any]any
+	// rev counts the changes the view is built for: mygo 1.0 builds a view
+	// once, so a change that has to show bumps the count and the body is built
+	// again. building is true while it is, so state a build sets does not set
+	// it off from inside.
+	rev      *ui.Signal[int]
+	revDirty bool
+	building bool
+	// railSig and countSig are where the two dragged widths live: a pointer
+	// drag writes them and the layout follows frame by frame, without a build
+	// per move. The plain floats beside them are what gets saved.
+	railSig  *ui.Signal[float32]
+	countSig *ui.Signal[float32]
+	// hoverChat, hoverTask and hoverMsg are what the pointer is over right now
+	// — the ⋯ of a row, the bar under a message — so a build shows what the
+	// old per-frame view asked the elements.
+	hoverChat int
+	hoverTask int
+	hoverMsg  string
+	// seamX is where the pointer held the seam last, so a move knows its step
+	seamX float32
 	cfg   Config
 	api   *api.Client
 	win   *mygo.Window
@@ -279,6 +299,9 @@ func newApp(cfg Config) *App {
 	ctx, cancel := context.WithCancel(context.Background())
 	a := &App{
 		cfg:       cfg,
+		rev:       ui.NewSignal(0),
+		railSig:   ui.NewSignal[float32](railWidth),
+		countSig:  ui.NewSignal[float32](0),
 		api:       api.New(cfg.BaseURL, cfg.Token),
 		ctx:       ctx,
 		cancel:    cancel,
@@ -314,9 +337,27 @@ func (a *App) Close() {
 }
 
 func (a *App) invalidate() {
+	if a.rev == nil {
+		return
+	}
+	// A build that changes state asks for the next build rather than starting
+	// one inside itself.
+	if a.building {
+		a.revDirty = true
+		return
+	}
+	a.rev.Set(a.rev.Get() + 1)
 	if a.win != nil {
-		// TODO(mygo 1.0): w.Invalidate() only repaints in 1.0, and runs no view again: keep what the view shows in signals, and set them (from a goroutine, in c.Post or w.Update)
 		a.win.Invalidate()
+	}
+}
+
+// setRailW is how the seam moves the rail: the number the preference saves and
+// the signal the layout reads, kept in step.
+func (a *App) setRailW(w float32) {
+	a.railW = w
+	if a.railSig != nil {
+		a.railSig.Set(w)
 	}
 }
 
@@ -1260,42 +1301,52 @@ func (a *App) fitWindowToDrawer() {
 }
 
 func (a *App) View() {
-	c := ui.Current()
-	a.fitWindowToDrawer()
-	// The menus the rail opens — the row's ⋯ and the others — are drawn by the
-	// window rather than by the system, so their items take the theme's type and
-	// colors instead of macOS's.
-	c.SetMenuPresentation(ui.PopoverMenus)
-	a.drain()
-	a.now = time.Now()
-	a.dark = a.prefs.dark(c.Theme().Dark)
-	t := theme.Use(a.dark)
-	// ⌘K is the way in: the window has more verbs than fit on a rail, and a
-	// reader who knows the name of a chat should not have to hunt for it.
-	// TODO(mygo 1.0): c.OnWindowShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown
-	ui.Shortcut(ui.Super, ui.KeyK, a.openPalette)
-	ui.Shortcut(ui.Super, ui.KeyP, a.openFiles)
-	ui.Shortcut(ui.Super|ui.Shift, ui.KeyE, a.exportMarkdown)
-	ui.Shortcut(ui.Super, ui.KeyJ, a.scrollToLatest)
-	ui.Shortcut(ui.Super, ui.KeyF, a.ToggleFind)
-	// One key per drawer, on shift so they cannot be typed into a message by
-	// accident: the drawers are places to go, not characters.
-	ui.Shortcut(ui.Super|ui.Shift, ui.KeyM, a.toggleMemory)
-	ui.Shortcut(ui.Super|ui.Shift, ui.KeyC, a.toggleChanges)
-	ui.Shortcut(ui.Super|ui.Shift, ui.KeyT, a.toggleTimeline)
-	ui.Shortcut(ui.Super, ui.KeyBackslash, a.toggleRailCollapsed)
-	ui.Shortcut(ui.Super|ui.Shift, ui.KeySlash, a.toggleCheatsheet)
-	a.shell(t)
-	a.paletteDialog(t)
-	a.modelDialog(t)
-	a.cheatsheetDialog(t)
-	a.renameDialog(t)
-	a.newChatDialog(t)
-	a.settingsDialog(t)
-	a.taskDetailDialog(t)
-	a.zoomDialog(t)
-	a.usageDialog(t)
-	a.writeDialog(t)
+	ui.DynamicOn(func() int { return a.rev.Get() }, func(int) {
+		a.building = true
+		defer func() {
+			a.building = false
+			if a.revDirty {
+				a.revDirty = false
+				a.invalidate()
+			}
+		}()
+		c := ui.Current()
+		a.fitWindowToDrawer()
+		// The menus the rail opens — the row's ⋯ and the others — are drawn by the
+		// window rather than by the system, so their items take the theme's type and
+		// colors instead of macOS's.
+		c.SetMenuPresentation(ui.PopoverMenus)
+		a.drain()
+		a.now = time.Now()
+		a.dark = a.prefs.dark(c.Theme().Dark)
+		t := theme.Use(a.dark)
+		// ⌘K is the way in: the window has more verbs than fit on a rail, and a
+		// reader who knows the name of a chat should not have to hunt for it.
+		// TODO(mygo 1.0): c.OnWindowShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown
+		ui.Shortcut(ui.Super, ui.KeyK, a.openPalette)
+		ui.Shortcut(ui.Super, ui.KeyP, a.openFiles)
+		ui.Shortcut(ui.Super|ui.Shift, ui.KeyE, a.exportMarkdown)
+		ui.Shortcut(ui.Super, ui.KeyJ, a.scrollToLatest)
+		ui.Shortcut(ui.Super, ui.KeyF, a.ToggleFind)
+		// One key per drawer, on shift so they cannot be typed into a message by
+		// accident: the drawers are places to go, not characters.
+		ui.Shortcut(ui.Super|ui.Shift, ui.KeyM, a.toggleMemory)
+		ui.Shortcut(ui.Super|ui.Shift, ui.KeyC, a.toggleChanges)
+		ui.Shortcut(ui.Super|ui.Shift, ui.KeyT, a.toggleTimeline)
+		ui.Shortcut(ui.Super, ui.KeyBackslash, a.toggleRailCollapsed)
+		ui.Shortcut(ui.Super|ui.Shift, ui.KeySlash, a.toggleCheatsheet)
+		a.shell(t)
+		a.paletteDialog(t)
+		a.modelDialog(t)
+		a.cheatsheetDialog(t)
+		a.renameDialog(t)
+		a.newChatDialog(t)
+		a.settingsDialog(t)
+		a.taskDetailDialog(t)
+		a.zoomDialog(t)
+		a.usageDialog(t)
+		a.writeDialog(t)
+	})
 }
 
 // fingerprint of an entry, for deciding whether a frame carried a new version.

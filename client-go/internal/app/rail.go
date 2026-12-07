@@ -24,18 +24,12 @@ func (a *App) railView(t theme.Tokens) {
 	// it before the list underneath does.
 	// TODO(mygo 1.0): .Style(s.Width(a.railCurrentWidth())) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	// TODO(mygo 1.0): .Style(s.Background(t.Canvas)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	col := ui.Column().Key("rail-col").Style(s.Width(a.railCurrentWidth()), s.Height(s.Fill), s.Background(t.Canvas))
-	if !a.dragging {
-		// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
-		// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
-		col = col.Style(s.Of(ui.Animate(&ui.Transition{Animation: animCurve(220), Width: true})))
-	}
+	col := ui.Column().Key("rail-col").Style(s.Width(func() float32 { return a.railCurrentWidth() }), s.Height(s.Fill), s.Background(t.Canvas))
+	// A width transition would lag the seam behind the pointer: the drag writes
+	// the width signal, so the animation is the signal's own.
 	col.Children(func() {
 		edge := ui.Box().Style(s.Position(s.Absolute), s.Right(-3), s.Top(0), s.Width(6), s.Height(s.Fill), s.Cursor(s.CursorResizeEW))
-		// TODO(mygo 1.0): dragging the seam is not wired yet: it needs
-		// .Draggable(offset, ui.DraggableOptions{Axis: s.Horizontal}) and a
-		// width that is a signal, so the column follows the pointer.
-		_ = edge
+		edge.OnPointer(a.railSeamPointer)
 		// The window hides its title bar, so this strip is the title bar: it is
 		// what the traffic lights sit over and what a press drags the window by.
 		ui.Box().Style(s.Height(titleBar)).DragWindow()
@@ -364,7 +358,7 @@ func (a *App) railList(t theme.Tokens) {
 		ui.List(withIndex(rows), func(r indexed[railRow]) int { return r.I }, func(r indexed[railRow], _ ui.ListRow) {
 			row := r.I
 			a.railRow(t, rows[row])
-		}).Style(s.Grow(1), s.Width(a.railW-16))
+		}).Style(s.Grow(1), s.Width(func() float32 { return a.railCurrentWidth() - 16 }))
 		if a.rail == railTasks {
 			a.taskTableFoot(t)
 		}
@@ -496,9 +490,22 @@ func (a *App) railChatRow(t theme.Tokens, row railRow) {
 	}
 	// The ⋯ belongs to the chat on screen and to the row under the pointer; its
 	// space is kept either way, so a title never jumps as the pointer crosses.
-	// TODO(mygo 1.0): the ⋯ does not follow the pointer yet: it needs a hover
-	// signal and a ui.Dynamic around the button.
-	menuShown := active
+	chatID := row.conv.ConversationID
+	menuShown := active || a.hoverChat == chatID
+	item.OnHover(func(in bool) {
+		if in {
+			if a.hoverChat == chatID {
+				return
+			}
+			a.hoverChat = chatID
+			a.invalidate()
+			return
+		}
+		if a.hoverChat == chatID {
+			a.hoverChat = 0
+			a.invalidate()
+		}
+	})
 	item.Children(func() {
 		title := row.conv.Title
 		if title == "" {
@@ -594,16 +601,24 @@ func (a *App) railSearchRow(t theme.Tokens, row railRow) {
 	item.OnClick(func() { a.selectConversation(row.convID) })
 }
 
-// resizeRail moves the seam by dx, and writes the width down when the pointer
-// lets go: a frame-by-frame file write would be a write per 16ms.
-func (a *App) resizeRail(dx float32, held bool) {
-	if dx != 0 {
-		a.railW = min(max(a.railW+dx, railMin), railMax)
-		a.dragging = held
-		a.invalidate()
-		return
-	}
-	if a.dragging {
+// railSeamPointer drags the seam: the width follows the pointer through the
+// rail's signal, and the preference is written once, as the pointer lets go — a
+// write per move would be a write every 16ms.
+func (a *App) railSeamPointer(ev ui.PointerEvent) {
+	switch ev.Kind {
+	case ui.PointerPress:
+		a.seamX = ev.Window.X
+		a.dragging = true
+	case ui.PointerMove:
+		if !a.dragging {
+			return
+		}
+		a.setRailW(min(max(a.railW+ev.Window.X-a.seamX, railMin), railMax))
+		a.seamX = ev.Window.X
+	case ui.PointerRelease, ui.PointerCancel:
+		if !a.dragging {
+			return
+		}
 		a.dragging = false
 		a.prefs.Rail = int(a.railW)
 		savePrefs(a.prefs)
