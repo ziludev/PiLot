@@ -10,6 +10,7 @@ import { markTree, touchedSince } from "./changes.ts";
 import { drainGateway, gatewayClient, gatewayEndpoint, retryTransient, type FeishuIm, type ImResponse } from "./feishu-gw.ts";
 import { ChatsToken, context, type AgentRuntime } from "./harness.ts";
 import { failureLineOf } from "./outage.ts";
+import { forget as forgetWait } from "./retry-notice.ts";
 import { runInFlight, watchLive, type LiveSnapshot } from "./live.ts";
 import { nextLiveNotes, renderLiveNotes, withLiveNotes } from "./live-notes.ts";
 import { advance, renderRunning, skillOf, stepCount, toolIcon, withIcons, type Trail } from "./steps.ts";
@@ -4648,6 +4649,7 @@ const continuing = new Set<string>();
         // `unanswered` covers a quota that ran out, a provider at capacity and a dropped connection;
         // only one of them is worth clicking 「继续」 for. The provider's own error is still in the last
         // assistant entry, so say which of the five it was instead of the one word.
+        if (reason === "unanswered") forgetWait(conversation.id as unknown as number);
         const why =
           reason === "unanswered"
             ? await failureLineOf(runtime.harness, conversation.id as unknown as number, context).catch(() => undefined)
