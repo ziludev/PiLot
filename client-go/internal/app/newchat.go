@@ -78,7 +78,7 @@ func (a *App) newChatDialog(t theme.Tokens) {
 	}
 	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.newChatPanel.open in a *ui.Signal and pass it
 	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&a.newChatPanel.open, func() {
+	ui.Dialog(a.bindBool(&a.newChatPanel.open), func(panel ui.Element) {
 		// TODO(mygo 1.0): .Style(s.Background(t.Surface)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): .Style(s.Border(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Column().Style(s.Width(400), s.Padding(16), s.Gap(12), s.Radius(theme.RadiusWindow), s.Background(t.Surface), s.BorderWidth(1), s.BorderColor(t.Line), s.Shadow(s.BoxShadow{X: 0, Y: 12, Blur: 40, Spread: 0, Color: s.RGBA(0, 0, 0, 0.18)})).
@@ -99,8 +99,9 @@ func (a *App) newChatDialog(t theme.Tokens) {
 				// TODO(mygo 1.0): .Style(s.Border(t.LineSoft)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Row().Style(s.Width(s.Fill), s.Height(34), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Align(s.Center), s.Background(t.Field), s.BorderWidth(1), s.BorderColor(t.LineSoft)).Children(func() {
 					// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.newChatPanel.branch in a *ui.Signal and pass it
-					field := ui.TextInputBase(&a.newChatPanel.branch).
-						Placeholder(i18n.T("branchNamePlaceholder")).Style(s.FontSize(theme.TextRow), s.Height(24), s.Grow(1), s.Font(monoFont))
+					field := ui.TextInput(a.bindStr(&a.newChatPanel.branch)).
+						Placeholder(i18n.T("branchNamePlaceholder"))
+					field.Style(s.FontSize(theme.TextRow), s.Height(24), s.Grow(1), s.Font(monoFont))
 					field.OnSubmit(func() { a.createNewChat() })
 				})
 				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})

@@ -28,10 +28,7 @@ func (a *App) railView(t theme.Tokens) {
 	if !a.dragging {
 		// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
 		// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
-		col = col.Transition(ui.ElementTransition{
-			Animation: animCurve(220),
-			Width:     true,
-		})
+		col = col.Style(s.Of(ui.Animate(&ui.Transition{Animation: animCurve(220), Width: true})))
 	}
 	col.Children(func() {
 		edge := ui.Box().Style(s.Position(s.Absolute), s.Right(-3), s.Top(0), s.Width(6), s.Height(s.Fill), s.Cursor(s.CursorResizeEW))
@@ -174,7 +171,7 @@ func sideTip(t theme.Tokens, anchor ui.Element, label string) {
 // sideRow is one destination, the shape Beautiful UI's RailButton has: a 20px
 // icon box, the label at 14 medium, and a count at the right edge.
 func (a *App) sideRow(t theme.Tokens, icon *ui.SVG, label string, count int, active bool, onClick func()) {
-	btn := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(32), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer), ui.Animate(&ui.Transition{Animation: *animCurve(180), Colors: true})).Tooltip(label)
+	btn := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(32), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer), ui.Animate(&ui.Transition{Animation: animCurve(180), Colors: true})).Tooltip(label)
 
 	if a.railCollapsed {
 		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
@@ -242,17 +239,11 @@ func (a *App) sideSearch(t theme.Tokens) {
 			// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
 			// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
 			// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
-			ui.Row().Key("rail-search-box").Style(s.Grow(1), s.Height(32), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Gap(8), s.Background(t.Field), s.BorderWidth(1), s.BorderColor(t.LineSoft), s.Align(s.Center)).
-				Transition(ui.ElementTransition{
-					Animation: animCurve(180),
-					Enter:     &ui.Motion{X: 10, Opacity: 0},
-					Exit:      &ui.Motion{X: 10, Opacity: 0},
-				}).Children(func() {
+			ui.Row().Key("rail-search-box").Style(s.Grow(1), s.Height(32), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Gap(8), s.Background(t.Field), s.BorderWidth(1), s.BorderColor(t.LineSoft), s.Align(s.Center)).Style(s.Of(ui.Animate(&ui.Transition{Animation: animCurve(180)}))).Children(func() {
 				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				ui.Icon(icons.Search).Key("rail-search-icon-active").Style(s.Width(14), s.Height(14)).Style(s.TextColor(t.Ink3)).
-					Transition(flyTransition("rail-search-icon", 180, false))
+				ui.Icon(icons.Search).Key("rail-search-icon-active").Style(s.Width(14), s.Height(14)).Style(s.TextColor(t.Ink3)).Style(flyTransition("rail-search-icon", 180, false))
 				// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.filter in a *ui.Signal and pass it
-				ui.TextInputBase(&a.filter).
+				ui.TextInput(a.bindStr(&a.filter)).
 					Placeholder(i18n.T("filter")).Style(s.FontSize(theme.TextBody), s.Height(22), s.Grow(1))
 				if a.filter != "" {
 					clear := ui.ButtonBase().Style(s.Width(20), s.Height(20)).Style(s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
@@ -283,8 +274,7 @@ func (a *App) sideSearch(t theme.Tokens) {
 		find = find.Style(s.Hover(s.Background(t.Hover2)))
 		find.Children(func() {
 			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Icon(icons.Search).Key("rail-search-icon-idle").Style(s.Width(14), s.Height(14)).Style(s.TextColor(t.Ink3)).
-				Transition(flyTransition("rail-search-icon", 180, false))
+			ui.Icon(icons.Search).Key("rail-search-icon-idle").Style(s.Width(14), s.Height(14)).Style(s.TextColor(t.Ink3)).Style(flyTransition("rail-search-icon", 180, false))
 		})
 		find.OnClick(func() {
 			a.railSearch = true
@@ -306,7 +296,7 @@ func (a *App) sideFooter(t theme.Tokens) {
 		// TODO(mygo 1.0): .Style(s.Background(t.Hover2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		btn := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(32), s.Radius(theme.RadiusControl), s.Gap(8), s.Justify(s.Center), s.Align(s.Center), s.Background(t.Hover2), s.Cursor(s.CursorPointer))
 		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-		btn = btn.Style(s.Hover(s.Background(t.Hover2)).Style(s.Border(1, t.LineStrong)))
+		btn = btn.Style(s.Hover(s.Background(t.Hover2), s.BorderWidth(1), s.BorderColor(t.LineStrong)))
 		btn.Children(func() {
 			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Icon(icons.Gear).Style(s.Width(14), s.Height(14)).Style(s.TextColor(t.Ink))
@@ -354,12 +344,6 @@ func (a *App) usageButton(t theme.Tokens) {
 
 func (a *App) railList(t theme.Tokens) {
 	rows := a.railRowsCached()
-	a.vm.railList.Key = func(row int) any {
-		if row < 0 || row >= len(rows) {
-			return row
-		}
-		return railKey(rows[row])
-	}
 	// The list's width is spelled out: its items are laid out at the viewport's
 	// width, and a row that measured itself against the window would push its
 	// time column under the transcript.
@@ -377,7 +361,8 @@ func (a *App) railList(t theme.Tokens) {
 		}
 		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
 		// TODO(mygo 1.0): .Style(s.Width(a.railW - 16)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.List(&a.vm.railList, len(rows), func(row int) {
+		ui.List(withIndex(rows), func(r indexed[railRow]) int { return r.I }, func(r indexed[railRow], _ ui.ListRow) {
+			row := r.I
 			a.railRow(t, rows[row])
 		}).Style(s.Grow(1), s.Width(a.railW-16))
 		if a.rail == railTasks {
@@ -502,7 +487,7 @@ func (a *App) railChatRow(t theme.Tokens, row railRow) {
 	if active {
 		// TODO(mygo 1.0): .Border is an attribute now: put s.Border(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		item = item.Style(s.Background(t.Surface)).Style(s.Border(1, t.Line))
+		item = item.Style(s.Background(t.Surface)).Style(s.BorderWidth(1), s.BorderColor(t.Line))
 	}
 	// A row that is not open reads dimmer, so the open one carries the eye.
 	titleColor := t.Ink2
@@ -576,17 +561,17 @@ func (a *App) railChatMenu(t theme.Tokens, conv protocol.Surface, at time.Time) 
 		if pinned {
 			pinLabel = i18n.T("unpin")
 		}
-		if m.Item(pinLabel).Chosen() {
+		if m.Item(pinLabel).OnClick() {
 			a.post(event{kind: evPinChat, convID: conv.ConversationID, archived: !pinned})
 		}
-		if m.Item(i18n.T("rename")).Chosen() {
+		if m.Item(i18n.T("rename")).OnClick() {
 			a.post(event{kind: evRenameChat, convID: conv.ConversationID})
 		}
 		label := i18n.T("archive")
 		if archived {
 			label = i18n.T("unarchive")
 		}
-		if m.Item(label).Chosen() {
+		if m.Item(label).OnClick() {
 			a.post(event{kind: evArchiveChat, convID: conv.ConversationID, archived: !archived})
 		}
 	})

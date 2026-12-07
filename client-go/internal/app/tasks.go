@@ -168,7 +168,7 @@ func (a *App) railTaskMenu(t theme.Tokens, task protocol.Task) {
 	label := taskCancelLabel(task.State)
 	id := task.ID
 	button.Menu(func(m *ui.Menu) {
-		if m.Item(label).Chosen() {
+		if m.Item(label).OnClick() {
 			// A menu build must not write: the click queues, the frame after it
 			// is where the bridge hears about it.
 			a.post(event{kind: evTaskCancel, taskID: id})
@@ -219,8 +219,7 @@ func (a *App) railTaskRow(t theme.Tokens, row railRow) {
 		ui.Column().Style(style.Grow(1), style.Gap(4)).Children(func() {
 			// TODO(mygo 1.0): .Style(style.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
-			ui.Text(name).Key("task-row-title:"+itoa(row.task.ID)).Style(style.FontSize(theme.TextBody), style.FontWeight(500), style.TextColor(t.Ink), style.MaxLines(1)).
-				Transition(flyTransition("task-title:"+itoa(row.task.ID), 240, true)).
+			ui.Text(name).Key("task-row-title:"+itoa(row.task.ID)).Style(style.FontSize(theme.TextBody), style.FontWeight(500), style.TextColor(t.Ink), style.MaxLines(1)).Style(flyTransition("task-title:"+itoa(row.task.ID), 240, true)).
 				ContentTransition(ui.ContentTransition{Morph: true})
 			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if sub != "" {

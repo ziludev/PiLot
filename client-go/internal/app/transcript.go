@@ -156,14 +156,8 @@ func (a *App) transcriptView(t theme.Tokens) {
 	// without the view having to remember where the end was.
 	// Following the end and holding a hit are two answers to the same question,
 	// and a search wins: otherwise the newest turn pulls the view back down.
-	a.vm.threadList.FollowEnd = !a.findBrowsing()
+	a.vm.followEnd = !a.findBrowsing()
 	divider := a.dividerRow(a.active, rows)
-	a.vm.threadList.Key = func(row int) any {
-		if row < 0 || row >= len(rows) {
-			return row
-		}
-		return rows[row].id
-	}
 	// The scroll bar belongs to the pane's edge, not to the reading column: a
 	// capped scroll container leaves the bar floating in the middle of a wide
 	// window. So the list spans the pane and every row centres its own capped
@@ -174,7 +168,8 @@ func (a *App) transcriptView(t theme.Tokens) {
 				centeredRow(func() { a.olderLine(t) })
 			}
 			// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
-			ui.List(&a.vm.threadList, len(rows), func(row int) {
+			ui.List(rows, func(r threadRow) string { return r.id }, func(_ threadRow, lr ui.ListRow) {
+				row := lr.Index()
 				centeredRow(func() {
 					if row != divider {
 						a.threadRowMarked(t, rows[row], a.findMark(row))
@@ -262,7 +257,7 @@ func (a *App) jumpToLatest(t theme.Tokens, rows int) {
 // as the answer arrives. It is what the pill does and what ⌘J does, so the two
 // cannot disagree.
 func (a *App) scrollToLatest() {
-	a.vm.threadList.FollowEnd = true
+	a.vm.followEnd = true
 	a.vm.threadList.ScrollToEnd()
 	a.invalidate()
 }
@@ -525,8 +520,7 @@ func (a *App) stepsRow(t theme.Tokens, row threadRow) {
 			}
 			groups := groupSteps(row.steps)
 			// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
-			ui.Column().Key("steps-body:"+key).Style(style.Width(style.Fill), style.Padding(4, 0, 4, 8), style.Gap(4)).
-				Transition(collapseTransition()).Children(func() {
+			ui.Column().Key("steps-body:"+key).Style(style.Width(style.Fill), style.Padding(4, 0, 4, 8), style.Gap(4)).Style(collapseTransition()).Children(func() {
 				// Four calls read at a glance and a table of contents for them is
 				// noise. Past that the run opens on what it used, because `bash
 				// ×16` says more than the sixteen calls under it do — and the last
@@ -562,8 +556,7 @@ func (a *App) stepsRow(t theme.Tokens, row threadRow) {
 						a.invalidate()
 					})
 					if unfolded {
-						ui.Column().Key("steps-group:" + gkey).Style(style.Width(style.Fill)).
-							Transition(collapseTransition()).Children(func() {
+						ui.Column().Key("steps-group:" + gkey).Style(style.Width(style.Fill)).Style(collapseTransition()).Children(func() {
 							a.stepLines(t, group.steps)
 						})
 					}
@@ -1031,8 +1024,7 @@ func (a *App) images(images []imageRef, w, h float32) {
 				Tooltip(i18n.T("openImage"))
 			shot.Children(func() {
 				// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
-				ui.Image(bitmap).Key("thumb:"+imgKey).Style(style.Width(w), style.Height(h)).Style(style.Radius(theme.RadiusControl), style.Overflow(style.Clip)).
-					Transition(flyTransition(imgKey, 250, true))
+				ui.Image(bitmap).Key("thumb:"+imgKey).Style(style.Width(w), style.Height(h)).Style(style.Radius(theme.RadiusControl), style.Overflow(style.Clip)).Style(flyTransition(imgKey, 250, true))
 			})
 			shot.OnClick(func() { a.zoomImage(picture) })
 		}

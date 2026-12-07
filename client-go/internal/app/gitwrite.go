@@ -276,7 +276,7 @@ func (a *App) writeDialog(t theme.Tokens) {
 	kind := a.write.kind
 	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.write.open in a *ui.Signal and pass it
 	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&a.write.open, func() {
+	ui.Dialog(a.bindBool(&a.write.open), func(panel ui.Element) {
 		// TODO(mygo 1.0): .Style(s.Background(t.Popover)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): .Style(s.Border(t.Border)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Column().Style(s.Width(360), s.Padding(16), s.Gap(12), s.Radius(theme.Radius), s.Background(t.Popover), s.BorderWidth(1), s.BorderColor(t.Border)).Children(func() {
@@ -289,8 +289,9 @@ func (a *App) writeDialog(t theme.Tokens) {
 			if kind == writeCommit {
 				// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.write.message in a *ui.Signal and pass it
 				// TODO(mygo 1.0): .Style(s.Background(t.SidebarAccent)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-				input := ui.TextInputBase(&a.write.message).
-					Placeholder(i18n.T("commitPlaceholder")).Style(s.FontSize(theme.TextRow), s.Height(30), s.Padding(0, 8), s.Radius(theme.RadiusChip), s.Background(t.SidebarAccent))
+				input := ui.TextInput(a.bindStr(&a.write.message)).
+					Placeholder(i18n.T("commitPlaceholder"))
+				input.Style(s.FontSize(theme.TextRow), s.Height(30), s.Padding(0, 8), s.Radius(theme.RadiusChip), s.Background(t.SidebarAccent))
 
 				input.OnSubmit(func() { a.confirmWrite() })
 			}

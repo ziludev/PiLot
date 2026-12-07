@@ -40,9 +40,11 @@ type Config struct {
 // surface list, which the tail prober reads under mu, because probing every
 // chat is too much work to hand back to the frame.
 type App struct {
-	cfg Config
-	api *api.Client
-	win *mygo.Window
+	strBinds  map[*string]*strBinding
+	boolBinds map[*bool]*boolBinding
+	cfg       Config
+	api       *api.Client
+	win       *mygo.Window
 	// windowGrew is the width this app has added to the window for the open
 	// drawer, so closing it gives back exactly that and no more.
 	windowGrew float32
@@ -194,6 +196,9 @@ type App struct {
 
 // TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type viewModel struct {
+	railList   *ui.ListElement[railRow, string]
+	threadList *ui.ListElement[threadRow, string]
+	followEnd  bool
 	// tails is the newest entry time per chat, as probed from the bridge.
 	tails  map[int]time.Time
 	unread map[int]bool
@@ -218,9 +223,6 @@ type viewModel struct {
 	railFilter string
 	// railState is the task tab's state filter the cache was built with.
 	railState string
-
-	railList   ui.ListState
-	threadList ui.ListState
 }
 
 type threadStore struct {
@@ -1272,18 +1274,18 @@ func (a *App) View() {
 	// ⌘K is the way in: the window has more verbs than fit on a rail, and a
 	// reader who knows the name of a chat should not have to hunt for it.
 	// TODO(mygo 1.0): c.OnWindowShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown
-	c.OnWindowShortcut(ui.Super, ui.KeyK, a.openPalette)
-	c.OnWindowShortcut(ui.Super, ui.KeyP, a.openFiles)
-	c.OnWindowShortcut(ui.Super|ui.Shift, ui.KeyE, a.exportMarkdown)
-	c.OnWindowShortcut(ui.Super, ui.KeyJ, a.scrollToLatest)
-	c.OnWindowShortcut(ui.Super, ui.KeyF, a.ToggleFind)
+	ui.Shortcut(ui.Super, ui.KeyK, a.openPalette)
+	ui.Shortcut(ui.Super, ui.KeyP, a.openFiles)
+	ui.Shortcut(ui.Super|ui.Shift, ui.KeyE, a.exportMarkdown)
+	ui.Shortcut(ui.Super, ui.KeyJ, a.scrollToLatest)
+	ui.Shortcut(ui.Super, ui.KeyF, a.ToggleFind)
 	// One key per drawer, on shift so they cannot be typed into a message by
 	// accident: the drawers are places to go, not characters.
-	c.OnWindowShortcut(ui.Super|ui.Shift, ui.KeyM, a.toggleMemory)
-	c.OnWindowShortcut(ui.Super|ui.Shift, ui.KeyC, a.toggleChanges)
-	c.OnWindowShortcut(ui.Super|ui.Shift, ui.KeyT, a.toggleTimeline)
-	c.OnWindowShortcut(ui.Super, ui.KeyBackslash, a.toggleRailCollapsed)
-	c.OnWindowShortcut(ui.Super|ui.Shift, ui.KeySlash, a.toggleCheatsheet)
+	ui.Shortcut(ui.Super|ui.Shift, ui.KeyM, a.toggleMemory)
+	ui.Shortcut(ui.Super|ui.Shift, ui.KeyC, a.toggleChanges)
+	ui.Shortcut(ui.Super|ui.Shift, ui.KeyT, a.toggleTimeline)
+	ui.Shortcut(ui.Super, ui.KeyBackslash, a.toggleRailCollapsed)
+	ui.Shortcut(ui.Super|ui.Shift, ui.KeySlash, a.toggleCheatsheet)
 	a.shell(t)
 	a.paletteDialog(t)
 	a.modelDialog(t)

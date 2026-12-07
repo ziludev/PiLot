@@ -39,7 +39,6 @@ type projectsPanel struct {
 	straysSeq  int
 	straysBusy bool
 	straysFail string
-	strayList  ui.ListState
 	// adopting is the directory whose adopt is in flight.
 	adopting string
 }
@@ -312,8 +311,9 @@ func (a *App) projectsFooter(t theme.Tokens) {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 			// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.projects.path in a *ui.Signal and pass it
 			// TODO(mygo 1.0): .Style(s.Background(t.SidebarAccent)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			field := ui.TextInputBase(&a.projects.path).
-				Placeholder(i18n.T("projectAddPlaceholder")).Style(s.FontSize(theme.TextSmall), s.Height(26), s.Padding(0, 8), s.Radius(theme.RadiusChip), s.Background(t.SidebarAccent))
+			field := ui.TextInput(a.bindStr(&a.projects.path)).
+				Placeholder(i18n.T("projectAddPlaceholder"))
+			field.Style(s.FontSize(theme.TextSmall), s.Height(26), s.Padding(0, 8), s.Radius(theme.RadiusChip), s.Background(t.SidebarAccent))
 
 			field.OnSubmit(func() { a.addProject() })
 			a.writeButtonIn(t, i18n.T("projectAdd"), a.projects.adding, a.addProject)

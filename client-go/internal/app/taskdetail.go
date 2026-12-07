@@ -354,7 +354,7 @@ func (a *App) taskDetailDialog(t theme.Tokens) {
 	}
 	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.detail.open in a *ui.Signal and pass it
 	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&a.detail.open, func() {
+	ui.Dialog(a.bindBool(&a.detail.open), func(panel ui.Element) {
 		// TODO(mygo 1.0): .Style(style.Background(t.Surface)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): .Style(style.Border(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Column().Key("task-detail-panel").Style(style.Width(460), style.Padding(16), style.Gap(12), style.Radius(theme.RadiusWindow), style.MaxHeight(taskDialogMaxHeight), style.Background(t.Surface), style.BorderWidth(1), style.BorderColor(t.Line), style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 40, Spread: 0, Color: style.RGBA(0, 0, 0, 0.22)})).Children(func() {
@@ -362,8 +362,7 @@ func (a *App) taskDetailDialog(t theme.Tokens) {
 			ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
 				// TODO(mygo 1.0): .Style(style.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
-				ui.Text(title).Key("task-detail-title").Style(style.FontSize(theme.TextTitle), style.FontWeight(600), style.TextColor(t.Ink), style.MaxLines(2), style.Grow(1)).
-					Transition(flyTransition("task-title:"+itoa(a.detail.id), 240, true)).
+				ui.Text(title).Key("task-detail-title").Style(style.FontSize(theme.TextTitle), style.FontWeight(600), style.TextColor(t.Ink), style.MaxLines(2), style.Grow(1)).Style(flyTransition("task-title:"+itoa(a.detail.id), 240, true)).
 					ContentTransition(ui.ContentTransition{Morph: true})
 				a.taskStateBadge(t)
 			})
@@ -802,8 +801,7 @@ func (a *App) taskStages(t theme.Tokens, task *api.TaskDetail) {
 			})
 			if row.open || row.inline {
 				// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
-				ui.Column().Key("task-stage:" + itoa(row.conv)).Style(style.Width(style.Fill)).
-					Transition(collapseTransition()).Children(func() {
+				ui.Column().Key("task-stage:" + itoa(row.conv)).Style(style.Width(style.Fill)).Style(collapseTransition()).Children(func() {
 					a.taskStepList(t, row.steps, row.more)
 				})
 			}

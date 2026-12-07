@@ -326,8 +326,7 @@ func (a *App) changesTabs(t theme.Tokens) {
 					if on {
 						// TODO(mygo 1.0): .Style(s.Background(t.Brand)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
-						ui.Box().Key("changes-tab-bar").Style(s.Width(16), s.Height(2), s.Radius(1), s.Background(t.Brand)).
-							Transition(flyTransition("changes-tab-bar", 220, false))
+						ui.Box().Key("changes-tab-bar").Style(s.Width(16), s.Height(2), s.Radius(1), s.Background(t.Brand)).Style(flyTransition("changes-tab-bar", 220, false))
 					} else {
 						ui.Box().Style(s.Width(16), s.Height(2))
 					}
@@ -376,7 +375,8 @@ func (a *App) branchesBody(t theme.Tokens) {
 		// TODO(mygo 1.0): .Style(s.Background(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
 		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
-		ui.List(&a.changes.branchList, len(rows), func(index int) {
+		ui.List(withIndex(rows), func(r indexed[protocol.BranchRef]) int { return r.I }, func(r indexed[protocol.BranchRef], _ ui.ListRow) {
+			index := r.I
 			a.branchRow(t, rows[index])
 		}).Style(s.Grow(1), s.Width(changesWidth-16))
 		a.branchesFooter(t)
@@ -407,7 +407,9 @@ func (a *App) workflowTargetRow(t theme.Tokens, label, key, value string) {
 			// TODO(mygo 1.0): .Style(s.Border(t.LineSoft)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Row().Style(s.Grow(1), s.Height(24), s.Radius(theme.RadiusChip), s.Padding(0, 8), s.Background(t.Field), s.BorderWidth(1), s.BorderColor(t.LineSoft), s.Align(s.Center)).Children(func() {
 				// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.changes.flowDraft in a *ui.Signal and pass it
-				field := ui.TextInputBase(&a.changes.flowDraft).Style(s.FontSize(theme.TextSmall), s.Height(20), s.Grow(1))
+				field := ui.TextInput(a.bindStr(&a.changes.flowDraft))
+				field
+				field.Style(s.FontSize(theme.TextSmall), s.Height(20), s.Grow(1))
 				field.OnSubmit(func() { a.saveWorkflow(key) })
 			})
 			return
@@ -504,8 +506,9 @@ func (a *App) branchesFooter(t theme.Tokens) {
 			// TODO(mygo 1.0): .Style(s.Border(t.LineSoft)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Row().Style(s.Width(s.Fill), s.Height(34), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Background(t.Field), s.BorderWidth(1), s.BorderColor(t.LineSoft)).Children(func() {
 				// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.changes.branchDraft in a *ui.Signal and pass it
-				field := ui.TextInputBase(&a.changes.branchDraft).
-					Placeholder(i18n.T("branchPlaceholder")).Style(s.FontSize(theme.TextRow), s.Height(24), s.Grow(1), s.Font(monoFont))
+				field := ui.TextInput(a.bindStr(&a.changes.branchDraft)).
+					Placeholder(i18n.T("branchPlaceholder"))
+				field.Style(s.FontSize(theme.TextRow), s.Height(24), s.Grow(1), s.Font(monoFont))
 				field.OnSubmit(func() { a.createBranch() })
 				field.AutoFocus()
 			})
@@ -538,8 +541,9 @@ func (a *App) branchesFooter(t theme.Tokens) {
 			// TODO(mygo 1.0): .Style(s.Border(t.LineSoft)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Row().Style(s.Width(s.Fill), s.Height(34), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Background(t.Field), s.BorderWidth(1), s.BorderColor(t.LineSoft)).Children(func() {
 				// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.changes.branchNameDraft in a *ui.Signal and pass it
-				field := ui.TextInputBase(&a.changes.branchNameDraft).
-					Placeholder(i18n.T("branchNamePlaceholder")).Style(s.FontSize(theme.TextRow), s.Height(24), s.Grow(1), s.Font(monoFont))
+				field := ui.TextInput(a.bindStr(&a.changes.branchNameDraft)).
+					Placeholder(i18n.T("branchNamePlaceholder"))
+				field.Style(s.FontSize(theme.TextRow), s.Height(24), s.Grow(1), s.Font(monoFont))
 				field.OnSubmit(func() { a.nameBranch() })
 				field.AutoFocus()
 			})

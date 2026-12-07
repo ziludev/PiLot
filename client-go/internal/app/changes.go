@@ -77,7 +77,6 @@ type changesPanel struct {
 	branchFailed string
 	branchNaming bool
 	branchDraft  string
-	branchList   ui.ListState
 	// branchConv is the chat the list was read for; a refresh for another chat
 	// must not land in this one's drawer.
 	branchConv int
@@ -101,14 +100,12 @@ type changesPanel struct {
 	ciConv      int
 	ciBusy      bool
 	ciFailed    string
-	ciList      ui.ListState
 	ciWriteBusy bool
 	openJob     int
 	ciLog       string
 	ciLogCut    bool
 	ciLogBusy   bool
 	ciLogFailed string
-	logList     ui.ListState
 
 	// branchRenaming is the chat's own branch being named: an unpushed branch is
 	// renamed in place, one that exists is attached.
@@ -141,9 +138,6 @@ type changesPanel struct {
 	// gitConv is the chat whose branch and base were read; 0 for none. The
 	// drawer needs them for the write verbs, and they outlive a refresh.
 	gitConv int
-
-	fileList ui.ListState
-	diffList ui.ListState
 }
 
 // toggleChanges opens the drawer, or closes it. The two drawers are the same
@@ -256,7 +250,6 @@ func (a *App) openChangeFile(path string) {
 	a.changes.whole = false
 	a.changes.text, a.changes.textPath = nil, ""
 	// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-	a.changes.diffList = ui.ListState{}
 	a.invalidate()
 }
 
@@ -265,7 +258,6 @@ func (a *App) openChangeFile(path string) {
 func (a *App) showWholeFile(whole bool) {
 	a.changes.whole = whole
 	// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-	a.changes.diffList = ui.ListState{}
 	if whole && a.changes.openFile != "" && a.changes.textPath != a.changes.openFile {
 		a.loadFileText(a.changes.openFile)
 	}
@@ -408,8 +400,7 @@ func (a *App) changesFileHead(t theme.Tokens, title string) {
 		})
 		// TODO(mygo 1.0): .Style(s.TextColor(t.Foreground)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
-		ui.Text(title).Key("change-head:"+title).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Foreground), s.MaxLines(1), s.Grow(1)).
-			Transition(flyTransition("change-file:"+title, 240, true)).
+		ui.Text(title).Key("change-head:"+title).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Foreground), s.MaxLines(1), s.Grow(1)).Style(flyTransition("change-file:"+title, 240, true)).
 			ContentTransition(ui.ContentTransition{Morph: true})
 		// A file has text behind it; the patch is what the drawer opened on, so
 		// the switch back and forth is always offered here.
@@ -462,7 +453,8 @@ func (a *App) fileTextView(t theme.Tokens) {
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Padding(0, 8), s.Grow(1)).Children(func() {
 		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
-		ui.List(&a.changes.diffList, len(lines), func(row int) {
+		ui.List(withIndex(lines), func(r indexed[string]) int { return r.I }, func(r indexed[string], _ ui.ListRow) {
+			row := r.I
 			// The number lives in the same string as the line: a text laid out
 			// beside a growing sibling inside a list row is not painted, so a
 			// separate gutter column would be invisible.
@@ -509,7 +501,8 @@ func (a *App) changesBody(t theme.Tokens) {
 		// TODO(mygo 1.0): .Style(s.Background(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
 		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
-		ui.List(&a.changes.fileList, len(a.changes.files), func(row int) {
+		ui.List(withIndex(a.changes.files), func(r indexed[protocol.FileChange]) int { return r.I }, func(r indexed[protocol.FileChange], _ ui.ListRow) {
+			row := r.I
 			a.changeFileRow(t, a.changes.files[row])
 		}).Style(s.Grow(1), s.Width(changesWidth-24))
 	})
@@ -606,8 +599,7 @@ func (a *App) changeFileRow(t theme.Tokens, file protocol.FileChange) {
 		ui.Text(changeLetter(file.Status)).Style(s.FontSize(theme.TextRow), s.FontWeight(500), s.TextColor(changeColor(t, file.Status)), s.Width(12))
 		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
-		ui.Text(file.Path).Key("change-row:"+file.Path).Style(s.FontSize(theme.TextBody), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1), s.Grow(1)).
-			Transition(flyTransition("change-file:"+file.Path, 240, true)).
+		ui.Text(file.Path).Key("change-row:"+file.Path).Style(s.FontSize(theme.TextBody), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1), s.Grow(1)).Style(flyTransition("change-file:"+file.Path, 240, true)).
 			ContentTransition(ui.ContentTransition{Morph: true})
 		// TODO(mygo 1.0): .Style(s.Width(a.countColWidth())) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		counts := ui.Row().Style(s.Width(a.countColWidth()), s.Gap(4), s.Justify(s.End)).Children(func() {
@@ -642,7 +634,8 @@ func (a *App) diffView(t theme.Tokens) {
 	lines := a.changes.lines
 	ui.Column().Style(s.Width(s.Fill), s.Padding(0, 8), s.Grow(1)).Children(func() {
 		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
-		ui.List(&a.changes.diffList, len(lines), func(row int) {
+		ui.List(withIndex(lines), func(r indexed[string]) int { return r.I }, func(r indexed[string], _ ui.ListRow) {
+			row := r.I
 			// Diff Table tints the row under the pointer, so a long patch can be
 			// read across without following the line with a fingertip.
 			line := ui.Row().Style(s.Width(s.Fill), s.Padding(0, 4), s.Radius(2))

@@ -32,7 +32,7 @@ func (a *App) settingsDialog(t theme.Tokens) {
 	}
 	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.settings.open in a *ui.Signal and pass it
 	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&a.settings.open, func() {
+	ui.Dialog(a.bindBool(&a.settings.open), func(panel ui.Element) {
 		// TODO(mygo 1.0): .Style(s.Background(t.Surface)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): .Style(s.Border(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Column().Style(s.Width(340), s.Padding(16), s.Gap(12), s.Radius(theme.RadiusWindow), s.Background(t.Surface), s.BorderWidth(1), s.BorderColor(t.Line), s.Shadow(s.BoxShadow{X: 0, Y: 12, Blur: 40, Spread: 0, Color: s.RGBA(0, 0, 0, 0.22)})).Children(func() {
@@ -126,7 +126,7 @@ func (a *App) settingsChoice(t theme.Tokens, label string, options []string,
 					// plain page colour is the louder of the two.
 					// TODO(mygo 1.0): .Border is an attribute now: put s.Border(…) in the element's Style, given a signal or a function of the state
 					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-					btn = btn.Style(s.Background(t.Surface)).Style(s.Border(1, t.LineSoft))
+					btn = btn.Style(s.Background(t.Surface)).Style(s.BorderWidth(1), s.BorderColor(t.LineSoft))
 				}
 				btn.Children(func() {
 					color, weight := t.Ink3, 500

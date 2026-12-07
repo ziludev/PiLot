@@ -50,7 +50,7 @@ func (a *App) cheatsheetDialog(t theme.Tokens) {
 	}
 	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.cheatsheet in a *ui.Signal and pass it
 	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&a.cheatsheet, func() {
+	ui.Dialog(a.bindBool(&a.cheatsheet), func(panel ui.Element) {
 		// The card covers the modal's own frame, the way the palette's does; a
 		// narrower card inside it would read as two nested panels.
 		// TODO(mygo 1.0): .Style(style.Background(t.Surface)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})

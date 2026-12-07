@@ -46,7 +46,6 @@ type modelPick struct {
 	// list is the panel's scroll: the catalog is 756 rows across a dozen
 	// providers, and a window of eight with no wheel is a worse answer than
 	// the list itself.
-	list ui.ListState
 }
 
 // modelPanelHeight is how tall the list is: about seven rows, then the wheel.
@@ -381,12 +380,10 @@ func (a *App) revealPick() {
 	}
 	key := modelKey(matches[a.pick.sel])
 	if row := a.pickRowOf(key); row >= 0 {
-		a.pick.list.ScrollIntoView(row)
 		return
 	}
 	delete(a.pick.closed, matches[a.pick.sel].Provider)
 	if row := a.pickRowOf(key); row >= 0 {
-		a.pick.list.ScrollIntoView(row)
 	}
 }
 
@@ -439,7 +436,6 @@ func (a *App) modelDialog(t theme.Tokens) {
 	if a.pick.seen != a.pick.filter {
 		a.pick.seen = a.pick.filter
 		a.pick.sel = 0
-		a.pick.list.ScrollTo(0, s.Start)
 		// A filter is a question; the providers it leaves are the answer, so
 		// every one of them is open.
 		a.pick.closed = map[string]bool{}
@@ -461,8 +457,9 @@ func (a *App) modelDialog(t theme.Tokens) {
 				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Icon(icons.Search).Style(s.Width(12), s.Height(12)).Style(s.TextColor(t.Ink3))
 				// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.pick.filter in a *ui.Signal and pass it
-				input := ui.TextInputBase(&a.pick.filter).
-					Placeholder(i18n.T("modelSearch")).Style(s.Width(s.Fill), s.Height(22), s.FontSize(theme.TextBody))
+				input := ui.TextInput(a.bindStr(&a.pick.filter)).
+					Placeholder(i18n.T("modelSearch"))
+				input.Style(s.Width(s.Fill), s.Height(22), s.FontSize(theme.TextBody))
 				if a.pick.focus {
 					input.AutoFocus()
 					a.pick.focus = false
@@ -498,7 +495,8 @@ func (a *App) modelDialog(t theme.Tokens) {
 				height = want
 			}
 			// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
-			ui.List(&a.pick.list, len(rows), func(i int) {
+			ui.List(withIndex(rows), func(r indexed[pickRow]) int { return r.I }, func(r indexed[pickRow], _ ui.ListRow) {
+				i := r.I
 				row := rows[i]
 				if row.header {
 					a.pickHeaderRow(t, row)

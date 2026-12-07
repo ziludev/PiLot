@@ -48,16 +48,16 @@ func (a *App) composerCard(t theme.Tokens) {
 	// TODO(mygo 1.0): .Style(style.Border(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	// TODO(mygo 1.0): .Style(style.Background(t.Surface)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
-	card := ui.Column().Key("composer-card").Style(style.Width(style.Fill), style.Padding(8), style.Radius(theme.RadiusWindow), style.BorderWidth(1), style.BorderColor(t.Line), style.Background(t.Surface), style.Gap(8)).
-		Transition(flyTransition("bottom-bar", 220, false))
+	card := ui.Column().Key("composer-card").Style(style.Width(style.Fill), style.Padding(8), style.Radius(theme.RadiusWindow), style.BorderWidth(1), style.BorderColor(t.Line), style.Background(t.Surface), style.Gap(8)).Style(flyTransition("bottom-bar", 220, false))
 	card.Children(func() {
 		a.attachmentChips(t)
 		a.mentionList(t)
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.End), style.Gap(4)).Children(func() {
 			a.attachButton(t)
 			// TODO(mygo 1.0): ui.TextAreaBase takes a signal in 1.0, not a pointer: keep a.draft in a *ui.Signal and pass it
-			input := ui.TextAreaBase(&a.draft).Lines(1, 8).
-				Placeholder(i18n.T("composerPlaceholder")).Style(style.Grow(1), style.MinHeight(22), style.FontSize(theme.TextBody))
+			input := ui.TextArea(a.bindStr(&a.draft)).Lines(1, 8).
+				Placeholder(i18n.T("composerPlaceholder"))
+			input.Style(style.Grow(1), style.MinHeight(22), style.FontSize(theme.TextBody))
 			if a.focusComposer {
 				input.AutoFocus()
 				a.focusComposer = false
@@ -245,8 +245,7 @@ func (a *App) sendButton(t theme.Tokens) {
 func (a *App) approvalCard(t theme.Tokens, approval protocol.PendingApproval, more int) {
 	// TODO(mygo 1.0): .Style(style.Background(t.Surface)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
-	card := ui.Column().Key("approval-card").Style(style.Width(style.Fill), style.Radius(theme.Radius), style.Background(t.Surface), style.Shadow(style.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: 0, Color: style.RGBA(0, 0, 0, 0.10)}), style.Padding(16), style.Gap(12)).
-		Transition(flyTransition("bottom-bar", 220, false))
+	card := ui.Column().Key("approval-card").Style(style.Width(style.Fill), style.Radius(theme.Radius), style.Background(t.Surface), style.Shadow(style.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: 0, Color: style.RGBA(0, 0, 0, 0.10)}), style.Padding(16), style.Gap(12)).Style(flyTransition("bottom-bar", 220, false))
 	card.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
 			// TODO(mygo 1.0): .Style(style.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})

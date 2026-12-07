@@ -181,8 +181,9 @@ func (a *App) findBar(t theme.Tokens) {
 			// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.find.query in a *ui.Signal and pass it
 			// TODO(mygo 1.0): .Style(s.Background(t.Field)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			// TODO(mygo 1.0): .Style(s.Border(t.LineSoft)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			field := ui.TextInputBase(&a.find.query).
-				Placeholder(i18n.T("findPlaceholder")).Style(s.FontSize(theme.TextBody), s.Height(30), s.Grow(1), s.Padding(0, 12), s.Radius(theme.RadiusControl), s.Background(t.Field), s.BorderWidth(1), s.BorderColor(t.LineSoft))
+			field := ui.TextInput(a.bindStr(&a.find.query)).
+				Placeholder(i18n.T("findPlaceholder"))
+			field.Style(s.FontSize(theme.TextBody), s.Height(30), s.Grow(1), s.Padding(0, 12), s.Radius(theme.RadiusControl), s.Background(t.Field), s.BorderWidth(1), s.BorderColor(t.LineSoft))
 			if a.find.focus {
 				a.find.focus = false
 				// TODO(mygo 1.0): .Focus() gives the focus once and returns nothing in 1.0 (called every frame, it kept it): in a view, .AutoFocus(); from a handler, el.Focus()

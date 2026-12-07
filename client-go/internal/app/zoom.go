@@ -91,14 +91,13 @@ func (a *App) zoomDialog(t theme.Tokens) {
 	}
 	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.zoom.open in a *ui.Signal and pass it
 	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&a.zoom.open, func() {
+	ui.Dialog(a.bindBool(&a.zoom.open), func(panel ui.Element) {
 		w, h := a.zoomSize()
 		// TODO(mygo 1.0): .Style(s.Width(w + 20)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): .Style(s.Background(t.Popover)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): .Style(s.Border(t.Border)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
-		ui.Column().Key("zoom-panel").Style(s.Width(w+20), s.Padding(12), s.Gap(8), s.Radius(theme.Radius), s.Background(t.Popover), s.BorderWidth(1), s.BorderColor(t.Border)).
-			Transition(dialogTransition(220)).Children(func() {
+		ui.Column().Key("zoom-panel").Style(s.Width(w+20), s.Padding(12), s.Gap(8), s.Radius(theme.Radius), s.Background(t.Popover), s.BorderWidth(1), s.BorderColor(t.Border)).Style(dialogTransition(220)).Children(func() {
 			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			switch {
 			case a.zoom.failed:
@@ -114,8 +113,7 @@ func (a *App) zoomDialog(t theme.Tokens) {
 					})
 			default:
 				ui.Image(a.zoom.bitmap).Key("zoom:"+a.zoom.matchKey).Style(s.Width(w), s.Height(h)).
-					Style(s.Radius(theme.RadiusChip), s.Overflow(s.Clip)).
-					Transition(flyTransition(a.zoom.matchKey, 250, true))
+					Style(s.Radius(theme.RadiusChip), s.Overflow(s.Clip)).Style(flyTransition(a.zoom.matchKey, 250, true))
 			}
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 				// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})

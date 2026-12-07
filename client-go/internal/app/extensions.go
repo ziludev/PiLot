@@ -31,7 +31,6 @@ type extPanel struct {
 	busy     bool
 	failed   string
 	toggling string
-	list     ui.ListState
 }
 
 func (a *App) extensionsLabel() string {
@@ -188,7 +187,8 @@ func (a *App) extensionsBody(t theme.Tokens) {
 		}
 		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
 		// TODO(mygo 1.0): .Style(s.Width(a.railW - 16)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		ui.List(&a.ext.list, len(lines), func(index int) {
+		ui.List(withIndex(lines), func(r indexed[extLine]) int { return r.I }, func(r indexed[extLine], _ ui.ListRow) {
+			index := r.I
 			line := lines[index]
 			if line.group != "" {
 				a.extensionGroup(t, line.group)

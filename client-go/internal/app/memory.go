@@ -43,7 +43,6 @@ type memoryPanel struct {
 	tab      int
 	chatID   int
 	notes    [3][]protocol.Note
-	list     ui.ListState
 	loading  bool
 	failed   string
 	curating bool
@@ -272,7 +271,6 @@ func (a *App) memoryTabs(t theme.Tokens) {
 			tab.OnClick(func() {
 				a.mem.tab = at
 				// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
-				a.mem.list = ui.ListState{}
 			})
 		}
 	})
@@ -298,7 +296,8 @@ func (a *App) memoryNotes(t theme.Tokens) {
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Padding(0, 12), s.Grow(1)).Children(func() {
 		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
-		ui.List(&a.mem.list, len(notes), func(row int) {
+		ui.List(withIndex(notes), func(r indexed[protocol.Note]) int { return r.I }, func(r indexed[protocol.Note], _ ui.ListRow) {
+			row := r.I
 			a.memoryNote(t, notes[row])
 		}).Style(s.Grow(1), s.Width(memWidth-24))
 	})
@@ -381,7 +380,8 @@ func (a *App) memoryProposal(t theme.Tokens) {
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Padding(0, 12), s.Grow(1)).Children(func() {
 		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
-		ui.List(&a.mem.list, len(a.mem.sugg), func(row int) {
+		ui.List(withIndex(a.mem.sugg), func(r indexed[suggestion]) int { return r.I }, func(r indexed[suggestion], _ ui.ListRow) {
+			row := r.I
 			a.memoryPick(t, row)
 		}).Style(s.Grow(1), s.Width(memWidth-24))
 	})

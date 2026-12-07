@@ -214,12 +214,11 @@ func (a *App) paletteDialog(t theme.Tokens) {
 
 	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.palette.open in a *ui.Signal and pass it
 	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
-	ui.Modal(&a.palette.open, func() {
+	ui.Dialog(a.bindBool(&a.palette.open), func(panel ui.Element) {
 		// TODO(mygo 1.0): .Style(style.Background(t.Surface)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): .Style(style.Border(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
-		ui.Column().Key("palette-panel").Style(style.Width(480), style.Gap(8), style.Padding(12), style.Radius(theme.RadiusWindow), style.Background(t.Surface), style.BorderWidth(1), style.BorderColor(t.Line), style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 40, Spread: 0, Color: style.RGBA(0, 0, 0, 0.22)})).
-			Transition(dialogTransition(150)).
+		ui.Column().Key("palette-panel").Style(style.Width(480), style.Gap(8), style.Padding(12), style.Radius(theme.RadiusWindow), style.Background(t.Surface), style.BorderWidth(1), style.BorderColor(t.Line), style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 40, Spread: 0, Color: style.RGBA(0, 0, 0, 0.22)})).Style(dialogTransition(150)).
 			Children(func() {
 				placeholder := i18n.T("palettePlaceholder")
 				if a.palette.mode == paletteFiles {
@@ -234,8 +233,9 @@ func (a *App) paletteDialog(t theme.Tokens) {
 					ui.Icon(icons.Search).Style(style.Width(13), style.Height(13)).Style(style.TextColor(t.Ink3))
 					// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.palette.query in a *ui.Signal and pass it
 					// TODO(mygo 1.0): .Style(style.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					field := ui.TextInputBase(&a.palette.query).
-						Placeholder(placeholder).Style(style.Height(24), style.Grow(1), style.FontSize(theme.TextBody), style.TextColor(t.Ink))
+					field := ui.TextInput(a.bindStr(&a.palette.query)).
+						Placeholder(placeholder)
+					field.Style(style.Height(24), style.Grow(1), style.FontSize(theme.TextBody), style.TextColor(t.Ink))
 					field.AutoFocus()
 					field.OnTextKey(func(k ui.TextKey) bool {
 						switch k.Key {
@@ -274,7 +274,7 @@ func (a *App) paletteDialog(t theme.Tokens) {
 					if rowKey == "" {
 						rowKey = row.label
 					}
-					item := ui.ButtonBase().Key("pal:"+rowKey).Style(style.Width(style.Fill), style.Height(30), style.Padding(0, 12), style.Gap(8), style.Radius(theme.RadiusControl), style.Align(style.Center), style.Cursor(style.CursorPointer), ui.Animate(&ui.Transition{Animation: *animCurve(150), Position: true, Colors: true}))
+					item := ui.ButtonBase().Key("pal:"+rowKey).Style(style.Width(style.Fill), style.Height(30), style.Padding(0, 12), style.Gap(8), style.Radius(theme.RadiusControl), style.Align(style.Center), style.Cursor(style.CursorPointer), ui.Animate(&ui.Transition{Animation: animCurve(150), Position: true, Colors: true}))
 					if chosen {
 						// A filled row, not a tint: the reader has to see where ⏎
 						// will land without hunting for it, and the panel's own

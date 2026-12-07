@@ -232,7 +232,8 @@ func (a *App) pipelineBody(t theme.Tokens) {
 	rows := a.ciRows()
 	ui.Column().Style(s.Width(s.Fill), s.Grow(1)).Children(func() {
 		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
-		ui.List(&a.changes.ciList, len(rows), func(row int) {
+		ui.List(withIndex(rows), func(r indexed[ciRow]) int { return r.I }, func(r indexed[ciRow], _ ui.ListRow) {
+			row := r.I
 			if rows[row].job == nil {
 				a.stageRow(t, rows[row].stage)
 				return
@@ -450,7 +451,8 @@ func (a *App) jobLogView(t theme.Tokens) {
 			lines := strings.Split(a.changes.ciLog, "\n")
 			ui.Column().Style(s.Width(s.Fill), s.Grow(1)).Children(func() {
 				// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
-				ui.List(&a.changes.logList, len(lines), func(row int) {
+				ui.List(withIndex(lines), func(r indexed[string]) int { return r.I }, func(r indexed[string], _ ui.ListRow) {
+					row := r.I
 					// The whole line is one string: a text beside a sibling in a
 					// list row is not painted.
 					// TODO(mygo 1.0): .Style(s.TextColor(logLineColor(t, lines[row]))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})

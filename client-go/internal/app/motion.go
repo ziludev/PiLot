@@ -3,6 +3,7 @@ package app
 import (
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -10,46 +11,95 @@ import (
 // transitions (matches cubic-bezier(.32, .72, 0, 1)).
 var easePanel = ui.CubicBezier(0.32, 0.72, 0, 1)
 
-func animCurve(ms int) *ui.Animation {
-	a := ui.Animation{
+func animCurve(ms int) ui.Animation {
+	return ui.Animation{
 		Duration: time.Duration(ms) * time.Millisecond,
 		Ease:     easePanel,
 	}
-	return &a
 }
 
-// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
 // collapseTransition animates an expanding/collapsing section vertically (or
 // horizontally inside a row) while fading its contents in/out.
-func collapseTransition() ui.ElementTransition {
-	// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
-	return ui.ElementTransition{
-		Animation: animCurve(200),
-		Enter:     &ui.Motion{Collapse: true, Opacity: 0},
-		Exit:      &ui.Motion{Collapse: true, Opacity: 0},
-	}
+func collapseTransition() s.Attr {
+	return s.Of(
+		ui.Animate(&ui.Transition{Animation: animCurve(200), Height: true, Opacity: true}),
+		s.Enter(s.Opacity(0)),
+		s.Exit(s.Opacity(0)),
+	)
 }
 
-// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
-// dialogTransition animates a keyboard-triggered or modal dialog in and out
-// without shifting layout.
-func dialogTransition(ms int) ui.ElementTransition {
-	// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
-	return ui.ElementTransition{
-		Animation: animCurve(ms),
-		Enter:     &ui.Motion{Y: -8, Scale: 0.96, Opacity: 0},
-		Exit:      &ui.Motion{Y: -6, Scale: 0.97, Opacity: 0},
-	}
+// dialogTransition fades and lifts a panel into place as it opens.
+func dialogTransition(ms int) s.Attr {
+	return s.Of(
+		ui.Animate(&ui.Transition{Animation: animCurve(ms), Position: true, Opacity: true, Colors: true}),
+		s.Enter(s.Opacity(0), s.Y(6)),
+		s.Exit(s.Opacity(0)),
+	)
 }
 
-// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
-// flyTransition matches an element across frames/containers (Match + Fly) so it
-// morphs from its origin rect to its destination rect.
-func flyTransition(match any, ms int, scaleContent bool) ui.ElementTransition {
-	return ui.ElementTransition{
+// flyTransition morphs one element into another that shares match, as a file
+// row into its detail header.
+func flyTransition(match any, ms int, scaleContent bool) s.Attr {
+	return s.Of(ui.Animate(&ui.Transition{
 		Animation:    animCurve(ms),
 		Match:        match,
 		Fly:          true,
 		ScaleContent: scaleContent,
+		Position:     true,
+		Size:         true,
+		Opacity:      true,
+		Colors:       true,
+		Radius:       true,
+		Shadow:       true,
+	}))
+}
+
+// bindStr is the signal a text field edits. The plain field stays the model:
+// typing writes the field, and a rebuild pushes the field back into the signal.
+type strBinding struct {
+	sig  *ui.Signal[string]
+	last string
+}
+
+func (a *App) bindStr(p *string) *ui.Signal[string] {
+	b := a.strBinds[p]
+	if b == nil {
+		b = &strBinding{sig: ui.NewSignal(*p), last: *p}
+		a.strBinds[p] = b
+		ui.Watch(func() string { return b.sig.Get() }, func(v, _ string) {
+			b.last = v
+			*p = v
+		})
 	}
+	if *p != b.last {
+		b.last = *p
+		b.sig.Set(*p)
+	}
+	return b.sig
+}
+
+// bindBool is bindStr for a bool flag a dialog opens on.
+type boolBinding struct {
+	sig  *ui.Signal[bool]
+	last bool
+}
+
+func (a *App) bindBool(p *bool) *ui.Signal[bool] {
+	if a.boolBinds == nil {
+		a.boolBinds = map[*bool]*boolBinding{}
+	}
+	b := a.boolBinds[p]
+	if b == nil {
+		b = &boolBinding{sig: ui.NewSignal(*p), last: *p}
+		a.boolBinds[p] = b
+		ui.Watch(func() bool { return b.sig.Get() }, func(v, _ bool) {
+			b.last = v
+			*p = v
+		})
+	}
+	if *p != b.last {
+		b.last = *p
+		b.sig.Set(*p)
+	}
+	return b.sig
 }

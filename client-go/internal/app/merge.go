@@ -226,8 +226,9 @@ func (a *App) mergeCreateForm(t theme.Tokens) {
 	ui.Row().Style(s.Width(s.Fill), s.Height(32), s.Padding(0, 8), s.Radius(theme.RadiusControl), s.Background(t.Field), s.BorderWidth(1), s.BorderColor(t.LineSoft), s.Align(s.Center)).Children(func() {
 		// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.changes.mrTitle in a *ui.Signal and pass it
 		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		field := ui.TextInputBase(&a.changes.mrTitle).
-			Placeholder(i18n.T("mrTitle")).Style(s.Width(s.Fill), s.Height(24), s.FontSize(theme.TextSmall), s.TextColor(t.Ink))
+		field := ui.TextInput(a.bindStr(&a.changes.mrTitle)).
+			Placeholder(i18n.T("mrTitle"))
+		field.Style(s.Width(s.Fill), s.Height(24), s.FontSize(theme.TextSmall), s.TextColor(t.Ink))
 		field.OnSubmit(func() { a.createMR() })
 	})
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
@@ -321,7 +322,7 @@ func (a *App) mergeFlag(t theme.Tokens, key string, on *bool) {
 			})
 		} else {
 			// TODO(mygo 1.0): .Border is an attribute now: put s.Border(…) in the element's Style, given a signal or a function of the state
-			box = box.Style(s.Border(1, t.LineStrong))
+			box = box.Style(s.BorderWidth(1), s.BorderColor(t.LineStrong))
 		}
 		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(i18n.T(key)).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink2))
@@ -351,7 +352,7 @@ func (a *App) mergeButton(t theme.Tokens, label string, primary bool, click func
 	} else {
 		// TODO(mygo 1.0): .Border is an attribute now: put s.Border(…) in the element's Style, given a signal or a function of the state
 		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		btn = btn.Style(s.Background(t.Field)).Style(s.Border(1, t.LineSoft))
+		btn = btn.Style(s.Background(t.Field)).Style(s.BorderWidth(1), s.BorderColor(t.LineSoft))
 		btn.Children(func() {
 			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(label).Style(s.FontSize(theme.TextMicro), s.FontWeight(500), s.TextColor(t.Ink2))

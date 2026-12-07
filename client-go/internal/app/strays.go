@@ -132,7 +132,8 @@ func (a *App) straysSection(t theme.Tokens) {
 		}
 		rows := a.projects.strays
 		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
-		ui.List(&a.projects.strayList, len(rows), func(index int) {
+		ui.List(withIndex(rows), func(r indexed[protocol.Worktree]) int { return r.I }, func(r indexed[protocol.Worktree], _ ui.ListRow) {
+			index := r.I
 			a.strayRow(t, rows[index])
 		}).Style(s.Grow(1), s.Width(memWidth-12))
 	})
