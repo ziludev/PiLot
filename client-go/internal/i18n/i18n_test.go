@@ -51,7 +51,9 @@ import (
 // task dialog's verbs and its prose: stop, close, dismiss, the failing notice,
 // the row menu, and the four words that turn a task's input from a wall of JSON
 // into what it was asked and what it watches.
-const maxKeys = 409
+// One key over the last ceiling: "branchNameBase", the branch a checkout
+// cannot take because the main worktree holds it.
+const maxKeys = 410
 
 func TestDictionariesMatch(t *testing.T) {
 	keys := Keys()
