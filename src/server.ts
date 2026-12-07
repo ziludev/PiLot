@@ -7,6 +7,7 @@ import { getFeishuStatus, handleGatewayEvent, stopConversation } from "./feishu.
 import { startTurn } from "./channel.ts";
 import { log, logError } from "./log.ts";
 import { config } from "./config.ts";
+import { routePage } from "./pages.ts";
 import { subAgentActivity, taskLog } from "./activity.ts";
 import { lastStops } from "./turn-status.ts";
 import { collectChanges, commitChanges, ensureRepo } from "./changes.ts";
@@ -237,6 +238,24 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
       if (req.method === "OPTIONS") return send(res, 204, {});
       const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "127.0.0.1"}`);
       const path = url.pathname;
+
+      // A one-time page carries its own credential in the path, so it is answered before the API
+      // token: the person opening the link has no token and should not need one.
+      const page = await routePage(req.method ?? "GET", path, async () => {
+        let body = "";
+        for await (const chunk of req) body += String(chunk);
+        return body;
+      });
+      if (page !== undefined) {
+        res.writeHead(page.status, {
+          "content-type": page.type,
+          "cache-control": "no-store",
+          "referrer-policy": "no-referrer",
+          "x-frame-options": "DENY",
+        });
+        res.end(page.body);
+        return;
+      }
 
       if (!tokenMatches(bearer(req))) return send(res, 401, { error: "unauthorized" });
 
