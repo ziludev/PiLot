@@ -165,25 +165,18 @@ func (a *App) mergeReasonText(status, message string) string {
 // mergeBody is the tab.
 func (a *App) mergeBody(t theme.Tokens) {
 	ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.Padding(4, 12), s.Gap(12)).Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.changes.mrFailed != "" {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Red)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(a.changes.mrFailed).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Red), s.Padding(4, 0), s.MaxLines(4))
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.changes.mrBusy {
 			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Spinner().Style(s.Width(12), s.Height(12)).Style(s.TextColor(t.Ink3))
-				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(i18n.T("loading")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink3))
 			})
 		}
 		status := a.changes.mr
-		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case a.changes.conv == 0:
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(i18n.T("mrNeedBranch")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink3))
 			return
 		case status.Status == "":
@@ -204,14 +197,11 @@ func (a *App) mergeBody(t theme.Tokens) {
 // a login, a binary.
 func (a *App) mergeUnavailable(t theme.Tokens, status protocol.MRStatus) {
 	text := a.mergeReasonText(status.Status, status.Message)
-	// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Text(text).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink3), s.MaxLines(4))
 	switch status.Status {
 	case "not-authenticated":
-		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text("glab auth login").Style(s.Font(monoFont), s.FontSize(theme.TextSmall), s.TextColor(t.Ink2))
 	case "no-remote":
-		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(i18n.T("mrNoRemoteTip")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.MaxLines(3))
 	}
 }
@@ -219,13 +209,8 @@ func (a *App) mergeUnavailable(t theme.Tokens, status protocol.MRStatus) {
 // mergeCreateForm is what the tab shows before a request exists: a title to fix,
 // and the two flags that change what gets opened.
 func (a *App) mergeCreateForm(t theme.Tokens) {
-	// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Text(i18n.T("mrNone")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink3))
-	// TODO(mygo 1.0): .Style(s.Background(t.Field)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Style(s.Border(t.LineSoft)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Row().Style(s.Width(s.Fill), s.Height(32), s.Padding(0, 8), s.Radius(theme.RadiusControl), s.Background(t.Field), s.BorderWidth(1), s.BorderColor(t.LineSoft), s.Align(s.Center)).Children(func() {
-		// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.changes.mrTitle in a *ui.Signal and pass it
-		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		field := ui.TextInput(a.bindStr(&a.changes.mrTitle)).
 			Placeholder(i18n.T("mrTitle"))
 		field.Style(s.Width(s.Fill), s.Height(24), s.FontSize(theme.TextSmall), s.TextColor(t.Ink))
@@ -236,7 +221,6 @@ func (a *App) mergeCreateForm(t theme.Tokens) {
 		ui.Spacer()
 		a.mergeAction(t, i18n.T("mrCreate"), func() { a.createMR() })
 	})
-	// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Text(i18n.TF("mrFrom", map[string]any{"branch": a.changes.branch, "base": a.changes.base})).
 		Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.MaxLines(2))
 }
@@ -249,25 +233,17 @@ var openExternal = mygo.Shell.OpenExternal
 
 func (a *App) mergeCard(t theme.Tokens, mr *protocol.MergeRequest) {
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text("!"+itoa(mr.IID)).Style(s.Font(monoFont), s.FontSize(theme.TextSmall), s.TextColor(t.Ink3))
-		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(mr.State).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3))
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if mr.Draft {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Orange)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(i18n.T("mrDraft")).Style(s.FontSize(theme.TextMicro), s.FontWeight(600), s.TextColor(t.Orange))
 		}
 	})
-	// TODO(mygo 1.0): .Style(s.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Text(mr.Title).Style(s.FontSize(theme.TextBody), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(3))
 
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(mr.Source).Style(s.Font(monoFont), s.FontSize(theme.TextMicro), s.TextColor(t.Ink2), s.MaxLines(1))
-		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text("→").Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3))
-		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(mr.Target).Style(s.Font(monoFont), s.FontSize(theme.TextMicro), s.TextColor(t.Ink2), s.MaxLines(1))
 	})
 	ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
@@ -278,17 +254,12 @@ func (a *App) mergeCard(t theme.Tokens, mr *protocol.MergeRequest) {
 		case "conflicted":
 			label, color = i18n.T("mrConflicted"), t.Red
 		}
-		// TODO(mygo 1.0): .Style(s.TextColor(color)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(label).Style(s.FontSize(theme.TextMicro), s.FontWeight(500), s.TextColor(color))
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if mr.Notes > 0 {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(i18n.TF("mrNotes", map[string]any{"n": mr.Notes})).
 				Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3))
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if mr.Author != "" {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(mr.Author).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.MaxLines(1))
 		}
 	})
@@ -312,19 +283,14 @@ func (a *App) mergeFlag(t theme.Tokens, key string, on *bool) {
 		a.invalidate()
 	}).Children(func() {
 		box := ui.Row().Style(s.Width(12), s.Height(12)).Style(s.Radius(3), s.Align(s.Center), s.Justify(s.Center))
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if *on {
-			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 			box = box.Style(s.Background(t.Ink))
 			box.Children(func() {
-				// TODO(mygo 1.0): .Style(s.TextColor(t.Surface)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Icon(icons.Check).Style(s.Width(9), s.Height(9)).Style(s.TextColor(t.Surface))
 			})
 		} else {
-			// TODO(mygo 1.0): .Border is an attribute now: put s.Border(…) in the element's Style, given a signal or a function of the state
 			box = box.Style(s.BorderWidth(1), s.BorderColor(t.LineStrong))
 		}
-		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(i18n.T(key)).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink2))
 	})
 }
@@ -344,17 +310,13 @@ func (a *App) mergeSecondaryAction(t theme.Tokens, label string, click func()) {
 func (a *App) mergeButton(t theme.Tokens, label string, primary bool, click func()) {
 	btn := ui.ButtonBase().Style(s.Height(24), s.Radius(theme.RadiusControl), s.Padding(0, 12), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer)).OnClick(click)
 	if primary {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		btn = btn.Style(s.Background(t.Brand))
 		btn.Children(func() {
 			ui.Text(label).Style(s.FontSize(theme.TextMicro), s.FontWeight(500), s.TextColor(s.RGBA(255, 255, 255, 1)))
 		})
 	} else {
-		// TODO(mygo 1.0): .Border is an attribute now: put s.Border(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		btn = btn.Style(s.Background(t.Field)).Style(s.BorderWidth(1), s.BorderColor(t.LineSoft))
 		btn.Children(func() {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(label).Style(s.FontSize(theme.TextMicro), s.FontWeight(500), s.TextColor(t.Ink2))
 		})
 	}

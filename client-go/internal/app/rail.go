@@ -22,8 +22,6 @@ const railCollapsedWidth = 56
 func (a *App) railView(t theme.Tokens) {
 	// The edge sits over the seam between the two columns, so the pointer finds
 	// it before the list underneath does.
-	// TODO(mygo 1.0): .Style(s.Width(a.railCurrentWidth())) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Style(s.Background(t.Canvas)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	col := ui.Column().Key("rail-col").Style(s.Width(func() float32 { return a.railCurrentWidth() }), s.Height(s.Fill), s.Background(t.Canvas))
 	// A width transition would lag the seam behind the pointer: the drag writes
 	// the width signal, so the animation is the signal's own.
@@ -83,13 +81,11 @@ func (a *App) toggleRailCollapsed() {
 // pressing it unfolds the rail.
 func (a *App) sideHeader(t theme.Tokens) {
 	ui.Row().Style(s.Width(s.Fill), s.Height(40), s.Padding(0, 8, 12, 8), s.Align(s.Start), s.Gap(4)).Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.railCollapsed {
 			// Full width, centred like a nav row: a 28-point button sat six points
 			// left of the icons, so the logo was off the rail's axis.
 			open := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(32), s.Radius(theme.RadiusControl), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
 			a.sideTip(t, open, i18n.T("expandRail"))
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			open = open.Style(s.Hover(s.Background(t.Hover2)))
 			open.Children(func() { a.avatarView(20) })
 			open.OnClick(a.toggleRailCollapsed)
@@ -97,33 +93,25 @@ func (a *App) sideHeader(t theme.Tokens) {
 		}
 		ws := ui.ButtonBase().Style(s.Grow(1), s.Height(32), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer))
 		a.sideTip(t, ws, i18n.T("projects"))
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		ws = ws.Style(s.Hover(s.Background(t.Hover2)))
 		ws.Children(func() {
 			a.avatarView(20)
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text("PiLot").Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(t.Ink2), s.MaxLines(1))
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if n := len(a.pending); n > 0 {
-				// TODO(mygo 1.0): .Style(s.Background(t.Red)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				badge := ui.Box().Style(s.Radius(theme.RadiusChip), s.Padding(4, 8), s.Background(t.Red))
 				badge.Children(func() {
-					// TODO(mygo 1.0): .Style(s.TextColor(t.Surface)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Text(itoa(n)).Style(s.FontSize(theme.TextMicro), s.FontWeight(600), s.TextColor(t.Surface))
 				})
 			}
 			ui.Spacer()
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Icon(icons.ChevronDown).Style(s.Width(14), s.Height(14)).Style(s.TextColor(t.Ink3))
 		})
 		ws.OnClick(a.toggleProjects)
 
 		fold := ui.ButtonBase().Style(s.Width(32), s.Height(32)).Style(s.Radius(theme.RadiusControl), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
 		a.sideTip(t, fold, i18n.T("collapseRail"))
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		fold = fold.Style(s.Hover(s.Background(t.Hover2)))
 		fold.Children(func() {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Icon(icons.Panel).Style(s.Width(15), s.Height(15)).Style(s.TextColor(t.Ink3))
 		})
 		fold.OnClick(a.toggleRailCollapsed)
@@ -176,11 +164,8 @@ func (a *App) sideRow(t theme.Tokens, icon *ui.SVG, label string, count int, act
 	btn := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(32), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer), ui.Animate(&ui.Transition{Animation: animCurve(180), Colors: true})).Tooltip(label)
 
 	if a.railCollapsed {
-		// TODO(mygo 1.0): .Padding is an attribute now: put s.Padding(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Justify is an attribute now: put s.Justify(…) in the element's Style, given a signal or a function of the state
 		btn = btn.Style(s.Justify(s.Center)).Style(s.Padding(0, 4))
 	}
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	btn = btn.Style(s.Hover(s.Background(t.Hover2)))
 	if active {
 		btn = btn.Style(s.Background(t.Hover2))
@@ -191,16 +176,13 @@ func (a *App) sideRow(t theme.Tokens, icon *ui.SVG, label string, count int, act
 			color = t.Ink
 		}
 		ui.Box().Style(s.Width(20), s.Height(20)).Style(s.Justify(s.Center), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): .Style(s.TextColor(color)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Icon(icon).Style(s.Width(16), s.Height(16)).Style(s.TextColor(color))
 		})
 		if a.railCollapsed {
 			return
 		}
-		// TODO(mygo 1.0): .Style(s.TextColor(color)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(label).Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(color), s.MaxLines(1), s.Grow(1))
 		if count > 0 {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(itoa(count)).Style(s.FontSize(theme.TextRow), s.FontWeight(500), s.TextColor(t.Ink3))
 		}
 	})
@@ -233,23 +215,14 @@ func (a *App) sideSearch(t theme.Tokens) {
 		name = i18n.T("extensions")
 	}
 	ui.Row().Style(s.Width(s.Fill), s.Height(32), s.Padding(0, 8, 8, 8), s.Align(s.Center), s.Gap(4)).Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.railSearch {
-			// TODO(mygo 1.0): .Style(s.Background(t.Field)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): .Style(s.Border(t.LineSoft)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
-			// TODO(mygo 1.0): an element's transition is the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…) in 1.0: as the old one, name Position, Size, Colors and Shadow where it named nothing, and give it Animation: ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut} where it had no Duration (see docs/ui/migration.md#animation)
-			// TODO(mygo 1.0): ui.Motion is gone: an element enters and exits with the attributes s.Enter(…) and s.Exit(…), animated by ui.Animate(…) (see docs/ui/migration.md#animation)
 			ui.Row().Key("rail-search-box").Style(s.Grow(1), s.Height(32), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Gap(8), s.Background(t.Field), s.BorderWidth(1), s.BorderColor(t.LineSoft), s.Align(s.Center)).Style(s.Of(ui.Animate(&ui.Transition{Animation: animCurve(180)}))).Children(func() {
-				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Icon(icons.Search).Key("rail-search-icon-active").Style(s.Width(14), s.Height(14)).Style(s.TextColor(t.Ink3)).Style(flyTransition("rail-search-icon", 180, false))
-				// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.filter in a *ui.Signal and pass it
 				ui.TextInput(a.bindStr(&a.filter)).
 					Placeholder(i18n.T("filter")).Style(s.FontSize(theme.TextBody), s.Height(22), s.Grow(1))
 				if a.filter != "" {
 					clear := ui.ButtonBase().Style(s.Width(20), s.Height(20)).Style(s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
 					clear.Children(func() {
-						// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 						ui.Icon(icons.X).Style(s.Width(12), s.Height(12)).Style(s.TextColor(t.Ink3))
 					})
 					clear.OnClick(func() {
@@ -263,7 +236,6 @@ func (a *App) sideSearch(t theme.Tokens) {
 			})
 			return
 		}
-		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(name).Style(s.FontSize(theme.TextRow), s.FontWeight(500), s.TextColor(t.Ink3), s.MaxLines(1), s.Grow(1), s.Padding(8, 0))
 		// The calendar belongs to the task tab: that is the tab whose rows are
 		// the work, and the work is what the calendar counts.
@@ -271,10 +243,8 @@ func (a *App) sideSearch(t theme.Tokens) {
 			a.usageButton(t)
 		}
 		find := ui.ButtonBase().Style(s.Width(28), s.Height(28)).Style(s.Radius(theme.RadiusControl), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("filter"))
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		find = find.Style(s.Hover(s.Background(t.Hover2)))
 		find.Children(func() {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Icon(icons.Search).Key("rail-search-icon-idle").Style(s.Width(14), s.Height(14)).Style(s.TextColor(t.Ink3)).Style(flyTransition("rail-search-icon", 180, false))
 		})
 		find.OnClick(func() {
@@ -292,16 +262,11 @@ func (a *App) sideSearch(t theme.Tokens) {
 // where this window's own choices live.
 func (a *App) sideFooter(t theme.Tokens) {
 	ui.Column().Style(s.Width(s.Fill), s.Padding(8, 8, 12, 8), s.Gap(8)).Children(func() {
-		// TODO(mygo 1.0): .Style(s.Background(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
-		// TODO(mygo 1.0): .Style(s.Background(t.Hover2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		btn := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(32), s.Radius(theme.RadiusControl), s.Gap(8), s.Justify(s.Center), s.Align(s.Center), s.Background(t.Hover2), s.Cursor(s.CursorPointer))
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		btn = btn.Style(s.Hover(s.Background(t.Hover2), s.BorderWidth(1), s.BorderColor(t.LineStrong)))
 		btn.Children(func() {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Icon(icons.Gear).Style(s.Width(14), s.Height(14)).Style(s.TextColor(t.Ink))
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(i18n.T("settings")).Style(s.FontSize(theme.TextRow), s.FontWeight(500), s.TextColor(t.Ink))
 		})
 		btn.OnClick(a.toggleSettings)
@@ -316,11 +281,9 @@ func (a *App) projectsButton(t theme.Tokens) {
 	btn := ui.ButtonBase().Style(s.Width(22), s.Height(22)).Style(s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("projects"))
 	if a.projects.open {
 		color = t.Foreground
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		btn = btn.Style(s.Background(t.Secondary))
 	}
 	btn.Children(func() {
-		// TODO(mygo 1.0): .Style(s.TextColor(color)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Icon(icons.Folder).Style(s.Width(12), s.Height(12)).Style(s.TextColor(color))
 	})
 	btn.OnClick(a.toggleProjects)
@@ -333,11 +296,9 @@ func (a *App) usageButton(t theme.Tokens) {
 	btn := ui.ButtonBase().Style(s.Width(22), s.Height(22)).Style(s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("usage"))
 	if a.usage.open {
 		color = t.Foreground
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		btn = btn.Style(s.Background(t.Secondary))
 	}
 	btn.Children(func() {
-		// TODO(mygo 1.0): .Style(s.TextColor(color)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Icon(icons.Calendar).Style(s.Width(12), s.Height(12)).Style(s.TextColor(color))
 	})
 	btn.OnClick(a.toggleUsage)
@@ -360,8 +321,6 @@ func (a *App) railList(t theme.Tokens) {
 			a.taskFilterRow(t)
 			a.taskTableHead(t)
 		}
-		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
-		// TODO(mygo 1.0): .Style(s.Width(a.railW - 16)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		list := ui.List(withIndex(rows), func(r indexed[railRow]) int { return r.I }, func(r indexed[railRow], _ ui.ListRow) {
 			row := r.I
 			a.railRow(t, rows[row])
@@ -407,7 +366,6 @@ func railKey(row railRow) any {
 }
 
 func (a *App) railRow(t theme.Tokens, row railRow) {
-	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch row.kind {
 	case railGroup:
 		if row.section != "" {
@@ -415,19 +373,16 @@ func (a *App) railRow(t theme.Tokens, row railRow) {
 			return
 		}
 		ui.Row().Style(s.Width(s.Fill), s.Height(28), s.Padding(4, 8, 4, 8), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(row.label).Style(s.FontSize(theme.TextMicro), s.FontWeight(600), s.TextColor(t.Ink3))
 			if row.count > 0 {
 				// The count is what makes the group a table's heading rather
 				// than a label: it says how many rows are under it.
 				ui.Spacer()
-				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(itoa(row.count)).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.Opacity(0.8))
 			}
 		})
 	case railHint:
 		ui.Row().Style(s.Width(s.Fill), s.Height(32), s.Padding(0, 8), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(row.label).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink3), s.MaxLines(1))
 		})
 	case railTask:
@@ -447,12 +402,9 @@ func (a *App) railSectionRow(t theme.Tokens, row railRow) {
 		if row.open {
 			icon = icons.ChevronDown
 		}
-		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Icon(icon).Style(s.Width(12), s.Height(12)).Style(s.TextColor(t.Ink3))
-		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(row.label).Style(s.FontSize(theme.TextMicro), s.FontWeight(600), s.TextColor(t.Ink3))
 		ui.Spacer()
-		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(itoa(row.count)).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.Opacity(0.8))
 	})
 }
@@ -490,8 +442,6 @@ func (a *App) railChatRow(t theme.Tokens, row railRow) {
 	// hairline, the same way Beautiful UI lifts its selected record.
 	item := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(32), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Cursor(s.CursorPointer), s.Gap(8), s.Align(s.Center))
 	if active {
-		// TODO(mygo 1.0): .Border is an attribute now: put s.Border(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		item = item.Style(s.Background(t.Surface)).Style(s.BorderWidth(1), s.BorderColor(t.Line))
 	}
 	// A row that is not open reads dimmer, so the open one carries the eye.
@@ -514,17 +464,13 @@ func (a *App) railChatRow(t theme.Tokens, row railRow) {
 		}
 		// The title gives up width first: the time and the source badge are
 		// short and fixed, and a long title must not push them off the rail.
-		// TODO(mygo 1.0): .Style(s.TextColor(titleColor)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(title).Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.FontSize(theme.TextRow), s.FontWeight(500), s.TextColor(titleColor), s.MaxLines(1))
 		// The queued count is not repeated here: the chat's own status strip
 		// spells out what is waiting, and a rail row has one line to give.
 		if row.meta != "" {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(row.meta).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3))
 		}
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if when := relTime(a.now, row.at); when != "" {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(when).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3))
 		}
 		// One status per row, where the unread dot lives: a spinner while a turn
@@ -532,17 +478,14 @@ func (a *App) railChatRow(t theme.Tokens, row railRow) {
 		// The bridge's health names every chat at work; the open chat is also
 		// known here from its own live document, which covers a bridge that
 		// predates the field.
-		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case a.runningConvs[row.conv.ConversationID] ||
 			(row.conv.ConversationID == a.active && a.running()):
 			// The library's inline spinner is a 12px ring in ink, not a warning
 			// glyph: work in flight is a state, and an amber ring in a list reads
 			// as a problem.
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Spinner().Style(s.Width(12), s.Height(12)).Style(s.TextColor(t.Ink2)).Label(i18n.T("runningNow"))
 		case row.unread:
-			// TODO(mygo 1.0): .Style(s.Background(t.Brand)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Box().Style(s.Width(5), s.Height(5)).Style(s.Radius(3), s.Background(t.Brand))
 		}
 		ui.Box().Style(s.Width(14), s.Height(14)).Children(func() {
@@ -603,9 +546,7 @@ func (a *App) railSearchRow(t theme.Tokens, row railRow) {
 	item := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(42), s.Radius(theme.RadiusControl), s.Padding(4, 8), s.Cursor(s.CursorPointer), s.Align(s.Center))
 	item.Children(func() {
 		ui.Column().Style(s.Grow(1), s.Shrink(1), s.MinWidth(0), s.Gap(4)).Children(func() {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(row.label).Style(s.FontSize(theme.TextRow), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1))
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(row.snippet).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink3), s.MaxLines(1))
 		})
 	})

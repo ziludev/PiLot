@@ -107,8 +107,6 @@ func taskProgress(t theme.Tokens, children []api.TaskSubAgent) {
 					case stageRunning:
 						color = t.Warning
 					}
-					// TODO(mygo 1.0): .Style(s.Width(segment)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-					// TODO(mygo 1.0): .Style(s.Background(color)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Box().Style(s.Width(segment), s.Height(4), s.Radius(2), s.NoShrink(true), s.Background(color))
 				}
 			})
@@ -122,7 +120,6 @@ func taskProgress(t theme.Tokens, children []api.TaskSubAgent) {
 		case done == total:
 			color = t.Success
 		}
-		// TODO(mygo 1.0): .Style(s.TextColor(color)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(label).Style(s.Font(monoFont), s.FontSize(theme.TextFine), s.TextColor(color), s.MaxLines(1))
 	})
 }

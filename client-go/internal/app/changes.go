@@ -42,7 +42,6 @@ const (
 // monoFont is what the transcript's code blocks use; a diff is code.
 const monoFont = "SF Mono, Menlo, monospace"
 
-// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type changesPanel struct {
 	open   bool
 	conv   int
@@ -249,7 +248,6 @@ func (a *App) openChangeFile(path string) {
 	a.changes.lines = lines
 	a.changes.whole = false
 	a.changes.text, a.changes.textPath = nil, ""
-	// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 	a.invalidate()
 }
 
@@ -257,7 +255,6 @@ func (a *App) openChangeFile(path string) {
 // reading the text the first time it is asked for.
 func (a *App) showWholeFile(whole bool) {
 	a.changes.whole = whole
-	// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 	if whole && a.changes.openFile != "" && a.changes.textPath != a.changes.openFile {
 		a.loadFileText(a.changes.openFile)
 	}
@@ -300,18 +297,13 @@ func (a *App) applyFileText(convID int, path, text string, truncated bool, err e
 func (a *App) changesView(t theme.Tokens) {
 	// Shrinks on a narrow window: 260 of rail plus 460 of drawer would leave the
 	// transcript nothing at the window's smallest width.
-	// TODO(mygo 1.0): .Style(s.Border(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Style(s.Background(t.Surface)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Column().Style(s.Width(changesWidth), s.Shrink(1), s.MinWidth(300), s.Height(s.Fill), s.Radius(theme.RadiusWindow), s.BorderWidth(1), s.BorderColor(t.Line), s.Background(t.Surface), s.Overflow(s.Clip)).
 		Children(func() {
 			a.changesHeader(t)
 			a.changesTabs(t)
-			// TODO(mygo 1.0): .Style(s.Background(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Box().Style(s.Width(changesWidth), s.Height(1), s.Background(t.Line))
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.changes.failed != "" {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(12, 12)).Children(func() {
-					// TODO(mygo 1.0): .Style(s.TextColor(t.Destructive)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Text(a.changes.failed).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Destructive), s.MaxLines(4))
 				})
 			}
@@ -351,17 +343,13 @@ func (a *App) changesHeader(t theme.Tokens) {
 		if title == "" {
 			title = i18n.T("changesTab")
 		}
-		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(title).Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1))
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if branch := a.changes.branch; branch != "" {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(branch).Style(s.Font(monoFont), s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.MaxLines(1))
 		}
 		ui.Spacer()
 		refresh := ui.ButtonBase().Style(s.Width(20), s.Height(20)).Style(s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("refresh"))
 		refresh.Children(func() {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Icon(icons.RefreshCw).Style(s.Width(11), s.Height(11)).Style(s.TextColor(t.Ink3))
 		})
 		refresh.OnClick(func() {
@@ -374,13 +362,11 @@ func (a *App) changesHeader(t theme.Tokens) {
 		// already has open for everything else.
 		editor := ui.ButtonBase().Style(s.Width(20), s.Height(20)).Style(s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("openInEditor"))
 		editor.Children(func() {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Icon(icons.Code).Style(s.Width(11), s.Height(11)).Style(s.TextColor(t.MutedFg))
 		})
 		editor.OnClick(func() { a.OpenInEditor() })
 		close := ui.ButtonBase().Style(s.Width(20), s.Height(20)).Style(s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
 		close.Children(func() {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text("×").Style(s.FontSize(theme.TextTitle), s.TextColor(t.MutedFg))
 		})
 		close.OnClick(func() { a.changes.open = false })
@@ -392,26 +378,21 @@ func (a *App) changesFileHead(t theme.Tokens, title string) {
 	ui.Row().Style(s.Width(s.Fill), s.Height(32), s.Padding(0, 12), s.Gap(8), s.Align(s.Center)).Children(func() {
 		back := ui.ButtonBase().Style(s.Height(20), s.Radius(theme.RadiusChip), s.Padding(0, 8), s.Cursor(s.CursorPointer))
 		back.Children(func() {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(i18n.T("back")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg))
 		})
 		back.OnClick(func() {
 			a.changes.openFile, a.changes.lines = "", nil
 		})
-		// TODO(mygo 1.0): .Style(s.TextColor(t.Foreground)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
 		ui.Text(title).Key("change-head:"+title).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Foreground), s.MaxLines(1), s.Grow(1)).Style(flyTransition("change-file:"+title, 240, true)).
 			ContentTransition(ui.ContentTransition{Morph: true})
 		// A file has text behind it; the patch is what the drawer opened on, so
 		// the switch back and forth is always offered here.
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.changes.openFile != "" {
 			for index, label := range [2]string{i18n.T("changesPatch"), i18n.T("changesWhole")} {
 				at, text := index == 1, label
 				on := a.changes.whole == at
 				btn := ui.ButtonBase().Style(s.Height(20), s.Radius(theme.RadiusChip), s.Padding(0, 8), s.Cursor(s.CursorPointer))
 				if on {
-					// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 					btn = btn.Style(s.Background(t.Secondary))
 				}
 				btn.Children(func() {
@@ -419,7 +400,6 @@ func (a *App) changesFileHead(t theme.Tokens, title string) {
 					if on {
 						color, weight = t.Foreground, 600
 					}
-					// TODO(mygo 1.0): .Style(s.TextColor(color)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Text(text).Style(s.FontSize(theme.TextMicro), s.FontWeight(s.Weight(weight)), s.TextColor(color), s.MaxLines(1))
 				})
 				btn.OnClick(func() { a.showWholeFile(at) })
@@ -431,17 +411,14 @@ func (a *App) changesFileHead(t theme.Tokens, title string) {
 // fileTextView is the file itself, numbered: a patch beside it says what
 // changed, and the numbers are what a person quotes back to the agent.
 func (a *App) fileTextView(t theme.Tokens) {
-	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch {
 	case a.changes.textBusy && a.changes.text == nil:
 		ui.Column().Style(s.Width(s.Fill), s.Padding(12, 12)).Children(func() {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(i18n.T("loading")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.MutedFg))
 		})
 		return
 	case len(a.changes.text) == 0:
 		ui.Column().Style(s.Width(s.Fill), s.Padding(12, 12)).Children(func() {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(i18n.T("fileEmpty")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.MutedFg), s.MaxLines(2))
 		})
 		return
@@ -452,7 +429,6 @@ func (a *App) fileTextView(t theme.Tokens) {
 		gutter = 3
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Padding(0, 8), s.Grow(1)).Children(func() {
-		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
 		ui.List(withIndex(lines), func(r indexed[string]) int { return r.I }, func(r indexed[string], _ ui.ListRow) {
 			row := r.I
 			// The number lives in the same string as the line: a text laid out
@@ -463,23 +439,18 @@ func (a *App) fileTextView(t theme.Tokens) {
 			// line are trimmed away, which would leave the numbers hugging the
 			// file's own indentation.
 			number = strings.Repeat("\u2007", gutter-len(number)) + number
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Foreground)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(number+"  "+lines[row]).
 				Style(s.Font(monoFont), s.FontSize(theme.TextMicro), s.TextColor(t.Foreground), s.MaxLines(1), s.Padding(0, 4))
 		}).Style(s.Grow(1), s.Width(changesWidth-16))
 	})
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.changes.textCut {
-		// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(i18n.T("fileTruncated")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg), s.Padding(4, 12))
 	}
 }
 
 func (a *App) changesBody(t theme.Tokens) {
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(a.changes.files) == 0 {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(12, 12)).Children(func() {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(i18n.T("changesNone")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.MutedFg), s.MaxLines(2))
 		})
 		return
@@ -489,27 +460,20 @@ func (a *App) changesBody(t theme.Tokens) {
 		// with no name over it is a column the reader has to decode. Its metrics
 		// are Records Table's: 35 tall, 12.5 at 500, the second ink.
 		ui.Row().Style(s.Width(s.Fill), s.Height(35), s.Padding(0, 12), s.Gap(8), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(i18n.T("changeFiles")).Style(s.FontSize(theme.TextRow), s.FontWeight(500), s.TextColor(t.Ink2), s.Grow(1))
 			a.countResizeHandle(t)
-			// TODO(mygo 1.0): .Style(s.Width(a.countColWidth())) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Row().Style(s.Width(func() float32 { return a.countColWidth() }), s.Justify(s.End)).Children(func() {
-				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(i18n.T("changeStat")).Style(s.FontSize(theme.TextRow), s.FontWeight(500), s.TextColor(t.Ink2), s.MaxLines(1))
 			})
 		})
-		// TODO(mygo 1.0): .Style(s.Background(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
-		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
 		ui.List(withIndex(a.changes.files), func(r indexed[protocol.FileChange]) int { return r.I }, func(r indexed[protocol.FileChange], _ ui.ListRow) {
 			row := r.I
 			a.changeFileRow(t, a.changes.files[row])
 		}).Style(s.Grow(1), s.Width(changesWidth-24))
 	})
 	a.changesTotals(t)
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.changes.truncated {
-		// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(i18n.T("changesTruncated")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg), s.Padding(4, 12))
 	}
 }
@@ -563,19 +527,14 @@ func (a *App) changesTotals(t theme.Tokens) {
 		added += file.Added
 		removed += file.Removed
 	}
-	// TODO(mygo 1.0): .Style(s.Background(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
-	// TODO(mygo 1.0): .Style(s.Background(t.Inset)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Row().Style(s.Width(s.Fill), s.Height(35), s.Padding(0, 12), s.Gap(8), s.Align(s.Center), s.Background(t.Inset)).Children(func() {
-		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(i18n.TF("changeSum", map[string]any{"files": len(a.changes.files)})).
 			Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(t.Ink2), s.Grow(1), s.MaxLines(1))
 		if added > 0 {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Green)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text("+"+strconv.Itoa(added)).Style(s.FontSize(theme.TextRow), s.TextColor(t.Green))
 		}
 		if removed > 0 {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Red)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text("−"+strconv.Itoa(removed)).Style(s.FontSize(theme.TextRow), s.TextColor(t.Red))
 		}
 	})
@@ -584,25 +543,18 @@ func (a *App) changesTotals(t theme.Tokens) {
 func (a *App) changeFileRow(t theme.Tokens, file protocol.FileChange) {
 	// A Records Table cell is 35 tall with 8 of side padding, 13 at 500.
 	row := ui.Row().Style(s.Width(s.Fill), s.Height(35), s.Gap(8), s.Padding(0, 8), s.Align(s.Center), s.Cursor(s.CursorPointer))
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	row = row.Style(s.Hover(s.Background(t.Hover)))
 	row.Children(func() {
-		// TODO(mygo 1.0): .Style(s.TextColor(changeColor(t, file.Status))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(changeLetter(file.Status)).Style(s.FontSize(theme.TextRow), s.FontWeight(500), s.TextColor(changeColor(t, file.Status)), s.Width(12))
-		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
 		ui.Text(file.Path).Key("change-row:"+file.Path).Style(s.FontSize(theme.TextBody), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1), s.Grow(1)).Style(flyTransition("change-file:"+file.Path, 240, true)).
 			ContentTransition(ui.ContentTransition{Morph: true})
-		// TODO(mygo 1.0): .Style(s.Width(a.countColWidth())) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		counts := ui.Row().Style(s.Width(func() float32 { return a.countColWidth() }), s.Gap(4), s.Justify(s.End)).Children(func() {
 			// Added and removed are two facts, not a fraction: the colour says
 			// which is which without a slash between them.
 			if file.Added > 0 {
-				// TODO(mygo 1.0): .Style(s.TextColor(t.Green)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text("+"+strconv.Itoa(file.Added)).Style(s.FontSize(theme.TextRow), s.TextColor(t.Green), s.MaxLines(1))
 			}
 			if file.Removed > 0 {
-				// TODO(mygo 1.0): .Style(s.TextColor(t.Red)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text("−"+strconv.Itoa(file.Removed)).Style(s.FontSize(theme.TextRow), s.TextColor(t.Red), s.MaxLines(1))
 			}
 		})
@@ -615,26 +567,21 @@ func (a *App) changeFileRow(t theme.Tokens, file protocol.FileChange) {
 // diffView is the patch itself: one line per row, colour by what the line does.
 // The list virtualises, because a re-generated lock file is thousands of lines.
 func (a *App) diffView(t theme.Tokens) {
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(a.changes.lines) == 0 {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(12, 12)).Children(func() {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(i18n.T("diffNone")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.MutedFg), s.MaxLines(2))
 		})
 		return
 	}
 	lines := a.changes.lines
 	ui.Column().Style(s.Width(s.Fill), s.Padding(0, 8), s.Grow(1)).Children(func() {
-		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
 		ui.List(withIndex(lines), func(r indexed[string]) int { return r.I }, func(r indexed[string], _ ui.ListRow) {
 			row := r.I
 			// Diff Table tints the row under the pointer, so a long patch can be
 			// read across without following the line with a fingertip.
 			line := ui.Row().Style(s.Width(s.Fill), s.Padding(0, 4), s.Radius(2))
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			line = line.Style(s.Hover(s.Background(t.Hover)))
 			line.Children(func() {
-				// TODO(mygo 1.0): .Style(s.TextColor(diffColor(t, lines[row]))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(lines[row]).Style(s.Font(monoFont), s.FontSize(theme.TextMicro), s.TextColor(diffColor(t, lines[row])), s.MaxLines(0))
 			})
 		}).Style(s.Grow(1), s.Width(changesWidth-16))

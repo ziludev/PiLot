@@ -27,7 +27,6 @@ const avatarSize = 26
 // avatarView draws the bot's face at the given size, square with soft corners so
 // it reads as an icon rather than a photo.
 func (a *App) avatarView(size float32) {
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if avatar == nil {
 		bitmap, err := ui.DecodeBitmapScaled(avatarPNG, int(size)*2)
 		if err != nil {
@@ -42,9 +41,7 @@ func (a *App) avatarView(size float32) {
 // this process may read, and an initial is honest where a logo would be
 // decoration.
 func (a *App) userAvatarView(t theme.Tokens, size float32) {
-	// TODO(mygo 1.0): .Style(s.Background(t.Secondary)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Box().Style(s.Width(size), s.Height(size)).Style(s.Radius(size/4), s.Background(t.Secondary), s.Justify(s.Center), s.Align(s.Center)).Children(func() {
-		// TODO(mygo 1.0): .Style(s.TextColor(t.SecondFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(userInitial()).Style(s.FontSize(size*0.5), s.FontWeight(600), s.TextColor(t.SecondFg))
 	})
 }

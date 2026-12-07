@@ -232,16 +232,9 @@ func (a *App) renameDialog(t theme.Tokens) {
 	if !a.rename.open {
 		return
 	}
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.rename.open in a *ui.Signal and pass it
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
 	ui.Dialog(a.bindBool(&a.rename.open), func(panel ui.Element) {
-		// TODO(mygo 1.0): .Style(style.Background(t.Popover)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Style(style.Border(t.Border)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Column().Style(style.Width(300), style.Padding(16), style.Gap(12), style.Radius(theme.Radius), style.Background(t.Popover), style.BorderWidth(1), style.BorderColor(t.Border)).Children(func() {
-			// TODO(mygo 1.0): .Style(style.TextColor(t.Foreground)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(i18n.T("rename")).Style(style.FontSize(theme.TextRow), style.FontWeight(600), style.TextColor(t.Foreground))
-			// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.rename.text in a *ui.Signal and pass it
-			// TODO(mygo 1.0): .Style(style.Background(t.SidebarAccent)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.TextInput(a.bindStr(&a.rename.text)).Style(style.FontSize(theme.TextRow), style.Height(30), style.Padding(0, 8), style.Radius(theme.RadiusChip), style.Background(t.SidebarAccent))
 			ui.Row().Style(style.Width(style.Fill), style.Justify(style.End), style.Gap(8)).Children(func() {
 				a.dialogButton(t, i18n.T("cancel"), false, func() {
@@ -260,11 +253,8 @@ func (a *App) dialogButton(t theme.Tokens, label string, primary bool, onClick f
 	if primary {
 		// The one blue thing in a dialog is the answer it wants: ink reads as
 		// another piece of text at button size.
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		button = button.Style(style.Background(t.Brand))
 	} else {
-		// TODO(mygo 1.0): .Border is an attribute now: put s.Border(…) in the element's Style, given a signal or a function of the state
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		button = button.Style(style.Background(t.Field)).Style(style.BorderWidth(1), style.BorderColor(t.LineSoft))
 	}
 	button.Children(func() {
@@ -272,7 +262,6 @@ func (a *App) dialogButton(t theme.Tokens, label string, primary bool, onClick f
 		if primary {
 			colour, weight = style.RGBA(255, 255, 255, 1), 600
 		}
-		// TODO(mygo 1.0): .Style(style.TextColor(colour)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(label).Style(style.FontSize(theme.TextSmall), style.FontWeight(style.Weight(weight)), style.TextColor(colour))
 	})
 	button.OnClick(onClick)

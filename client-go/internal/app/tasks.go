@@ -190,7 +190,6 @@ func (a *App) railTaskRow(t theme.Tokens, row railRow) {
 	// the amount right-aligned in tabular figures, and one pill for the state.
 	item := ui.ButtonBase().Style(style.Width(style.Fill), style.Height(44), style.Radius(theme.RadiusControl), style.Padding(4, 8), style.Cursor(style.CursorPointer), style.Gap(12), style.Align(style.Center)).
 		OnClick(func() { a.openTaskDetail(row.task.ID) })
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	item = item.Style(style.Hover(style.Background(t.Hover)))
 	// The ⋯ belongs to the row under the pointer and to the task at work — the
 	// one a reader is looking for a stop on. Its space is kept either way, so a
@@ -222,21 +221,15 @@ func (a *App) railTaskRow(t theme.Tokens, row railRow) {
 			// A running task gets a spinner rather than a glyph: the badge is
 			// 24 points of answer to "is anything happening".
 			if row.task.State == "working" || row.task.State == "running" {
-				// TODO(mygo 1.0): .Style(style.TextColor(t.Brand)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Spinner().Style(style.Width(13), style.Height(13)).Style(style.TextColor(t.Brand))
 				return
 			}
-			// TODO(mygo 1.0): .Style(style.TextColor(tone.color)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Icon(tone.icon).Style(style.Width(14), style.Height(14)).Style(style.TextColor(tone.color))
 		})
 		ui.Column().Style(style.Grow(1), style.Gap(4)).Children(func() {
-			// TODO(mygo 1.0): .Style(style.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
 			ui.Text(name).Key("task-row-title:"+itoa(row.task.ID)).Style(style.FontSize(theme.TextBody), style.FontWeight(500), style.TextColor(t.Ink), style.MaxLines(1)).Style(flyTransition("task-title:"+itoa(row.task.ID), 240, true)).
 				ContentTransition(ui.ContentTransition{Morph: true})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if sub != "" {
-				// TODO(mygo 1.0): .Style(style.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(sub).Style(style.FontSize(theme.TextMicro), style.TextColor(t.Ink3), style.MaxLines(1))
 			}
 		})
@@ -257,9 +250,7 @@ func (a *App) railTaskRow(t theme.Tokens, row railRow) {
 // pill 22 tall — the shape TaskRows uses instead of a second text line.
 func taskStatePill(t theme.Tokens, state string) {
 	tone := taskTone(t, state)
-	// TODO(mygo 1.0): .Style(style.Background(tone.tint)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Row().Style(style.Height(22), style.Padding(0, 8), style.Radius(11), style.Align(style.Center), style.Background(tone.tint)).Children(func() {
-		// TODO(mygo 1.0): .Style(style.TextColor(tone.color)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(taskStateLabel(state)).Style(style.FontSize(theme.TextSmall), style.FontWeight(500), style.TextColor(tone.color), style.MaxLines(1))
 	})
 }
@@ -308,15 +299,11 @@ func (a *App) taskTableFoot(t theme.Tokens) {
 			working++
 		}
 	}
-	// TODO(mygo 1.0): .Style(style.Background(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(t.Line))
-	// TODO(mygo 1.0): .Style(style.Background(t.Inset)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Row().Style(style.Width(style.Fill), style.Height(30), style.Padding(0, 8), style.Gap(8), style.Align(style.Center), style.Background(t.Inset)).Children(func() {
-		// TODO(mygo 1.0): .Style(style.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(i18n.TF("taskSum", map[string]any{"n": len(a.tasks)})).
 			Style(style.FontSize(theme.TextSmall), style.FontWeight(500), style.TextColor(t.Ink2), style.Grow(1), style.MaxLines(1))
 		if working > 0 {
-			// TODO(mygo 1.0): .Style(style.TextColor(t.Brand)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(itoa(working)+" "+i18n.T("groupWorking")).Style(style.FontSize(theme.TextMicro), style.TextColor(t.Brand), style.MaxLines(1))
 		}
 	})
@@ -349,7 +336,6 @@ func (a *App) taskFilterRow(t theme.Tokens) {
 	if a.railW <= taskSegNarrow {
 		perRow = 2
 	}
-	// TODO(mygo 1.0): .Style(style.Background(t.Hover)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	track := ui.Column().Style(style.Width(style.Fill), style.Padding(4), style.Gap(4), style.Radius(theme.RadiusControl), style.Background(t.Hover))
 	track.Children(func() {
 		for start := 0; start < len(segments); start += perRow {
@@ -369,12 +355,9 @@ func (a *App) taskTableHead(t theme.Tokens) {
 	ui.Column().Style(style.Width(style.Fill)).Children(func() {
 		// Records Table's header row: 35 tall, 12.5 at 500 in the second ink.
 		ui.Row().Style(style.Width(style.Fill), style.Height(35), style.Padding(0, 12), style.Align(style.Center), style.Gap(8)).Children(func() {
-			// TODO(mygo 1.0): .Style(style.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(i18n.T("tasks")).Style(style.Grow(1), style.FontSize(theme.TextRow), style.FontWeight(500), style.TextColor(t.Ink2), style.MaxLines(1))
-			// TODO(mygo 1.0): .Style(style.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(i18n.T("taskNextRun")).Style(style.FontSize(theme.TextRow), style.FontWeight(500), style.TextColor(t.Ink2), style.MaxLines(1))
 		})
-		// TODO(mygo 1.0): .Style(style.Background(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(t.Line))
 	})
 }
@@ -387,9 +370,7 @@ func (a *App) taskSegmentRow(t theme.Tokens, segments []taskSegment) {
 			segment := segment
 			active := a.taskFilter == segment.state
 			btn := ui.ButtonBase().Style(style.Grow(1), style.Height(24), style.Radius(theme.RadiusChip), style.Justify(style.Center), style.Align(style.Center), style.Cursor(style.CursorPointer))
-			// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 			if active {
-				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 				btn = btn.Style(style.Background(t.Surface))
 			} else {
 				btn = btn.Style(style.Hover(style.Background(t.Hover2)))
@@ -400,7 +381,6 @@ func (a *App) taskSegmentRow(t theme.Tokens, segments []taskSegment) {
 				if active {
 					color, weight = t.Ink, 600
 				}
-				// TODO(mygo 1.0): .Style(style.TextColor(color)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(segment.label).Style(style.FontSize(theme.TextMicro), style.FontWeight(style.Weight(weight)), style.TextColor(color), style.MaxLines(1))
 			})
 			btn.OnClick(func() {

@@ -156,18 +156,13 @@ const timelineSep = " · "
 // timelineView draws the drawer: one heading per day, one line per event, the
 // clock at the left edge so the column of times can be read as a column.
 func (a *App) timelineView(t theme.Tokens) {
-	// TODO(mygo 1.0): .Style(s.Border(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Style(s.Background(t.Surface)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Column().Style(s.Width(timelineWidth), s.Shrink(1), s.MinWidth(280), s.Height(s.Fill), s.Radius(theme.RadiusWindow), s.BorderWidth(1), s.BorderColor(t.Line), s.Background(t.Surface), s.Overflow(s.Clip)).
 		Children(func() {
 			a.timelineHeader(t)
-			// TODO(mygo 1.0): .Style(s.Background(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Box().Style(s.Width(timelineWidth), s.Height(1), s.Background(t.Line))
 			events := a.timelineEvents()
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(events) == 0 {
 				ui.Box().Style(s.Padding(16, 16)).Children(func() {
-					// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Text(i18n.T("timelineEmpty")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink3), s.MaxLines(3))
 				})
 				return
@@ -180,14 +175,11 @@ func (a *App) timelineHeader(t theme.Tokens) {
 	// DragWindow: the drawer sits at the top too, so its header drags as well.
 	ui.Row().Style(s.Width(s.Fill), s.Height(48), s.Padding(0, 12), s.Align(s.Center), s.Gap(8)).
 		DragWindow().Children(func() {
-		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Icon(icons.Clock).Style(s.Width(13), s.Height(13)).Style(s.TextColor(t.Ink3))
-		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(i18n.T("timeline")).Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1))
 		ui.Spacer()
 		closeBtn := ui.ButtonBase().Style(s.Width(20), s.Height(20)).Style(s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("close"))
 		closeBtn.Children(func() {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Icon(icons.X).Style(s.Width(12), s.Height(12)).Style(s.TextColor(t.Ink3))
 		})
 		closeBtn.OnClick(func() { a.tl.open = false })
@@ -201,11 +193,9 @@ func (a *App) timelineList(t theme.Tokens, events []timelineEvent) {
 	list.Children(func() {
 		lastDay := ""
 		for _, event := range events {
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if day := dayKey(event.at); day != "" && day != lastDay {
 				lastDay = day
 				ui.Row().Style(s.Width(s.Fill), s.Height(26), s.Padding(4, 4, 0, 4), s.Align(s.End)).Children(func() {
-					// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Text(dayLabel(event.at)).Style(s.FontSize(theme.TextMicro), s.FontWeight(600), s.TextColor(t.Ink3), s.MaxLines(1))
 				})
 			}
@@ -220,18 +210,13 @@ func (a *App) timelineList(t theme.Tokens, events []timelineEvent) {
 // one is how a reader gets from "when" to "which".
 func (a *App) timelineRow(t theme.Tokens, event timelineEvent) {
 	row := ui.ButtonBase().Style(s.Width(s.Fill), s.Padding(4, 4), s.Gap(8), s.Align(s.Start), s.Radius(theme.RadiusChip), s.Cursor(s.CursorPointer))
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	row = row.Style(s.Hover(s.Background(t.Field)))
 	row.Children(func() {
-		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(clockTime(event.at)).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.MaxLines(1))
-		// TODO(mygo 1.0): .Style(s.Background(timelineTone(t, event.kind))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(timelineTone(t, event.kind)), s.Margin(5, 0, 0, 0))
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(event.label).Style(s.FontSize(theme.TextRow), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1))
 			if event.detail != "" {
-				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(event.detail).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink3), s.MaxLines(2))
 			}
 		})

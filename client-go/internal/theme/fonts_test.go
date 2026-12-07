@@ -24,7 +24,6 @@ func TestGeistAndCJK(t *testing.T) {
 	render := func(s string) *image.RGBA {
 		tt := ui.NewTester(func() {
 			Apply(Light())
-			// TODO(mygo 1.0): .TextColor(Light().Foreground) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(s).Style(style.Font(FontForWindow()), style.FontSize(20), style.TextColor(Light().Foreground))
 		}, 60, 40)
 		tt.Frame()

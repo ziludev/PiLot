@@ -236,7 +236,6 @@ type App struct {
 	stageOpen bool
 }
 
-// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type viewModel struct {
 	railList   *ui.ListElement[indexed[railRow], int]
 	threadList *ui.ListElement[threadRow, string]
@@ -1399,7 +1398,6 @@ func (a *App) View() {
 		t := theme.Use(a.dark)
 		// ⌘K is the way in: the window has more verbs than fit on a rail, and a
 		// reader who knows the name of a chat should not have to hunt for it.
-		// TODO(mygo 1.0): c.OnWindowShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown
 		ui.Shortcut(ui.Super, ui.KeyK, a.openPalette)
 		ui.Shortcut(ui.Super, ui.KeyP, a.openFiles)
 		ui.Shortcut(ui.Super|ui.Shift, ui.KeyE, a.exportMarkdown)

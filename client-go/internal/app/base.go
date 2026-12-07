@@ -23,7 +23,6 @@ import (
 func (a *App) baseChip(t theme.Tokens) {
 	ui.Row().Style(s.Height(20), s.Padding(0, 4), s.Gap(4), s.Align(s.Center)).
 		Tooltip(i18n.T("baseTooltip")).Children(func() {
-		// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(i18n.TF("baseChip", map[string]any{"branch": a.changes.base})).
 			Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg), s.MaxLines(1))
 	})

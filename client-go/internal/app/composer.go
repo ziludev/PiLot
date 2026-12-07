@@ -45,16 +45,12 @@ func (a *App) composerCard(t theme.Tokens) {
 		a.prefs.setDraft(a.active, a.draft)
 	}
 	a.syncMentions()
-	// TODO(mygo 1.0): .Style(style.Border(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): .Style(style.Background(t.Surface)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
 	card := ui.Column().Key("composer-card").Style(style.Width(style.Fill), style.Padding(8), style.Radius(theme.RadiusWindow), style.BorderWidth(1), style.BorderColor(t.Line), style.Background(t.Surface), style.Gap(8)).Style(flyTransition("bottom-bar", 220, false))
 	card.Children(func() {
 		a.attachmentChips(t)
 		a.mentionList(t)
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.End), style.Gap(4)).Children(func() {
 			a.attachButton(t)
-			// TODO(mygo 1.0): ui.TextAreaBase takes a signal in 1.0, not a pointer: keep a.draft in a *ui.Signal and pass it
 			input := ui.TextArea(a.bindStr(&a.draft)).Lines(1, 8).
 				Placeholder(i18n.T("composerPlaceholder"))
 			input.Style(style.Grow(1), style.MinHeight(22), style.FontSize(theme.TextBody))
@@ -155,7 +151,6 @@ func (a *App) historyForward() bool {
 // pasteImage attaches a screenshot from the clipboard; text pastes through.
 func (a *App) pasteImage() bool {
 	c := ui.Current()
-	// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
 	data := c.Clipboard().Data(transfer.PNG)
 	if len(data.Items()) == 0 {
 		return false
@@ -173,10 +168,8 @@ func (a *App) attachmentChips(t theme.Tokens) {
 		return
 	}
 	ui.Row().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
-		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i := range a.draftImage {
 			index := i
-			// TODO(mygo 1.0): .Style(style.Background(t.Field)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			chip := ui.Row().Style(style.Gap(4), style.Align(style.Center), style.Height(26), style.Padding(4), style.Radius(theme.RadiusChip), style.Background(t.Field))
 			chip.Children(func() {
 				if bitmap := a.draftImage[index].bitmap(); bitmap != nil {
@@ -184,7 +177,6 @@ func (a *App) attachmentChips(t theme.Tokens) {
 				}
 				remove := ui.ButtonBase().Style(style.Width(20), style.Height(20)).Style(style.Radius(5), style.Justify(style.Center), style.Align(style.Center), style.Cursor(style.CursorPointer)).Tooltip(i18n.T("removeImage"))
 				remove.Children(func() {
-					// TODO(mygo 1.0): .Style(style.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Icon(icons.X).Style(style.Width(9), style.Height(9)).Style(style.TextColor(t.MutedFg))
 				})
 				remove.OnClick(func() {
@@ -200,10 +192,8 @@ func (a *App) attachmentChips(t theme.Tokens) {
 // hover, and the file picker behind it.
 func (a *App) attachButton(t theme.Tokens) {
 	button := ui.ButtonBase().Style(style.Width(28), style.Height(28)).Style(style.Radius(theme.RadiusControl), style.Justify(style.Center), style.Align(style.Center), style.Cursor(style.CursorPointer)).Tooltip(i18n.T("attachImage"))
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	button = button.Style(style.Hover(style.Background(t.Hover)))
 	button.Children(func() {
-		// TODO(mygo 1.0): .Style(style.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Icon(icons.Plus).Style(style.Width(16), style.Height(16)).Style(style.TextColor(t.Ink3))
 	})
 	button.OnClick(a.attachImages)
@@ -218,7 +208,6 @@ func (a *App) sendButton(t theme.Tokens) {
 	if ready {
 		back, ink = t.Ink, t.Surface
 	}
-	// TODO(mygo 1.0): .Style(style.Background(back)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	button := ui.ButtonBase().Style(style.Width(28), style.Height(28)).Style(style.Radius(theme.RadiusControl), style.Justify(style.Center), style.Align(style.Center), style.Cursor(style.CursorPointer), style.Background(back))
 	label := i18n.T("send")
 	if running {
@@ -226,12 +215,9 @@ func (a *App) sendButton(t theme.Tokens) {
 	}
 	button = button.Tooltip(label)
 	button.Children(func() {
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if running {
-			// TODO(mygo 1.0): .Style(style.TextColor(ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Icon(icons.Square).Style(style.Width(11), style.Height(11)).Style(style.TextColor(ink))
 		} else {
-			// TODO(mygo 1.0): .Style(style.TextColor(ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Icon(icons.ArrowUp).Style(style.Width(16), style.Height(16)).Style(style.TextColor(ink))
 		}
 	})
@@ -247,23 +233,17 @@ func (a *App) sendButton(t theme.Tokens) {
 // the question as its heading, the answers as a quiet pair at the foot. The
 // click that decides is the only loud thing on it.
 func (a *App) approvalCard(t theme.Tokens, approval protocol.PendingApproval, more int) {
-	// TODO(mygo 1.0): .Style(style.Background(t.Surface)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-	// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
 	card := ui.Column().Key("approval-card").Style(style.Width(style.Fill), style.Radius(theme.Radius), style.Background(t.Surface), style.Shadow(style.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: 0, Color: style.RGBA(0, 0, 0, 0.10)}), style.Padding(16), style.Gap(12)).Style(flyTransition("bottom-bar", 220, false))
 	card.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
-			// TODO(mygo 1.0): .Style(style.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(i18n.TF("approvalTitle", map[string]any{"tool": approval.Tool})).
 				Style(style.Grow(1), style.FontSize(theme.TextTitle), style.FontWeight(500), style.TextColor(t.Ink), style.MaxLines(1))
 			if more > 0 {
-				// TODO(mygo 1.0): .Style(style.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(i18n.TF("morePending", map[string]any{"n": more})).
 					Style(style.FontSize(theme.TextMicro), style.TextColor(t.Ink3))
 			}
 		})
-		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if summary := approvalSummary(approval); summary != "" {
-			// TODO(mygo 1.0): .Style(style.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(summary).Style(style.FontSize(theme.TextBody), style.TextColor(t.Ink2), style.MaxLines(3))
 		}
 		ui.Row().Style(style.Width(style.Fill), style.Justify(style.End), style.Gap(8)).Children(func() {
@@ -281,12 +261,9 @@ func (a *App) approvalCard(t theme.Tokens, approval protocol.PendingApproval, mo
 // keeps the grant per conversation, either for this risk class or, with `all`,
 // for every class that does not destroy data.
 func (a *App) approvalSessionButton(t theme.Tokens, callID, label string, decide func(string)) {
-	// TODO(mygo 1.0): .Style(style.Background(t.Surface)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	button := ui.ButtonBase().Style(style.Height(28), style.Padding(0, 12), style.Radius(theme.RadiusControl), style.Justify(style.Center), style.Align(style.Center), style.Cursor(style.CursorPointer), style.Background(t.Surface))
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	button = button.Style(style.Hover(style.Background(t.Hover)))
 	button.Children(func() {
-		// TODO(mygo 1.0): .Style(style.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(label).Style(style.FontSize(theme.TextRow), style.TextColor(t.Ink2))
 	})
 	button.OnClick(func() { decide(callID) })
@@ -297,12 +274,9 @@ func (a *App) approvalButton(t theme.Tokens, label string, primary bool, callID 
 	if primary {
 		// Allow is the answer the card exists to ask for, so it is the one accent
 		// thing on it; deny is a ghost button that only tints on hover.
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		button = button.Style(style.Background(t.Brand))
 	} else {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		button = button.Style(style.Background(t.Surface))
-		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 		button = button.Style(style.Hover(style.Background(t.Hover)))
 	}
 	if a.busy[callID] {
@@ -313,7 +287,6 @@ func (a *App) approvalButton(t theme.Tokens, label string, primary bool, callID 
 		if primary {
 			color = style.RGBA(255, 255, 255, 1)
 		}
-		// TODO(mygo 1.0): .Style(style.TextColor(color)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(label).Style(style.FontSize(theme.TextRow), style.FontWeight(500), style.TextColor(color))
 	})
 	button.OnClick(func() { a.decide(callID, approved) })
@@ -338,7 +311,6 @@ func (a *App) usageChip(t theme.Tokens) {
 	if th == nil || th.usage == nil || th.usage.Turns == 0 {
 		return
 	}
-	// TODO(mygo 1.0): .Style(style.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	ui.Text(compactCost(th.usage.Cost)+" · "+compactTokens(int64(th.usage.Tokens))+" tok").
 		Style(style.FontSize(theme.TextMicro), style.TextColor(t.Ink3), style.MaxLines(1), style.Padding(0, 4)).
 		Tooltip(i18n.TF("usageTurns", map[string]any{"n": th.usage.Turns}))

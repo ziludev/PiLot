@@ -20,7 +20,6 @@ import (
 	"pilot/internal/theme"
 )
 
-// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 // extPanel is the list and the one write in flight. conv is the chat the rows
 // were read for: a switch flips for a chat, so an answer for another chat is
 // stale and dropped.
@@ -151,42 +150,31 @@ func (a *App) extensionsBody(t theme.Tokens) {
 			}
 		}
 		ui.Row().Style(s.Height(22), s.Padding(0, 4), s.Gap(8), s.Align(s.Center)).Children(func() {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(itoa(len(a.ext.items))).Style(s.FontSize(theme.TextMicro), s.FontWeight(600), s.TextColor(t.Ink3))
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(i18n.T("extEnabledCount")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3))
 			ui.Spacer()
 			// on/total: the number that matters is how much of it this chat gets.
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(itoa(on)+"/"+itoa(len(a.ext.items))).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3))
 			reload := ui.ButtonBase().Style(s.Width(20), s.Height(20)).Style(s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("refresh"))
 			reload.Children(func() {
-				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Icon(icons.RefreshCw).Style(s.Width(11), s.Height(11)).Style(s.TextColor(t.Ink3))
 			})
 			reload.OnClick(func() { a.loadExtensions() })
 		})
-		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case a.ext.failed != "":
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Red)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(a.ext.failed).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Red), s.Padding(4, 4), s.MaxLines(3))
 			return
 		case a.ext.conv == 0:
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(i18n.T("extNoChat")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.Padding(4, 4), s.MaxLines(3))
 			return
 		case a.ext.busy && len(a.ext.items) == 0:
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(i18n.T("loading")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.Padding(4, 4))
 			return
 		case len(a.ext.items) == 0:
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(i18n.T("extNone")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.Padding(4, 4), s.MaxLines(3))
 			return
 		}
-		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
-		// TODO(mygo 1.0): .Style(s.Width(a.railW - 16)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.List(withIndex(lines), func(r indexed[extLine]) int { return r.I }, func(r indexed[extLine], _ ui.ListRow) {
 			index := r.I
 			line := lines[index]
@@ -210,9 +198,7 @@ func (a *App) extensionGroup(t theme.Tokens, label string) {
 	}
 	ui.Row().Style(s.Width(s.Fill), s.Height(28), s.Padding(4, 8, 4, 8), s.Gap(8), s.Align(s.Center)).
 		Children(func() {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(label).Style(s.FontSize(theme.TextMicro), s.FontWeight(600), s.TextColor(t.Ink3))
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(itoa(count)).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.Opacity(0.8))
 		})
 }
@@ -220,7 +206,6 @@ func (a *App) extensionGroup(t theme.Tokens, label string) {
 // extensionRow is one extension: its name, what it brings, and the switch.
 func (a *App) extensionRow(t theme.Tokens, row protocol.Extension) {
 	line := ui.Row().Style(s.Width(s.Fill), s.Height(40), s.Padding(4, 8), s.Gap(8), s.Align(s.Center), s.Radius(theme.RadiusControl))
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	if row.Fixed == "" {
 		line = line.Style(s.Hover(s.Background(t.Hover)))
 	}
@@ -230,13 +215,11 @@ func (a *App) extensionRow(t theme.Tokens, row protocol.Extension) {
 			nameColor = t.Ink3
 		}
 		ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
-			// TODO(mygo 1.0): .Style(s.TextColor(nameColor)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(row.Name).Style(s.FontSize(theme.TextRow), s.FontWeight(500), s.TextColor(nameColor), s.MaxLines(1))
 			detail := itoa(len(row.Tools)) + i18n.T("extTools")
 			if len(row.Tools) == 0 {
 				detail = i18n.T("extNoTools")
 			}
-			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(detail).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.MaxLines(1))
 		})
 		if row.Fixed != "" {
@@ -253,20 +236,15 @@ func (a *App) extensionSwitch(t theme.Tokens, on, busy bool, onClick func()) {
 	track := ui.ButtonBase().Style(s.Width(30), s.Height(18), s.Radius(9), s.Padding(4), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("extToggleTip"))
 	justify := s.Start
 	if on {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		track = track.Style(s.Background(t.Brand))
 		justify = s.End
 	} else {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		track = track.Style(s.Background(t.LineStrong))
 	}
 	if busy {
-		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
 		track = track.Style(s.Opacity(0.5))
 	}
-	// TODO(mygo 1.0): .Justify is an attribute now: put s.Justify(…) in the element's Style, given a signal or a function of the state
 	track.Style(s.Justify(justify)).Children(func() {
-		// TODO(mygo 1.0): .Style(s.Background(t.Surface)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Box().Style(s.Width(14), s.Height(14)).Style(s.Radius(7), s.Background(t.Surface))
 	})
 	if !busy {

@@ -85,28 +85,18 @@ func (a *App) usageDialog(t theme.Tokens) {
 	if !a.usage.open {
 		return
 	}
-	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.usage.open in a *ui.Signal and pass it
-	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
 	ui.Dialog(a.bindBool(&a.usage.open), func(panel ui.Element) {
-		// TODO(mygo 1.0): .Style(s.Background(t.Surface)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-		// TODO(mygo 1.0): .Style(s.Border(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Column().Style(s.Width(460), s.Padding(16), s.Gap(12), s.Radius(theme.RadiusWindow), s.Background(t.Surface), s.BorderWidth(1), s.BorderColor(t.Line), s.Shadow(s.BoxShadow{X: 0, Y: 12, Blur: 40, Spread: 0, Color: s.RGBA(0, 0, 0, 0.22)})).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
-				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(i18n.T("usage")).Style(s.FontSize(theme.TextTitle), s.FontWeight(600), s.TextColor(t.Ink), s.Grow(1))
 				start, _ := usageWindow(a.now)
-				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(start.Format("01-02")+" – "+a.now.Format("01-02")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3))
 			})
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.usage.failed != "" {
-				// TODO(mygo 1.0): .Style(s.TextColor(t.Destructive)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(a.usage.failed).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Destructive), s.MaxLines(3))
 			}
-			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.usage.days == nil {
 				if a.usage.busy {
-					// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 					ui.Text(i18n.T("loading")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink3))
 				}
 				return
@@ -150,7 +140,6 @@ func (a *App) usageGrid(t theme.Tokens) {
 				case 4:
 					label = i18n.T("weekdayFri")
 				}
-				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 				ui.Text(label).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.Height(cellSize))
 			}
 		})
@@ -170,13 +159,11 @@ func (a *App) usageGrid(t theme.Tokens) {
 // usageCell is one day: empty when nothing was spent, and four steps of the
 // accent color up to the heaviest day in the window.
 func (a *App) usageCell(t theme.Tokens, date time.Time, cost float64, ok bool, peak float64) {
-	// TODO(mygo 1.0): .Style(s.Background(t.Field)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	cell := ui.Box().Style(s.Width(cellSize), s.Height(cellSize), s.Radius(3), s.Background(t.Field))
 	switch {
 	case !ok || cost <= 0:
 		// Nothing spent, or nothing sampled: the quiet square says both.
 	case peak <= 0:
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		cell = cell.Style(s.Background(blend(t.Surface, t.Brand, 0.2)))
 	default:
 		share := cost / peak
@@ -192,7 +179,6 @@ func (a *App) usageCell(t theme.Tokens, date time.Time, cost float64, ok bool, p
 		// The shade is mixed rather than layered with alpha: a translucent
 		// square over a popover loses its definition on a photo wallpaper, and
 		// the whole point of the grid is telling one square from another.
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
 		cell = cell.Style(s.Background(blend(t.Surface, t.Brand, level)))
 	}
 	// The day's number is in the tooltip rather than on the square: at 11 points
@@ -226,9 +212,7 @@ func (a *App) usageTotals(t theme.Tokens) {
 
 func (a *App) usageStat(t theme.Tokens, label, value string) {
 	ui.Column().Style(s.Gap(4)).Children(func() {
-		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(label).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3))
-		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 		ui.Text(value).Style(s.FontSize(theme.TextSmall), s.FontWeight(600), s.TextColor(t.Ink))
 	})
 }
