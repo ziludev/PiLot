@@ -70,10 +70,17 @@ func (a *App) bumpOne(sig *ui.Signal[int]) {
 func (a *App) rememberRailScroll() {
 	a.anchorRail, a.railAtEnd = -1, false
 	if l := a.vm.railList; l != nil {
-		if first, _ := l.Visible(); first > 0 {
+		// The list's scroll state is read as it stands, not followed: this is
+		// the position the build that replaces the list has to carry over.
+		first := ui.Untrack(func() int {
+			first, _ := l.Visible()
+			return first
+		})
+		atEnd := ui.Untrack(func() bool { return l.AtEnd() })
+		if first > 0 {
 			a.anchorRail = first
 		}
-		a.railAtEnd = l.AtEnd()
+		a.railAtEnd = atEnd
 	}
 }
 
@@ -92,10 +99,15 @@ func (a *App) restoreRailScroll() {
 func (a *App) rememberThreadScroll() {
 	a.anchorThread, a.threadAtEnd = -1, false
 	if l := a.vm.threadList; l != nil {
-		if first, _ := l.Visible(); first > 0 {
+		first := ui.Untrack(func() int {
+			first, _ := l.Visible()
+			return first
+		})
+		atEnd := ui.Untrack(func() bool { return l.AtEnd() })
+		if first > 0 {
 			a.anchorThread = first
 		}
-		a.threadAtEnd = l.AtEnd()
+		a.threadAtEnd = atEnd
 	}
 }
 
