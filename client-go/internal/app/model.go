@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -479,6 +480,9 @@ func (a *App) modelDialog(t theme.Tokens) {
 			if want := float32(len(rows) * modelRowSpan); want < height {
 				height = want
 			}
+			// Under a heading the provider is already said once, in the line above;
+			// a flat list of matches has no headings to say it, so each row does.
+			flat := strings.TrimSpace(a.pick.filter) != ""
 			ui.List(withIndex(rows), func(r indexed[pickRow]) int { return r.I }, func(r indexed[pickRow], _ ui.ListRow) {
 				i := r.I
 				row := rows[i]
@@ -487,7 +491,7 @@ func (a *App) modelDialog(t theme.Tokens) {
 					return
 				}
 				sel := matches[a.pick.sel]
-				a.modelRow(t, row.entry, row.entry.Provider == sel.Provider && row.entry.ID == sel.ID)
+				a.modelRow(t, row.entry, row.entry.Provider == sel.Provider && row.entry.ID == sel.ID, flat)
 			}).Style(s.Height(height))
 			a.levelSlider(t)
 		})
@@ -496,8 +500,12 @@ func (a *App) modelDialog(t theme.Tokens) {
 
 // modelRow is one candidate: what it is called, where it comes from, and what
 // it costs, since the last two are what decide between two similar names.
-func (a *App) modelRow(t theme.Tokens, entry protocol.ModelEntry, selected bool) {
-	row := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(30), s.Padding(0, 8), s.Radius(theme.RadiusControl), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer))
+//
+// The name is the part that gives way: SingleLine lets a row shrink it to an
+// ellipsis, where MaxLines(1) holds on to its widest word and pushes the price
+// out of the panel. The price keeps the width it needs either way.
+func (a *App) modelRow(t theme.Tokens, entry protocol.ModelEntry, selected, showProvider bool) {
+	row := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(30), s.Padding(0, 8), s.Radius(theme.RadiusControl), s.Gap(8), s.Cursor(s.CursorPointer))
 	if selected {
 		row = row.Style(s.Background(t.Field))
 	}
@@ -506,8 +514,8 @@ func (a *App) modelRow(t theme.Tokens, entry protocol.ModelEntry, selected bool)
 		if selected {
 			nameColor = t.Ink
 		}
-		ui.Text(clip(entry.Name, 34)).Style(s.FontSize(theme.TextRow), s.FontWeight(500), s.TextColor(nameColor), s.MaxLines(1))
-		ui.Text(modelMeta(entry)).Style(s.Grow(1), s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.MaxLines(1), s.TextAlign(s.End))
+		ui.Text(entry.Name).Style(s.Grow(1), s.FontSize(theme.TextRow), s.FontWeight(500), s.TextColor(nameColor), s.SingleLine(true))
+		ui.Text(modelMeta(entry, showProvider)).Style(s.NoShrink(true), s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.SingleLine(true), s.TextAlign(s.End))
 	})
 	chosen := entry
 	row.OnClick(func() { a.chooseModel(chosen) })
@@ -530,20 +538,34 @@ func (a *App) pickHeaderRow(t theme.Tokens, row pickRow) {
 	})
 }
 
-// modelMeta is the right-hand column: provider, context, price per million.
-func modelMeta(entry protocol.ModelEntry) string {
-	provider := entry.ProviderName
-	if provider == "" {
-		provider = entry.Provider
+// modelMeta is the right-hand column: provider (when the list has no headings
+// to say it), context, price per million.
+func modelMeta(entry protocol.ModelEntry, showProvider bool) string {
+	var parts []string
+	if showProvider {
+		provider := entry.ProviderName
+		if provider == "" {
+			provider = entry.Provider
+		}
+		parts = append(parts, provider)
 	}
-	meta := provider
 	if entry.ContextWindow > 0 {
-		meta += fmt.Sprintf(" · %dk", entry.ContextWindow/1000)
+		parts = append(parts, fmt.Sprintf("%dk", entry.ContextWindow/1000))
 	}
 	if entry.Cost.Input > 0 || entry.Cost.Output > 0 {
-		meta += fmt.Sprintf(" · $%g/$%g", entry.Cost.Input, entry.Cost.Output)
+		parts = append(parts, "$"+unitPrice(entry.Cost.Input)+"/$"+unitPrice(entry.Cost.Output))
 	}
-	return meta
+	return strings.Join(parts, " · ")
+}
+
+// unitPrice is a price per million as the panel says it: two decimals at most,
+// without the zeros nobody reads. The catalog carries six ($0.418306), and six
+// decimals of a displayed price are the width that pushes the row past the
+// panel.
+func unitPrice(v float64) string {
+	s := strconv.FormatFloat(v, 'f', 2, 64)
+	s = strings.TrimSuffix(strings.TrimRight(s, "0"), ".")
+	return s
 }
 
 // levelSlider is the thinking level of the chat's model: a slider with one stop

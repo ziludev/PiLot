@@ -11,7 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"pilot/internal/theme"
 
 	"pilot/internal/i18n"
 	"pilot/internal/protocol"
@@ -370,4 +373,79 @@ func TestModelPickerClickAwayCloses(t *testing.T) {
 	if a.model.ModelID != "claude-sonnet-4.5" {
 		t.Errorf("a dismissed picker changed the model: %v", a.model)
 	}
+}
+
+// TestModelPickerKeepsThePriceInsideThePanel: the catalog's prices carry six
+// decimals and one provider's name is long, so a row is as full as it ever
+// gets. The name gives way with an ellipsis; the price keeps every character,
+// since the price is half of what the row is chosen by.
+func TestModelPickerKeepsThePriceInsideThePanel(t *testing.T) {
+	i18n.Set(i18n.ZH)
+	a := fixtureApp(t, false)
+	a.model = &protocol.ModelRef{Provider: "magpie", ModelID: "glm-5.3"}
+	a.pick.open = true
+	a.pick.fetched = true
+	a.pick.catalog = []protocol.ModelEntry{
+		{Provider: "magpie", ProviderName: "Magpie (local proxy)", ID: "deepseek-v4.1-flash", Name: "DeepSeek-V4.1-Flash",
+			ContextWindow: 1048000, Cost: protocol.ModelCost{Input: 0.15, Output: 0.42}},
+		{Provider: "magpie", ProviderName: "Magpie (local proxy)", ID: "glm-5.3", Name: "难题给强模型，简单的给便宜模型",
+			ContextWindow: 1000000, Cost: protocol.ModelCost{Input: 1.19516, Output: 0.418306}},
+		{Provider: "magpie", ProviderName: "Magpie (local proxy)", ID: "glm-5.3-flashx", Name: "GLM-5.3-FlashX",
+			ContextWindow: 1000000, Cost: protocol.ModelCost{Input: 0.29879, Output: 0.1}},
+	}
+	tt := ui.NewTester(a.View, 1180, 820)
+	frame(a, tt)
+	// The dialog is 380 wide and centered; 12 of padding on each side.
+	const innerRight float32 = 1180/2 + 380/2 - 12
+	for i := range a.pick.catalog {
+		entry := a.pick.catalog[i]
+		meta := modelMeta(entry, false)
+		rect, ok := tt.Find(meta)
+		if !ok {
+			t.Fatalf("%q is not on screen whole; texts = %v", meta, tt.Texts())
+		}
+		if want := naturalWidth(t, meta); rect.W < want-0.5 {
+			t.Fatalf("%q was squeezed to %.1f of %.1f: the row ran out of room", meta, rect.W, want)
+		}
+		if right := rect.X + rect.W; right > innerRight+0.5 {
+			t.Fatalf("%q ends at %.1f, past the panel's %.1f", meta, right, innerRight)
+		}
+	}
+	// A filtered list has no headings, so each row names its provider, and the
+	// row is now too full for every name: the longest gives way, whole prices
+	// still fit.
+	a.pick.filter = "magpie"
+	frame(a, tt)
+	for i := range a.pick.catalog {
+		entry := a.pick.catalog[i]
+		meta := modelMeta(entry, true)
+		rect, ok := tt.Find(meta)
+		if !ok {
+			t.Fatalf("%q is not on screen whole when filtered; texts = %v", meta, tt.Texts())
+		}
+		if want := naturalWidth(t, meta); rect.W < want-0.5 {
+			t.Fatalf("%q was squeezed to %.1f of %.1f", meta, rect.W, want)
+		}
+	}
+	longest := a.pick.catalog[1].Name
+	if rect, ok := tt.Find(longest); ok && rect.W >= naturalWidth(t, longest)-0.5 {
+		t.Fatalf("the name %q kept %.1f and pushed the price out instead", longest, rect.W)
+	}
+}
+
+// naturalWidth measures what a string takes when nothing squeezes it: a row
+// sizes a text child to its content.
+func naturalWidth(t *testing.T, text string) float32 {
+	t.Helper()
+	tt := ui.NewTester(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Height(30)).Children(func() {
+			ui.Text(text).Style(style.FontSize(theme.TextMicro), style.SingleLine(true))
+		})
+	}, 1200, 60)
+	tt.Frame()
+	rect, ok := tt.Find(text)
+	if !ok {
+		t.Fatalf("%q did not draw on its own", text)
+	}
+	return rect.W
 }

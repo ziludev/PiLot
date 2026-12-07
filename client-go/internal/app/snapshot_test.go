@@ -403,12 +403,44 @@ func TestSnapshotModelPanel(t *testing.T) {
 	// Google is folded to a heading until it is asked for.
 	tt.Click("Google")
 	frame(a, tt)
-	for _, text := range []string{"Claude Sonnet 4.5 · high", "Gemini 2.5 Pro", "Anthropic · 200k · $3/$15", "思考", "high"} {
+	for _, text := range []string{"Claude Sonnet 4.5 · high", "Gemini 2.5 Pro", "200k · $3/$15", "思考", "high"} {
 		if !tt.HasText(text) {
 			t.Fatalf("missing %q; texts = %v", text, tt.Texts())
 		}
 	}
 	writePNG(t, "/tmp/clientv2-model.png", tt.Image())
+}
+
+// TestSnapshotModelPanelWide draws the picker with the bridge's own catalog:
+// one provider whose name is long, prices with six decimals, and a model named
+// after a sentence. The names give way, the prices stay whole.
+func TestSnapshotModelPanelWide(t *testing.T) {
+	i18n.Set(i18n.ZH)
+	a := fixtureApp(t, false)
+	mk := func(id, name string, ctx int, in, out float64) protocol.ModelEntry {
+		return protocol.ModelEntry{Provider: "magpie", ProviderName: "Magpie (local proxy)", ID: id, Name: name,
+			ContextWindow: ctx, Cost: protocol.ModelCost{Input: in, Output: out}}
+	}
+	a.model = &protocol.ModelRef{Provider: "magpie", ModelID: "glm-5.3"}
+	a.thinking = "high"
+	a.pick.open = true
+	a.pick.fetched = true
+	a.pick.catalog = []protocol.ModelEntry{
+		mk("deepseek-v4.1-flash", "DeepSeek-V4.1-Flash", 1048000, 0.15, 0.42),
+		mk("cheap", "难题给强模型，简单的给便宜模型", 1040000, 0.15, 0.42),
+		mk("deepseek-v4-pro", "DeepSeek V4 Pro", 1048000, 0, 0),
+		mk("glm-5.3", "GLM-5.3", 1000000, 1.19516, 0.418306),
+		mk("glm-5.3-flash", "GLM-5.3-Flash", 1000000, 0.1, 0.418306),
+		mk("glm-5.3-flashx", "GLM-5.3-FlashX", 1000000, 0.29879, 0.1),
+	}
+	tt := ui.NewTester(a.View, 1180, 820)
+	frame(a, tt)
+	for _, text := range []string{"1048k · $0.15/$0.42", "1000k · $1.2/$0.42", "1000k · $0.3/$0.1"} {
+		if !tt.HasText(text) {
+			t.Fatalf("missing %q; texts = %v", text, tt.Texts())
+		}
+	}
+	writePNG(t, "/tmp/clientv2-model-wide.png", tt.Image())
 }
 
 // TestSnapshotPalette draws ⌘K over the transcript: the field it comes from,
