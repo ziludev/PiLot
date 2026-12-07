@@ -28,6 +28,7 @@ import { batchingExtension } from "./batching.ts";
 import { rulesExtension } from "./rules.ts";
 import { ledgerExtension } from "./ledger.ts";
 import { HandoffDoc, handoffExtension, takeRequest } from "./handoff.ts";
+import { historyExtension } from "./history.ts";
 import { turnLogExtension } from "./turn-log.ts";
 import { alertReport, reportLine } from "./alerts.ts";
 import { retryPolicy } from "./availability.ts";
@@ -311,6 +312,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
   registry.install(rulesExtension);
   registry.install(ledgerExtension);
   registry.install(handoffExtension);
+  registry.install(historyExtension);
   registry.install(turnLogExtension);
   registry.install(subagentExtension);
   registry.install(projectExtension);

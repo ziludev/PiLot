@@ -41,7 +41,7 @@ scope 只用 "work"（项目/环境细节，注入时不出现）或 "chat"（�
 没有值得记的就输出 {"add":[]}。最多 8 条，每条不超过 80 字，一条只讲一件事：
 一份好的记忆读起来像一张索引卡（"X 报错 → 改 Y"），不是一段总结。`;
 
-function textOfEntry(model: unknown): string {
+export function textOfEntry(model: unknown): string {
   const messages = Array.isArray(model) ? (model as Array<Record<string, unknown>>) : [];
   const parts: string[] = [];
   for (const message of messages) {
