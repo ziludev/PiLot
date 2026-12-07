@@ -262,7 +262,7 @@ func (a *App) extensionSwitch(t theme.Tokens, on, busy bool, onClick func()) {
 	}
 	if busy {
 		// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-		track = track.Style(ui.LiveOpacity(0.5))
+		track = track.Style(s.Opacity(0.5))
 	}
 	// TODO(mygo 1.0): .Justify is an attribute now: put s.Justify(…) in the element's Style, given a signal or a function of the state
 	track.Style(s.Justify(justify)).Children(func() {

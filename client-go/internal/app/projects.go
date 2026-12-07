@@ -262,12 +262,9 @@ func (a *App) projectRow(t theme.Tokens, p protocol.Project) {
 	row := ui.Row().Style(s.Width(s.Fill), s.Height(38), s.Padding(0, 8), s.Radius(theme.RadiusChip), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer))
 	// The × only exists under the pointer, so a list of projects does not read
 	// as a list of delete buttons.
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	hovered := row.Hovered()
-	if hovered {
-		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
-		row = row.Style(s.Background(t.SidebarAccent))
-	}
+	hovered := ui.NewSignal(false)
+	row = row.Style(s.Hover(s.Background(t.SidebarAccent)))
+	row.OnHover(hovered.Set)
 	row.OnClick(func() { a.openProjectChat(p) })
 	row.Children(func() {
 		// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -291,16 +288,18 @@ func (a *App) projectRow(t theme.Tokens, p protocol.Project) {
 			ui.Icon(icons.Clock).Style(s.Width(10), s.Height(10)).Style(s.TextColor(t.MutedFg))
 			return
 		}
-		if !hovered {
-			return
-		}
-		forget := ui.ButtonBase().Style(s.Width(18), s.Height(18), s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).
-			Tooltip(i18n.T("projectForget"))
-		forget.Children(func() {
-			// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Text("×").Style(s.FontSize(theme.TextRow), s.TextColor(t.MutedFg))
+		ui.Dynamic(func() {
+			if !hovered.Get() {
+				return
+			}
+			forget := ui.ButtonBase().Style(s.Width(18), s.Height(18), s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).
+				Tooltip(i18n.T("projectForget"))
+			forget.Children(func() {
+				// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text("×").Style(s.FontSize(theme.TextRow), s.TextColor(t.MutedFg))
+			})
+			forget.OnClick(func() { a.removeProject(p) })
 		})
-		forget.OnClick(func() { a.removeProject(p) })
 	})
 }
 

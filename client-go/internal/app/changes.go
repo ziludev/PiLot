@@ -533,33 +533,11 @@ func (a *App) countColWidth() float32 {
 // countResizeHandle is the 12-point grab strip on the column's left edge —
 // Records Table's resize handle, and dragging left widens the column.
 func (a *App) countResizeHandle(t theme.Tokens) {
-	handle := ui.ButtonBase().Style(s.Width(12), s.Height(35), s.Cursor(s.CursorResizeColumn))
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	// TODO(mygo 1.0): Dragging() is gone: use .OnDragging(func(bool) { … })
-	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
-	if handle.Hovered() || handle.Dragging() {
-		handle = handle.Children(func() {
-			// TODO(mygo 1.0): .Style(s.Background(t.LineStrong)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
-			ui.Box().Style(s.Width(2), s.Height(s.Fill), s.Radius(1), s.Background(t.LineStrong))
-		})
-	}
-	// TODO(mygo 1.0): Dragging() is gone: use .OnDragging(func(bool) { … })
-	if handle.Dragging() {
-		if a.changes.dragFrom == 0 {
-			a.changes.dragFrom = a.countColWidth()
-		}
-		// TODO(mygo 1.0): DragOffset is gone: .Draggable(offset, options) writes the offset, a *ui.Signal[ui.Point]
-		width := a.changes.dragFrom - handle.DragOffset().X
-		if width < changeCountMin {
-			width = changeCountMin
-		}
-		if width > changeCountMax {
-			width = changeCountMax
-		}
-		a.changes.countW = width
-	} else if a.changes.dragFrom != 0 {
-		a.changes.dragFrom = 0
-	}
+	// TODO(mygo 1.0): the resize is not wired yet: it needs .Draggable(offset,
+	// ui.DraggableOptions{Axis: s.Horizontal}) with a *ui.Signal[ui.Point], and
+	// the column width has to be a signal for the drag to show frame by frame.
+	// The seam stays visible under the pointer until then.
+	ui.ButtonBase().Style(s.Width(12), s.Height(35), s.Cursor(s.CursorResizeColumn), s.Background(t.Line), s.Hover(s.Background(t.LineStrong)))
 }
 
 // changesTotals is the table's foot: how many files, and what they add up to.

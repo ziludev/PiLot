@@ -54,52 +54,43 @@ func flyTransition(match any, ms int, scaleContent bool) s.Attr {
 	}))
 }
 
-// bindStr is the signal a text field edits. The plain field stays the model:
-// typing writes the field, and a rebuild pushes the field back into the signal.
-type strBinding struct {
-	sig  *ui.Signal[string]
-	last string
+// bindRec keeps one signal and the field it stands for in step: the widget
+// writes the signal, the watch writes the field, and a field set elsewhere is
+// pushed back when the view asks for the signal again.
+type bindRec[T comparable] struct {
+	sig  *ui.Signal[T]
+	last T
 }
 
-func (a *App) bindStr(p *string) *ui.Signal[string] {
-	b := a.strBinds[p]
-	if b == nil {
-		b = &strBinding{sig: ui.NewSignal(*p), last: *p}
-		a.strBinds[p] = b
-		ui.Watch(func() string { return b.sig.Get() }, func(v, _ string) {
-			b.last = v
-			*p = v
-		})
+func bindGen[T comparable](a *App, p *T) *ui.Signal[T] {
+	if a.binds == nil {
+		a.binds = map[any]any{}
 	}
-	if *p != b.last {
-		b.last = *p
-		b.sig.Set(*p)
+	if v, ok := a.binds[p]; ok {
+		r := v.(*bindRec[T])
+		if *p != r.last {
+			r.last = *p
+			r.sig.Set(*p)
+		}
+		return r.sig
 	}
-	return b.sig
+	r := &bindRec[T]{sig: ui.NewSignal(*p), last: *p}
+	a.binds[p] = r
+	ui.Watch(func() T { return r.sig.Get() }, func(v, _ T) {
+		r.last = v
+		*p = v
+	})
+	return r.sig
 }
 
-// bindBool is bindStr for a bool flag a dialog opens on.
-type boolBinding struct {
-	sig  *ui.Signal[bool]
-	last bool
-}
+// bindStr is the signal a text field edits; the plain field stays the model.
+func (a *App) bindStr(p *string) *ui.Signal[string] { return bindGen(a, p) }
 
-func (a *App) bindBool(p *bool) *ui.Signal[bool] {
-	if a.boolBinds == nil {
-		a.boolBinds = map[*bool]*boolBinding{}
-	}
-	b := a.boolBinds[p]
-	if b == nil {
-		b = &boolBinding{sig: ui.NewSignal(*p), last: *p}
-		a.boolBinds[p] = b
-		ui.Watch(func() bool { return b.sig.Get() }, func(v, _ bool) {
-			b.last = v
-			*p = v
-		})
-	}
-	if *p != b.last {
-		b.last = *p
-		b.sig.Set(*p)
-	}
-	return b.sig
-}
+// bindBool is the signal a dialog opens on.
+func (a *App) bindBool(p *bool) *ui.Signal[bool] { return bindGen(a, p) }
+
+func (a *App) bindInt(p *int) *ui.Signal[int] { return bindGen(a, p) }
+
+func (a *App) bindFloat(p *float64) *ui.Signal[float64] { return bindGen(a, p) }
+
+func (a *App) bindTime(p *time.Time) *ui.Signal[time.Time] { return bindGen(a, p) }

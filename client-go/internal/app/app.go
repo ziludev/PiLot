@@ -40,11 +40,10 @@ type Config struct {
 // surface list, which the tail prober reads under mu, because probing every
 // chat is too much work to hand back to the frame.
 type App struct {
-	strBinds  map[*string]*strBinding
-	boolBinds map[*bool]*boolBinding
-	cfg       Config
-	api       *api.Client
-	win       *mygo.Window
+	binds map[any]any
+	cfg   Config
+	api   *api.Client
+	win   *mygo.Window
 	// windowGrew is the width this app has added to the window for the open
 	// drawer, so closing it gives back exactly that and no more.
 	windowGrew float32
@@ -1094,7 +1093,7 @@ func (a *App) selectConversation(convID int) {
 	a.stageStrip = nil
 	a.loadStages(convID)
 	a.histIndex = len(a.history)
-	a.vm.threadList.FollowEnd = true
+	a.vm.followEnd = true
 	a.focusComposer = true
 	a.stamp++
 	if a.watchConv != convID {

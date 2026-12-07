@@ -32,10 +32,10 @@ func (a *App) railView(t theme.Tokens) {
 	}
 	col.Children(func() {
 		edge := ui.Box().Style(s.Position(s.Absolute), s.Right(-3), s.Top(0), s.Width(6), s.Height(s.Fill), s.Cursor(s.CursorResizeEW))
-		// TODO(mygo 1.0): Dragged is gone: .OnPointer gets the moves of a press on the element (Kind ui.PointerMove, X and Y in its box) wherever the pointer goes; .Draggable(offset, ui.DraggableOptions{…}) moves it with a *ui.Signal[ui.Point]
-		if dx, _, held := edge.Dragged(); dx != 0 || a.dragging {
-			a.resizeRail(dx, held)
-		}
+		// TODO(mygo 1.0): dragging the seam is not wired yet: it needs
+		// .Draggable(offset, ui.DraggableOptions{Axis: s.Horizontal}) and a
+		// width that is a signal, so the column follows the pointer.
+		_ = edge
 		// The window hides its title bar, so this strip is the title bar: it is
 		// what the traffic lights sit over and what a press drags the window by.
 		ui.Box().Style(s.Height(titleBar)).DragWindow()
@@ -157,10 +157,11 @@ func (a *App) sideNav(t theme.Tokens) {
 // above the control, which is where the window's traffic lights are: a tip there
 // covers them and reads as a stray label over the window's own controls.
 func sideTip(t theme.Tokens, anchor ui.Element, label string) {
-	// TODO(mygo 1.0): ui.TooltipBase takes the tip's text in 1.0, which also names the anchor for assistive technology: ui.TooltipBase(anchor, text, fn)
-	ui.TooltipBase(anchor, func(tip ui.Element) {
-		tip.AttachTo(anchor, s.AnchorRight, s.AnchorLeft).MarginStart(8).
-			Padding(4, 8).Style(s.Radius(theme.RadiusChip)).Style(s.Background(t.TipBg)).Style(s.TextColor(t.TipFg))
+	// TODO(mygo 1.0): the tip sits above the anchor again, the library's own
+	// placement; the right-hand offset this had is not in the 1.0 API surface
+	// used here yet.
+	ui.TooltipBase(anchor, label, func(tip ui.Element) {
+		tip.Style(s.Padding(4, 8), s.Radius(theme.RadiusChip)).Style(s.Background(t.TipBg)).Style(s.TextColor(t.TipFg))
 		tip.Children(func() {
 			// TODO(mygo 1.0): .Style(s.TextColor(t.TipFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 			ui.Text(label).Style(s.FontSize(theme.TextSmall), s.FontWeight(500), s.TextColor(t.TipFg), s.MaxLines(1))
@@ -216,7 +217,6 @@ func (a *App) setRail(section railSection) {
 		a.loadExtensions()
 	}
 	a.stamp++
-	a.vm.railList.Selected = nil
 	a.invalidate()
 }
 
@@ -496,8 +496,9 @@ func (a *App) railChatRow(t theme.Tokens, row railRow) {
 	}
 	// The ⋯ belongs to the chat on screen and to the row under the pointer; its
 	// space is kept either way, so a title never jumps as the pointer crosses.
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	menuShown := active || item.Hovered()
+	// TODO(mygo 1.0): the ⋯ does not follow the pointer yet: it needs a hover
+	// signal and a ui.Dynamic around the button.
+	menuShown := active
 	item.Children(func() {
 		title := row.conv.Title
 		if title == "" {
@@ -561,19 +562,19 @@ func (a *App) railChatMenu(t theme.Tokens, conv protocol.Surface, at time.Time) 
 		if pinned {
 			pinLabel = i18n.T("unpin")
 		}
-		if m.Item(pinLabel).OnClick() {
+		m.Item(pinLabel).OnClick(func() {
 			a.post(event{kind: evPinChat, convID: conv.ConversationID, archived: !pinned})
-		}
-		if m.Item(i18n.T("rename")).OnClick() {
+		})
+		m.Item(i18n.T("rename")).OnClick(func() {
 			a.post(event{kind: evRenameChat, convID: conv.ConversationID})
-		}
+		})
 		label := i18n.T("archive")
 		if archived {
 			label = i18n.T("unarchive")
 		}
-		if m.Item(label).OnClick() {
+		m.Item(label).OnClick(func() {
 			a.post(event{kind: evArchiveChat, convID: conv.ConversationID, archived: !archived})
-		}
+		})
 	})
 }
 

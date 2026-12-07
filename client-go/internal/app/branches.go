@@ -408,7 +408,6 @@ func (a *App) workflowTargetRow(t theme.Tokens, label, key, value string) {
 			ui.Row().Style(s.Grow(1), s.Height(24), s.Radius(theme.RadiusChip), s.Padding(0, 8), s.Background(t.Field), s.BorderWidth(1), s.BorderColor(t.LineSoft), s.Align(s.Center)).Children(func() {
 				// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.changes.flowDraft in a *ui.Signal and pass it
 				field := ui.TextInput(a.bindStr(&a.changes.flowDraft))
-				field
 				field.Style(s.FontSize(theme.TextSmall), s.Height(20), s.Grow(1))
 				field.OnSubmit(func() { a.saveWorkflow(key) })
 			})

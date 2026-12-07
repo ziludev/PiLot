@@ -405,18 +405,18 @@ func (a *App) taskDetailDialog(t theme.Tokens) {
 			if a.detail.editing {
 				ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
 					// TODO(mygo 1.0): ui.Segmented takes a signal in 1.0, not a pointer: keep a.detail.freq in a *ui.Signal and pass it
-					ui.Segmented(&a.detail.freq,
+					ui.Segmented(a.bindInt(&a.detail.freq),
 						i18n.T("freqDaily"), i18n.T("freqWeekdays"),
 						i18n.T("freqWeekly"), i18n.T("freqEvery"))
 					ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
 						if a.detail.freq == 3 {
 							// TODO(mygo 1.0): ui.NumberInput takes a signal in 1.0, not a pointer: keep a.detail.every in a *ui.Signal and pass it
-							ui.NumberInput(&a.detail.every, 1, 24, 1)
+							ui.NumberInput(a.bindFloat(&a.detail.every), 1, 24, 1)
 							// TODO(mygo 1.0): .Style(style.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 							ui.Text(i18n.T("freqHours")).Style(style.FontSize(theme.TextSmall), style.TextColor(t.Ink3))
 						} else {
 							// TODO(mygo 1.0): ui.TimeInput takes a signal in 1.0, not a pointer: keep a.detail.at in a *ui.Signal and pass it
-							ui.TimeInput(&a.detail.at)
+							ui.TimeInput(a.bindTime(&a.detail.at))
 						}
 						ui.Row().Style(style.Grow(1))
 						a.dialogButton(t, i18n.T("save"), true, func() {

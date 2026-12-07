@@ -7,8 +7,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
+	"github.com/egoist/mygo/ui/syntax"
 
 	"pilot/internal/i18n"
 	"pilot/internal/icons"
@@ -71,34 +71,34 @@ func (a *App) transcriptMarkdown(t theme.Tokens) *markdown.Options {
 // rather than GitHub's, so a block does not arrive in red and purple on a page
 // of blue and grey. Kinds the palette has nothing to say about keep their
 // default weight, which is why the base is a fresh Theme and not DefaultTheme.
-func codeTheme(t theme.Tokens) *editor.Theme {
-	ct := &editor.Theme{Background: t.Inset, Text: t.Ink}
-	set := func(kind editor.TokenKind, color style.Color) {
-		ct.Tokens[kind] = editor.TokenStyle{Color: color}
+func codeTheme(t theme.Tokens) *markdown.CodeColors {
+	cc := &markdown.CodeColors{Text: t.Ink}
+	set := func(kind syntax.TokenKind, color style.Color) {
+		cc.Tokens[kind] = markdown.TokenStyle{Color: color}
 	}
-	set(editor.TokenKeyword, t.Brand)
-	set(editor.TokenOperator, t.Ink2)
-	set(editor.TokenType, t.Orange)
-	set(editor.TokenFunction, t.Ink)
-	set(editor.TokenMeta, t.Orange)
-	set(editor.TokenProperty, t.Ink)
-	set(editor.TokenConstant, t.Orange)
-	set(editor.TokenNumber, t.Orange)
-	set(editor.TokenAttribute, t.Orange)
-	set(editor.TokenString, t.Green)
-	set(editor.TokenEscape, t.Orange)
-	set(editor.TokenRegexp, t.Green)
-	set(editor.TokenTag, t.Brand)
-	set(editor.TokenComment, t.Ink3)
-	set(editor.TokenHeading, t.Ink)
-	set(editor.TokenLink, t.Brand)
-	set(editor.TokenCode, t.Ink)
-	set(editor.TokenInserted, t.Green)
-	set(editor.TokenDeleted, t.Red)
-	set(editor.TokenInvalid, t.Red)
-	ct.Tokens[editor.TokenComment].Italic = true
-	ct.Tokens[editor.TokenHeading].Bold = true
-	return ct
+	set(syntax.TokenKeyword, t.Brand)
+	set(syntax.TokenOperator, t.Ink2)
+	set(syntax.TokenType, t.Orange)
+	set(syntax.TokenFunction, t.Ink)
+	set(syntax.TokenMeta, t.Orange)
+	set(syntax.TokenProperty, t.Ink)
+	set(syntax.TokenConstant, t.Orange)
+	set(syntax.TokenNumber, t.Orange)
+	set(syntax.TokenAttribute, t.Orange)
+	set(syntax.TokenString, t.Green)
+	set(syntax.TokenEscape, t.Orange)
+	set(syntax.TokenRegexp, t.Green)
+	set(syntax.TokenTag, t.Brand)
+	set(syntax.TokenComment, t.Ink3)
+	set(syntax.TokenHeading, t.Ink)
+	set(syntax.TokenLink, t.Brand)
+	set(syntax.TokenCode, t.Ink)
+	set(syntax.TokenInserted, t.Green)
+	set(syntax.TokenDeleted, t.Red)
+	set(syntax.TokenInvalid, t.Red)
+	cc.Tokens[syntax.TokenComment].Italic = true
+	cc.Tokens[syntax.TokenHeading].Bold = true
+	return cc
 }
 
 // mdCache is the last Markdown options built for a theme, with the tokens they
@@ -313,8 +313,8 @@ func (a *App) dayRow(t theme.Tokens, row threadRow) {
 // not mistaken for the agent's.
 func (a *App) userRow(t theme.Tokens, row threadRow) {
 	outer := ui.Row().Style(style.Width(style.Fill), style.Justify(style.End), style.Padding(8, 0), style.Gap(12), style.Align(style.Start))
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	hovered := outer.Hovered()
+	hovered := ui.NewSignal(false)
+	outer.OnHover(hovered.Set)
 	outer.Children(func() {
 		ui.Column().Style(style.MaxWidth(560), style.Gap(4)).Children(func() {
 			// The user's turn is a filled bubble in the same recessed tone as an
@@ -341,8 +341,8 @@ func (a *App) userRow(t theme.Tokens, row threadRow) {
 // not to a card.
 func (a *App) assistantRow(t theme.Tokens, row threadRow) {
 	outer := ui.Row().Style(style.Width(style.Fill), style.Padding(8, 0), style.Gap(12), style.Align(style.Start))
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	hovered := outer.Hovered()
+	hovered := ui.NewSignal(false)
+	outer.OnHover(hovered.Set)
 	outer.Children(func() {
 		if row.lead {
 			a.avatarView(avatarSize)
@@ -697,20 +697,13 @@ func (a *App) stepOutput(t theme.Tokens, step step) {
 	// TODO(mygo 1.0): .Style(style.Background(t.Inset)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	// TODO(mygo 1.0): .Style(style.Border(t.LineSoft)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
 	box := ui.Column().Style(style.Width(style.Fill), style.Gap(4), style.Padding(8, 8), style.Radius(theme.RadiusChip), style.Background(t.Inset), style.BorderWidth(1), style.BorderColor(t.LineSoft))
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	hovered := box.Hovered()
+	box = box.Group()
 	box.Children(func() {
 		// Held at the corner rather than in the flow: a copy button that takes a
 		// line of its own would be bigger than most outputs here.
 		copyBtn := ui.ButtonBase().Style(style.Position(style.Absolute), style.Top(3), style.Right(4), style.Width(18), style.Height(18), style.Radius(4), style.Cursor(style.CursorPointer)).Tooltip(i18n.T("copy")).
 			Label(i18n.T("copy") + " " + step.label)
-		if hovered {
-			// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-			copyBtn = copyBtn.Style(ui.LiveOpacity(1))
-		} else {
-			// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-			copyBtn = copyBtn.Style(ui.LiveOpacity(0.4))
-		}
+		copyBtn = copyBtn.Style(style.Opacity(0.4), style.GroupHover(style.Opacity(1)))
 		copyBtn.OnClick(func() { a.copyText(step.out) })
 		copyBtn.Children(func() {
 			// TODO(mygo 1.0): .Style(style.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
@@ -849,8 +842,9 @@ func (a *App) loaderGrid(t theme.Tokens) {
 			})
 		}
 	})
-	// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
-	c.After(60 * time.Millisecond)
+	// TODO(mygo 1.0): 1.0 runs fn later instead of asking for a frame: the
+	// loader still needs its phase to be a signal to move again.
+	c.After(60*time.Millisecond, func() { a.invalidate() })
 }
 
 func absInt(v int) int {

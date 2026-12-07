@@ -152,7 +152,7 @@ func (a *App) historyForward() bool {
 func (a *App) pasteImage() bool {
 	c := ui.Current()
 	// TODO(mygo 1.0): c.Services is gone: take c := ui.Current() before a goroutine starts and change signals in c.Post
-	data := c.Services().ReadClipboardData(transfer.PNG)
+	data := c.Clipboard().Data(transfer.PNG)
 	if len(data.Items()) == 0 {
 		return false
 	}

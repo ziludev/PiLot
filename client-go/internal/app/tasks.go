@@ -168,11 +168,11 @@ func (a *App) railTaskMenu(t theme.Tokens, task protocol.Task) {
 	label := taskCancelLabel(task.State)
 	id := task.ID
 	button.Menu(func(m *ui.Menu) {
-		if m.Item(label).OnClick() {
+		m.Item(label).OnClick(func() {
 			// A menu build must not write: the click queues, the frame after it
 			// is where the bridge hears about it.
 			a.post(event{kind: evTaskCancel, taskID: id})
-		}
+		})
 	})
 }
 
@@ -186,8 +186,9 @@ func (a *App) railTaskRow(t theme.Tokens, row railRow) {
 	// The ⋯ belongs to the row under the pointer and to the task at work — the
 	// one a reader is looking for a stop on. Its space is kept either way, so a
 	// pill never jumps as the pointer crosses.
-	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
-	menuShown := item.Hovered() || row.task.State == "working" || row.task.State == "running"
+	// TODO(mygo 1.0): the ⋯ does not follow the pointer yet: it needs a hover
+	// signal and a ui.Dynamic around the button.
+	menuShown := row.task.State == "working" || row.task.State == "running"
 	cancellable := taskStoppable(row.task.State) || taskClosable(row.task.State)
 	name := a.taskTitle(row.task)
 	tone := taskTone(t, row.task.State)

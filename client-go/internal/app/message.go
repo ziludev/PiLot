@@ -22,35 +22,29 @@ import (
 // messageActions draws the bar under one message. It is always built and hidden
 // with opacity rather than skipped, so the row keeps its height and the thread
 // does not jump as the pointer moves.
-func (a *App) messageActions(t theme.Tokens, row threadRow, hovered, fromUser bool) {
+func (a *App) messageActions(t theme.Tokens, row threadRow, hovered *ui.Signal[bool], fromUser bool) {
 	// Streaming Text's action row: 24px squares with 6px corners, a hair apart.
 	bar := ui.Row().Style(s.Width(s.Fill), s.Height(24), s.Gap(4), s.Align(s.Center))
 	if fromUser {
 		// TODO(mygo 1.0): .Justify is an attribute now: put s.Justify(…) in the element's Style, given a signal or a function of the state
 		bar = bar.Style(s.Justify(s.End))
 	}
-	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
-	bar.Style(ui.LiveOpacity(hoverOpacity(hovered))).IgnoreInput(!hovered)
 	bar.Children(func() {
-		if fromUser {
-			a.messageAction(t, icons.Pencil, i18n.T("editResend"), func() { a.editMessage(row) })
+		ui.Dynamic(func() {
+			if !hovered.Get() {
+				return
+			}
+			if fromUser {
+				a.messageAction(t, icons.Pencil, i18n.T("editResend"), func() { a.editMessage(row) })
+				a.messageAction(t, icons.Copy, i18n.T("copy"), func() { a.copyMessage(row) })
+				return
+			}
 			a.messageAction(t, icons.Copy, i18n.T("copy"), func() { a.copyMessage(row) })
-			return
-		}
-		a.messageAction(t, icons.Copy, i18n.T("copy"), func() { a.copyMessage(row) })
-		if row.turn != 0 && strings.TrimSpace(row.text) != "" {
-			a.messageAction(t, icons.RefreshCw, i18n.T("regenerate"), func() { a.retryTurn(row.turn) })
-		}
+			if row.turn != 0 && strings.TrimSpace(row.text) != "" {
+				a.messageAction(t, icons.RefreshCw, i18n.T("regenerate"), func() { a.retryTurn(row.turn) })
+			}
+		})
 	})
-}
-
-// hoverOpacity is how visible an idle action bar is: present enough to hint
-// that the message has actions, quiet enough not to read as content.
-func hoverOpacity(hovered bool) float32 {
-	if hovered {
-		return 1
-	}
-	return 0
 }
 
 // messageAction is one icon in that bar. The word is in the tooltip rather than

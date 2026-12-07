@@ -380,7 +380,7 @@ func (a *App) memoryProposal(t theme.Tokens) {
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Padding(0, 12), s.Grow(1)).Children(func() {
 		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
-		ui.List(withIndex(a.mem.sugg), func(r indexed[suggestion]) int { return r.I }, func(r indexed[suggestion], _ ui.ListRow) {
+		ui.List(withIndex(a.mem.sugg), func(r indexed[protocol.MemorySuggestion]) int { return r.I }, func(r indexed[protocol.MemorySuggestion], _ ui.ListRow) {
 			row := r.I
 			a.memoryPick(t, row)
 		}).Style(s.Grow(1), s.Width(memWidth-24))

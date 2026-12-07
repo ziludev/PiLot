@@ -441,13 +441,12 @@ func (a *App) modelDialog(t theme.Tokens) {
 		a.pick.closed = map[string]bool{}
 	}
 	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep a.pick.open in a *ui.Signal and pass it
-	ui.DialogBase(&a.pick.open, func(backdrop, panel ui.Element) {
+	ui.DialogBase(a.bindBool(&a.pick.open), func(backdrop, panel ui.Element) {
 		// A quarter-dark window rather than the modal's 40%: the list is small and the
 		// message behind it is often what the choice is about.
 		backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.28)))
 		panel.Style(s.Width(380)).Style(s.Padding(12)).Style(s.Radius(theme.RadiusWindow)).Style(s.Gap(8)).
-			Border(1, t.Line).Style(s.Background(t.Surface)).
-			Shadow(0, 12, 40, 0, s.RGBA(0, 0, 0, 0.22)).Children(func() {
+			Style(s.BorderWidth(1), s.BorderColor(t.Line)).Style(s.Background(t.Surface), s.Shadow(s.BoxShadow{Blur: 40, Y: 12, Color: s.RGBA(0, 0, 0, 0.22)})).Children(func() {
 			// The filter is a field of its own: a modal whose only input is
 			// invisible looks like a list that answers nothing.
 			// TODO(mygo 1.0): .Style(s.Background(t.Field)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
