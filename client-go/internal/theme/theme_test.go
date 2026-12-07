@@ -5,6 +5,7 @@ import (
 	"os"
 	"testing"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -13,11 +14,11 @@ import (
 // Apply is what ends up on screen, not the values it was handed.
 func frame(t *testing.T, dark bool) *ui.Tester {
 	t.Helper()
-	tt := ui.NewTester(func(c *ui.Context) {
-		tk := Current(c)
-		Apply(c, tk)
-		ui.Column(c).Fill().Children(func() {
-			ui.Text(c, "PiLot").FontSize(13)
+	tt := ui.NewTester(func() {
+		tk := Current()
+		Apply(tk)
+		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+			ui.Text("PiLot").Style(s.FontSize(13))
 		})
 	}, 200, 120)
 	tt.SetDark(dark)
@@ -47,7 +48,7 @@ func savePNG(t *testing.T, tt *ui.Tester, dark bool) {
 func TestBackgroundFollowsAppearance(t *testing.T) {
 	cases := []struct {
 		dark bool
-		want ui.Color
+		want s.Color
 	}{
 		{false, Light().Background},
 		{true, Dark().Background},
@@ -97,11 +98,11 @@ func TestAccentIsPrimary(t *testing.T) {
 		if dark {
 			tk = Dark()
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			v := Current(c)
-			Apply(c, v)
-			ui.Column(c).Fill().Padding(20).Children(func() {
-				ui.PrimaryButton(c, "Send")
+		tt := ui.NewTester(func() {
+			v := Current()
+			Apply(v)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
+				ui.PrimaryButton("Send")
 			})
 		}, 240, 120)
 		tt.SetDark(dark)
@@ -128,12 +129,12 @@ func TestBorderComesFromTokens(t *testing.T) {
 		if dark {
 			tk = Dark()
 		}
-		tt := ui.NewTester(func(c *ui.Context) {
-			v := Current(c)
-			Apply(c, v)
-			ui.Row(c).Fill().Children(func() {
-				ui.Divider(c)
-				ui.Text(c, "after")
+		tt := ui.NewTester(func() {
+			v := Current()
+			Apply(v)
+			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				ui.Divider()
+				ui.Text("after")
 			})
 		}, 120, 120)
 		tt.SetDark(dark)
@@ -149,7 +150,7 @@ func TestBorderComesFromTokens(t *testing.T) {
 }
 
 // composite blends a with alpha over an opaque background.
-func composite(a, bg ui.Color) ui.Color { return Composite(a, bg) }
+func composite(a, bg s.Color) s.Color { return Composite(a, bg) }
 
 // near tolerates the 1-2 value rounding of a blend done in the renderer.
 func near(a, b uint8) bool {

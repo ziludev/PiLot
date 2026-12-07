@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"pilot/internal/api"
@@ -203,27 +204,32 @@ func head(hash string) string {
 }
 
 // writeFooter is the drawer's row of verbs, and the last answer under them.
-func (a *App) writeFooter(c *ui.Context, t theme.Tokens) {
-	ui.Box(c).FillWidth().Height(1).Background(t.Border)
-	ui.Column(c).FillWidth().Padding(8, 12).Gap(8).Children(func() {
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			a.baseChip(c, t)
-			ui.Spacer(c)
+func (a *App) writeFooter(t theme.Tokens) {
+	// TODO(mygo 1.0): .Style(s.Background(t.Border)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Border))
+	ui.Column().Style(s.Width(s.Fill), s.Padding(8, 12), s.Gap(8)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
+			a.baseChip(t)
+			ui.Spacer()
 		})
-		ui.Row(c).FillWidth().Gap(8).Children(func() {
-			a.writeButton(c, t, writeCommit, i18n.T("commitAction"), true)
-			a.writeButton(c, t, writePush, i18n.T("pushAction"), false)
-			a.writeButton(c, t, writeMerge, i18n.T("mergeAction"), false)
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			a.writeButton(t, writeCommit, i18n.T("commitAction"), true)
+			a.writeButton(t, writePush, i18n.T("pushAction"), false)
+			a.writeButton(t, writeMerge, i18n.T("mergeAction"), false)
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.write.running != "" {
-			ui.Text(c, i18n.T("writeRunning")).FontSize(theme.TextMicro).TextColor(t.MutedFg).MaxLines(2)
+			// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(i18n.T("writeRunning")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg), s.MaxLines(2))
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.write.conv == a.active && a.write.result != "" {
 			color := t.MutedFg
 			if a.write.bad {
 				color = t.Destructive
 			}
-			ui.Text(c, a.write.result).FontSize(theme.TextMicro).TextColor(color).MaxLines(8)
+			// TODO(mygo 1.0): .Style(s.TextColor(color)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(a.write.result).Style(s.FontSize(theme.TextMicro), s.TextColor(color), s.MaxLines(8))
 		}
 	})
 }
@@ -231,17 +237,19 @@ func (a *App) writeFooter(c *ui.Context, t theme.Tokens) {
 // writeButton is one verb. A verb whose work is not there stays visible but
 // quiet: the row reads the same in every chat, and a missing button is a
 // question about whether it was ever there.
-func (a *App) writeButton(c *ui.Context, t theme.Tokens, kind writeKind, label string, primary bool) {
+func (a *App) writeButton(t theme.Tokens, kind writeKind, label string, primary bool) {
 	enabled := a.canWrite(kind) && a.write.running == ""
-	button := ui.ButtonBase(c).Grow(1).Height(26).Radius(theme.RadiusChip).
-		Justify(ui.Center).AlignItems(ui.Center)
+	button := ui.ButtonBase().Style(s.Grow(1), s.Height(26), s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center))
 	if primary && enabled {
-		button = button.Background(t.Primary)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button = button.Style(s.Background(t.Primary))
 	} else {
-		button = button.Background(t.SidebarAccent)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button = button.Style(s.Background(t.SidebarAccent))
 	}
 	if enabled {
-		button = button.Cursor(ui.CursorPointer)
+		// TODO(mygo 1.0): .Cursor is an attribute now: put s.Cursor(…) in the element's Style, given a signal or a function of the state
+		button = button.Style(s.Cursor(s.CursorPointer))
 	}
 	button.Children(func() {
 		color := t.MutedFg
@@ -251,7 +259,8 @@ func (a *App) writeButton(c *ui.Context, t theme.Tokens, kind writeKind, label s
 		if primary && enabled {
 			color = t.PrimaryFg
 		}
-		ui.Text(c, label).FontSize(theme.TextSmall).FontWeight(500).TextColor(color).MaxLines(1)
+		// TODO(mygo 1.0): .Style(s.TextColor(color)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(label).Style(s.FontSize(theme.TextSmall), s.FontWeight(500), s.TextColor(color), s.MaxLines(1))
 	})
 	if enabled {
 		at := kind
@@ -260,26 +269,34 @@ func (a *App) writeButton(c *ui.Context, t theme.Tokens, kind writeKind, label s
 }
 
 // writeDialog asks the one question each write has.
-func (a *App) writeDialog(c *ui.Context, t theme.Tokens) {
+func (a *App) writeDialog(t theme.Tokens) {
 	if !a.write.open {
 		return
 	}
 	kind := a.write.kind
-	ui.Modal(c, &a.write.open, func() {
-		ui.Column(c).Width(360).Padding(16).Gap(12).Radius(theme.Radius).
-			Background(t.Popover).Border(1, t.Border).Children(func() {
-			ui.Text(c, a.writeTitle(kind)).
-				FontSize(theme.TextRow).FontWeight(600).TextColor(t.Foreground)
-			ui.Text(c, a.writeHint(kind)).FontSize(theme.TextMicro).TextColor(t.MutedFg).MaxLines(3)
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.write.open in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	ui.Modal(&a.write.open, func() {
+		// TODO(mygo 1.0): .Style(s.Background(t.Popover)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Style(s.Border(t.Border)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Column().Style(s.Width(360), s.Padding(16), s.Gap(12), s.Radius(theme.Radius), s.Background(t.Popover), s.BorderWidth(1), s.BorderColor(t.Border)).Children(func() {
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Foreground)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(a.writeTitle(kind)).
+				Style(s.FontSize(theme.TextRow), s.FontWeight(600), s.TextColor(t.Foreground))
+			// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(a.writeHint(kind)).Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg), s.MaxLines(3))
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if kind == writeCommit {
-				input := ui.TextInputBase(c, &a.write.message).FontSize(theme.TextRow).Height(30).
-					Padding(0, 8).Radius(theme.RadiusChip).Background(t.SidebarAccent).
-					Placeholder(i18n.T("commitPlaceholder"))
+				// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.write.message in a *ui.Signal and pass it
+				// TODO(mygo 1.0): .Style(s.Background(t.SidebarAccent)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				input := ui.TextInputBase(&a.write.message).
+					Placeholder(i18n.T("commitPlaceholder")).Style(s.FontSize(theme.TextRow), s.Height(30), s.Padding(0, 8), s.Radius(theme.RadiusChip), s.Background(t.SidebarAccent))
+
 				input.OnSubmit(func() { a.confirmWrite() })
 			}
-			ui.Row(c).FillWidth().Justify(ui.End).Gap(8).Children(func() {
-				a.dialogButton(c, t, i18n.T("cancel"), false, a.closeWrite)
-				a.dialogButton(c, t, a.writeLabel(kind), true, a.confirmWrite)
+			ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(8)).Children(func() {
+				a.dialogButton(t, i18n.T("cancel"), false, a.closeWrite)
+				a.dialogButton(t, a.writeLabel(kind), true, a.confirmWrite)
 			})
 		})
 	})

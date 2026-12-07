@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"pilot/internal/i18n"
@@ -33,6 +34,7 @@ const (
 	memNoteLines = 6
 )
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 // memoryPanel is the drawer's state. notes hold the last read of each scope;
 // suggesting is set once a pass has answered, and the drawer then shows the
 // proposal instead of the notes until the user saves or cancels it.
@@ -203,38 +205,44 @@ func (a *App) closeSuggestions() {
 }
 
 // memoryView is the drawer itself.
-func (a *App) memoryView(c *ui.Context, t theme.Tokens) {
-	ui.Column(c).Width(memWidth).Shrink(1).MinWidth(260).FillHeight().
-		Radius(theme.RadiusWindow).Border(1, t.Line).Background(t.Surface).Clip().
+func (a *App) memoryView(t theme.Tokens) {
+	// TODO(mygo 1.0): .Style(s.Border(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Style(s.Background(t.Surface)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Style(s.Width(memWidth), s.Shrink(1), s.MinWidth(260), s.Height(s.Fill), s.Radius(theme.RadiusWindow), s.BorderWidth(1), s.BorderColor(t.Line), s.Background(t.Surface), s.Overflow(s.Clip)).
 		Children(func() {
-			a.memoryHeader(c, t)
-			ui.Box(c).Width(memWidth).Height(1).Background(t.Line)
+			a.memoryHeader(t)
+			// TODO(mygo 1.0): .Style(s.Background(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(s.Width(memWidth), s.Height(1), s.Background(t.Line))
 			if a.mem.suggesting {
-				a.memoryProposal(c, t)
+				a.memoryProposal(t)
 			} else {
-				a.memoryTabs(c, t)
-				a.memoryNotes(c, t)
+				a.memoryTabs(t)
+				a.memoryNotes(t)
 			}
-			a.memoryFooter(c, t)
+			a.memoryFooter(t)
 		})
 }
 
-func (a *App) memoryHeader(c *ui.Context, t theme.Tokens) {
+func (a *App) memoryHeader(t theme.Tokens) {
 	// DragWindow: the drawer sits at the top too, so its header drags as well.
-	ui.Row(c).FillWidth().Height(48).Padding(0, 12).AlignItems(ui.Center).Gap(8).
+	ui.Row().Style(s.Width(s.Fill), s.Height(48), s.Padding(0, 12), s.Align(s.Center), s.Gap(8)).
 		DragWindow().Children(func() {
 		title := i18n.T("memory")
 		if a.mem.suggesting {
 			title = i18n.T("memSuggest")
 		}
-		ui.Text(c, title).FontSize(theme.TextTitle).FontWeight(500).TextColor(t.Ink).MaxLines(1)
-		ui.Spacer(c)
+		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(title).Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1))
+		ui.Spacer()
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.mem.loading && !a.mem.suggesting {
-			ui.Icon(c, icons.Clock).Size(10, 10).TextColor(t.MutedFg)
+			// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(icons.Clock).Style(s.Width(10), s.Height(10)).Style(s.TextColor(t.MutedFg))
 		}
-		close := ui.ButtonBase(c).Width(20).Height(20).Radius(theme.RadiusChip).Cursor(ui.CursorPointer)
+		close := ui.ButtonBase().Style(s.Width(20), s.Height(20), s.Radius(theme.RadiusChip), s.Cursor(s.CursorPointer))
 		close.Children(func() {
-			ui.Text(c, "×").FontSize(theme.TextTitle).TextColor(t.MutedFg)
+			// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("×").Style(s.FontSize(theme.TextTitle), s.TextColor(t.MutedFg))
 		})
 		close.OnClick(func() { a.mem.open = false })
 	})
@@ -242,58 +250,68 @@ func (a *App) memoryHeader(c *ui.Context, t theme.Tokens) {
 
 // memoryTabs switches scope. Three equal segments, like the rail's switch
 // between chats and tasks, because these are peers too.
-func (a *App) memoryTabs(c *ui.Context, t theme.Tokens) {
-	ui.Row(c).FillWidth().Padding(0, 12, 8, 12).Gap(4).Children(func() {
+func (a *App) memoryTabs(t theme.Tokens) {
+	ui.Row().Style(s.Width(s.Fill), s.Padding(0, 12, 8, 12), s.Gap(4)).Children(func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for index, key := range memTabKeys {
 			at := index
 			on := a.mem.tab == index
-			tab := ui.ButtonBase(c).Grow(1).Height(24).Radius(theme.RadiusChip).Cursor(ui.CursorPointer)
+			tab := ui.ButtonBase().Style(s.Grow(1), s.Height(24), s.Radius(theme.RadiusChip), s.Cursor(s.CursorPointer))
 			if on {
-				tab.Background(t.Background)
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+				tab.Style(s.Background(t.Background))
 			}
 			tab.Children(func() {
 				color := t.MutedFg
 				if on {
 					color = t.Foreground
 				}
-				ui.Text(c, i18n.T(key)).FontSize(theme.TextSmall).FontWeight(500).TextColor(color).
-					MaxLines(1).Width(memWidth/3 - 16 - 2).TextAlign(ui.Center)
+				// TODO(mygo 1.0): .Style(s.TextColor(color)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(i18n.T(key)).Style(s.FontSize(theme.TextSmall), s.FontWeight(500), s.TextColor(color), s.MaxLines(1), s.Width(memWidth/3-16-2), s.TextAlign(s.Center))
 			})
 			tab.OnClick(func() {
 				a.mem.tab = at
+				// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 				a.mem.list = ui.ListState{}
 			})
 		}
 	})
 }
 
-func (a *App) memoryNotes(c *ui.Context, t theme.Tokens) {
+func (a *App) memoryNotes(t theme.Tokens) {
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.mem.failed != "" {
-		ui.Column(c).FillWidth().Padding(12, 12).Children(func() {
-			ui.Text(c, a.mem.failed).FontSize(theme.TextSmall).TextColor(t.Destructive).MaxLines(4)
+		ui.Column().Style(s.Width(s.Fill), s.Padding(12, 12)).Children(func() {
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Destructive)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(a.mem.failed).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Destructive), s.MaxLines(4))
 		})
 		return
 	}
 	notes := a.mem.notes[a.mem.tab]
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(notes) == 0 {
-		ui.Column(c).FillWidth().Padding(12, 12).Children(func() {
-			ui.Text(c, i18n.T("memEmpty")).FontSize(theme.TextSmall).TextColor(t.MutedFg).MaxLines(3)
+		ui.Column().Style(s.Width(s.Fill), s.Padding(12, 12)).Children(func() {
+			// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(i18n.T("memEmpty")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.MutedFg), s.MaxLines(3))
 		})
 		return
 	}
-	ui.Column(c).FillWidth().Padding(0, 12).Grow(1).Children(func() {
-		ui.List(c, &a.mem.list, len(notes), func(row int) {
-			a.memoryNote(c, t, notes[row])
-		}).Grow(1).Width(memWidth - 24)
+	ui.Column().Style(s.Width(s.Fill), s.Padding(0, 12), s.Grow(1)).Children(func() {
+		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
+		ui.List(&a.mem.list, len(notes), func(row int) {
+			a.memoryNote(t, notes[row])
+		}).Style(s.Grow(1), s.Width(memWidth-24))
 	})
 }
 
-func (a *App) memoryNote(c *ui.Context, t theme.Tokens, note protocol.Note) {
-	ui.Column(c).FillWidth().Gap(4).Padding(8, 0).Children(func() {
-		ui.Text(c, note.Text).FontSize(theme.TextSmall).TextColor(t.Foreground).MaxLines(memNoteLines)
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, memWhen(note.At)).FontSize(theme.TextMicro).TextColor(t.MutedFg).MaxLines(1)
-			a.memoryReceipt(c, t, note.Source)
+func (a *App) memoryNote(t theme.Tokens, note protocol.Note) {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.Padding(8, 0)).Children(func() {
+		// TODO(mygo 1.0): .Style(s.TextColor(t.Foreground)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(note.Text).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Foreground), s.MaxLines(memNoteLines))
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+			// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(memWhen(note.At)).Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg), s.MaxLines(1))
+			a.memoryReceipt(t, note.Source)
 		})
 	})
 }
@@ -303,19 +321,22 @@ func (a *App) memoryNote(c *ui.Context, t theme.Tokens, note protocol.Note) {
 // open, not another guess — so a line the agent wrote while talking in a chat
 // links back to that chat. The chat you are in needs no receipt, and a note older
 // than receipts says nothing rather than inventing one.
-func (a *App) memoryReceipt(c *ui.Context, t theme.Tokens, source string) {
+func (a *App) memoryReceipt(t theme.Tokens, source string) {
 	label, conv := memSource(source)
 	if label == "" || (conv != 0 && conv == a.active) {
 		return
 	}
 	openable := conv != 0 && a.surfaceOf(conv) != nil
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if !openable {
-		ui.Text(c, "· "+label).FontSize(theme.TextMicro).TextColor(t.MutedFg).MaxLines(1)
+		// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text("· "+label).Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg), s.MaxLines(1))
 		return
 	}
-	btn := ui.ButtonBase(c).Height(16).Radius(theme.RadiusChip).Padding(0, 4).Cursor(ui.CursorPointer)
+	btn := ui.ButtonBase().Style(s.Height(16), s.Radius(theme.RadiusChip), s.Padding(0, 4), s.Cursor(s.CursorPointer))
 	btn.Children(func() {
-		ui.Text(c, "· "+label).FontSize(theme.TextMicro).TextColor(t.MutedFg).MaxLines(1)
+		// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text("· "+label).Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg), s.MaxLines(1))
 	})
 	btn.OnClick(func() {
 		a.mem.open = false
@@ -345,35 +366,41 @@ func memSource(source string) (string, int) {
 // memoryProposal is the pass's answer: each line with a box to keep it, and the
 // scope it would land in, because where a line goes decides whether it comes
 // back into every conversation.
-func (a *App) memoryProposal(c *ui.Context, t theme.Tokens) {
+func (a *App) memoryProposal(t theme.Tokens) {
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(a.mem.sugg) == 0 {
-		ui.Column(c).FillWidth().Padding(12, 12).Gap(8).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(12, 12), s.Gap(8)).Children(func() {
 			text := i18n.T("memNothing")
 			if a.mem.err != "" {
 				text = i18n.TF("memFailed", map[string]any{"err": oneLine(a.mem.err)})
 			}
-			ui.Text(c, text).FontSize(theme.TextSmall).TextColor(t.MutedFg).MaxLines(4)
+			// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(text).Style(s.FontSize(theme.TextSmall), s.TextColor(t.MutedFg), s.MaxLines(4))
 		})
 		return
 	}
-	ui.Column(c).FillWidth().Padding(0, 12).Grow(1).Children(func() {
-		ui.List(c, &a.mem.list, len(a.mem.sugg), func(row int) {
-			a.memoryPick(c, t, row)
-		}).Grow(1).Width(memWidth - 24)
+	ui.Column().Style(s.Width(s.Fill), s.Padding(0, 12), s.Grow(1)).Children(func() {
+		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
+		ui.List(&a.mem.list, len(a.mem.sugg), func(row int) {
+			a.memoryPick(t, row)
+		}).Style(s.Grow(1), s.Width(memWidth-24))
 	})
 }
 
-func (a *App) memoryPick(c *ui.Context, t theme.Tokens, row int) {
+func (a *App) memoryPick(t theme.Tokens, row int) {
 	line := a.mem.sugg[row]
-	ui.Row(c).FillWidth().Gap(8).Padding(8, 0).AlignItems(ui.Start).Children(func() {
-		box := ui.ButtonBase(c).Width(15).Height(15).Radius(theme.RadiusChip).Border(1, t.Border).
-			Cursor(ui.CursorPointer)
+	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Padding(8, 0), s.Align(s.Start)).Children(func() {
+		// TODO(mygo 1.0): .Style(s.Border(t.Border)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		box := ui.ButtonBase().Style(s.Width(15), s.Height(15), s.Radius(theme.RadiusChip), s.BorderWidth(1), s.BorderColor(t.Border), s.Cursor(s.CursorPointer))
 		if row < len(a.mem.picked) && a.mem.picked[row] {
-			box.Background(t.Primary)
+			// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+			box.Style(s.Background(t.Primary))
 		}
 		box.Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if row < len(a.mem.picked) && a.mem.picked[row] {
-				ui.Text(c, "✓").FontSize(theme.TextMicro).TextColor(t.PrimaryFg)
+				// TODO(mygo 1.0): .Style(s.TextColor(t.PrimaryFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text("✓").Style(s.FontSize(theme.TextMicro), s.TextColor(t.PrimaryFg))
 			}
 		})
 		box.OnClick(func() {
@@ -381,23 +408,27 @@ func (a *App) memoryPick(c *ui.Context, t theme.Tokens, row int) {
 				a.mem.picked[row] = !a.mem.picked[row]
 			}
 		})
-		ui.Column(c).Grow(1).Gap(4).Children(func() {
-			ui.Text(c, line.Text).FontSize(theme.TextSmall).TextColor(t.Foreground).MaxLines(memNoteLines)
-			ui.Text(c, memScope(line.Scope)).FontSize(theme.TextMicro).TextColor(t.MutedFg).MaxLines(1)
+		ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Foreground)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(line.Text).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Foreground), s.MaxLines(memNoteLines))
+			// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(memScope(line.Scope)).Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg), s.MaxLines(1))
 		})
 	})
 }
 
 // memoryFooter is the drawer's one action: curate, then save or cancel once a
 // proposal is on screen.
-func (a *App) memoryFooter(c *ui.Context, t theme.Tokens) {
-	ui.Column(c).FillWidth().Padding(8, 12, 12, 12).Gap(8).Children(func() {
+func (a *App) memoryFooter(t theme.Tokens) {
+	ui.Column().Style(s.Width(s.Fill), s.Padding(8, 12, 12, 12), s.Gap(8)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if note := a.memoryStatus(); note != "" {
-			ui.Text(c, note).FontSize(theme.TextMicro).TextColor(t.MutedFg).MaxLines(2)
+			// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(note).Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg), s.MaxLines(2))
 		}
-		ui.Row(c).FillWidth().Gap(8).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 			if a.mem.suggesting {
-				a.memoryButton(c, t, i18n.T("cancel"), t.Secondary, t.Foreground, func() {
+				a.memoryButton(t, i18n.T("cancel"), t.Secondary, t.Foreground, func() {
 					a.closeSuggestions()
 				})
 				kept := 0
@@ -410,23 +441,22 @@ func (a *App) memoryFooter(c *ui.Context, t theme.Tokens) {
 				if a.mem.saving {
 					label = i18n.T("memSaving")
 				}
-				a.memoryButton(c, t, label, t.Primary, t.PrimaryFg, func() { a.saveMemory() })
+				a.memoryButton(t, label, t.Primary, t.PrimaryFg, func() { a.saveMemory() })
 				return
 			}
 			label := i18n.TF("memCurate", map[string]any{"h": memHours})
 			if a.mem.curating {
 				label = i18n.T("memCurating")
 			}
-			a.memoryButton(c, t, label, t.Secondary, t.Foreground, func() { a.curateMemory() })
+			a.memoryButton(t, label, t.Secondary, t.Foreground, func() { a.curateMemory() })
 		})
 	})
 }
 
-func (a *App) memoryButton(c *ui.Context, t theme.Tokens, label string, bg, fg ui.Color, onClick func()) {
-	btn := ui.ButtonBase(c).Grow(1).Height(26).Radius(theme.RadiusChip).Background(bg).Cursor(ui.CursorPointer)
+func (a *App) memoryButton(t theme.Tokens, label string, bg, fg s.Color, onClick func()) {
+	btn := ui.ButtonBase().Style(s.Grow(1), s.Height(26), s.Radius(theme.RadiusChip), s.Background(bg), s.Cursor(s.CursorPointer))
 	btn.Children(func() {
-		ui.Text(c, label).FontSize(theme.TextSmall).FontWeight(500).TextColor(fg).MaxLines(1).
-			Width((memWidth - 24 - 6) / 2).TextAlign(ui.Center)
+		ui.Text(label).Style(s.FontSize(theme.TextSmall), s.FontWeight(500), s.TextColor(fg), s.MaxLines(1), s.Width((memWidth-24-6)/2), s.TextAlign(s.Center))
 	})
 	btn.OnClick(onClick)
 }

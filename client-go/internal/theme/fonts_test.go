@@ -6,6 +6,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -21,9 +22,10 @@ func TestGeistAndCJK(t *testing.T) {
 		t.Skip("no CJK font on this machine; the window stays on the system font")
 	}
 	render := func(s string) *image.RGBA {
-		tt := ui.NewTester(func(c *ui.Context) {
-			Apply(c, Light())
-			ui.Text(c, s).Font(FontForWindow()).FontSize(20).TextColor(Light().Foreground)
+		tt := ui.NewTester(func() {
+			Apply(Light())
+			// TODO(mygo 1.0): .TextColor(Light().Foreground) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(s).Style(style.Font(FontForWindow()), style.FontSize(20), style.TextColor(Light().Foreground))
 		}, 60, 40)
 		tt.Frame()
 		return tt.Image()

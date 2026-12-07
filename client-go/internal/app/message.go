@@ -11,6 +11,7 @@ package app
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"pilot/internal/i18n"
@@ -21,22 +22,24 @@ import (
 // messageActions draws the bar under one message. It is always built and hidden
 // with opacity rather than skipped, so the row keeps its height and the thread
 // does not jump as the pointer moves.
-func (a *App) messageActions(c *ui.Context, t theme.Tokens, row threadRow, hovered, fromUser bool) {
+func (a *App) messageActions(t theme.Tokens, row threadRow, hovered, fromUser bool) {
 	// Streaming Text's action row: 24px squares with 6px corners, a hair apart.
-	bar := ui.Row(c).FillWidth().Height(24).Gap(4).AlignItems(ui.Center)
+	bar := ui.Row().Style(s.Width(s.Fill), s.Height(24), s.Gap(4), s.Align(s.Center))
 	if fromUser {
-		bar = bar.Justify(ui.End)
+		// TODO(mygo 1.0): .Justify is an attribute now: put s.Justify(…) in the element's Style, given a signal or a function of the state
+		bar = bar.Style(s.Justify(s.End))
 	}
-	bar.Opacity(hoverOpacity(hovered)).IgnoreInput(!hovered)
+	// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+	bar.Style(ui.LiveOpacity(hoverOpacity(hovered))).IgnoreInput(!hovered)
 	bar.Children(func() {
 		if fromUser {
-			a.messageAction(c, t, icons.Pencil, i18n.T("editResend"), func() { a.editMessage(row) })
-			a.messageAction(c, t, icons.Copy, i18n.T("copy"), func() { a.copyMessage(c, row) })
+			a.messageAction(t, icons.Pencil, i18n.T("editResend"), func() { a.editMessage(row) })
+			a.messageAction(t, icons.Copy, i18n.T("copy"), func() { a.copyMessage(row) })
 			return
 		}
-		a.messageAction(c, t, icons.Copy, i18n.T("copy"), func() { a.copyMessage(c, row) })
+		a.messageAction(t, icons.Copy, i18n.T("copy"), func() { a.copyMessage(row) })
 		if row.turn != 0 && strings.TrimSpace(row.text) != "" {
-			a.messageAction(c, t, icons.RefreshCw, i18n.T("regenerate"), func() { a.retryTurn(row.turn) })
+			a.messageAction(t, icons.RefreshCw, i18n.T("regenerate"), func() { a.retryTurn(row.turn) })
 		}
 	})
 }
@@ -54,29 +57,26 @@ func hoverOpacity(hovered bool) float32 {
 // on the button: three verbs spelled out under every message is more text than
 // the message has, and the marks (copy, pencil, arrow round a circle) are the
 // ones every editor and mail client already uses for them.
-func (a *App) messageAction(c *ui.Context, t theme.Tokens, icon *ui.SVG, label string, onClick func()) {
-	btn := ui.ButtonBase(c).Height(24).Width(24).Radius(theme.RadiusChip).
-		Cursor(ui.CursorPointer).Tooltip(label).Label(label)
+func (a *App) messageAction(t theme.Tokens, icon *ui.SVG, label string, onClick func()) {
+	btn := ui.ButtonBase().Style(s.Height(24), s.Width(24), s.Radius(theme.RadiusChip), s.Cursor(s.CursorPointer)).Tooltip(label).Label(label)
 	ink := t.Ink3
-	if btn.Hovered() {
-		btn = btn.Background(t.Hover2)
-		ink = t.Ink2
-	}
+	btn = btn.Style(s.Hover(s.Background(t.Hover2)))
 	btn.Children(func() {
-		ui.Icon(c, icon).Size(12, 12).TextColor(ink)
+		ui.Icon(icon).Style(s.Width(12), s.Height(12), s.TextColor(ink), s.Hover(s.TextColor(t.Ink2)))
 	})
 	btn.OnClick(onClick)
 }
 
 // copyMessage puts the words on the clipboard and says so: without the toast a
 // copy is indistinguishable from a click that did nothing.
-func (a *App) copyMessage(c *ui.Context, row threadRow) {
-	a.copyText(c, row.text)
+func (a *App) copyMessage(row threadRow) {
+	a.copyText(row.text)
 }
 
 // copyText puts words on the clipboard and says so. Tool output copies through
 // the same door, so one toast means one thing.
-func (a *App) copyText(c *ui.Context, text string) {
+func (a *App) copyText(text string) {
+	c := ui.Current()
 	if strings.TrimSpace(text) == "" {
 		return
 	}

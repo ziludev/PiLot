@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/markdown"
@@ -72,7 +73,7 @@ func (a *App) transcriptMarkdown(t theme.Tokens) *markdown.Options {
 // default weight, which is why the base is a fresh Theme and not DefaultTheme.
 func codeTheme(t theme.Tokens) *editor.Theme {
 	ct := &editor.Theme{Background: t.Inset, Text: t.Ink}
-	set := func(kind editor.TokenKind, color ui.Color) {
+	set := func(kind editor.TokenKind, color style.Color) {
 		ct.Tokens[kind] = editor.TokenStyle{Color: color}
 	}
 	set(editor.TokenKeyword, t.Brand)
@@ -109,21 +110,25 @@ type mdCache struct {
 
 // transcriptView draws the open chat. It is read-only: the only things a click
 // does here are unfold a run's steps and scroll.
-func (a *App) transcriptView(c *ui.Context, t theme.Tokens) {
+func (a *App) transcriptView(t theme.Tokens) {
 	th := a.threads[a.active]
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if th == nil || (!th.loaded && !th.failed) {
 		// Still reading: the page arrives in a frame or two, and a spinner for
 		// that long would only flicker.
-		ui.Box(c).Grow(1)
+		ui.Box().Style(style.Grow(1))
 		return
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if th.failed {
 		convID := a.active
-		ui.Row(c).Grow(1).FillWidth().Justify(ui.Center).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, i18n.T("loadFailed")).FontSize(theme.TextRow).TextColor(t.Red)
-			retry := ui.ButtonBase(c).Radius(theme.RadiusChip).Padding(4, 8).Cursor(ui.CursorPointer)
+		ui.Row().Style(style.Grow(1), style.Width(style.Fill), style.Justify(style.Center), style.Align(style.Center), style.Gap(8)).Children(func() {
+			// TODO(mygo 1.0): .Style(style.TextColor(t.Red)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(i18n.T("loadFailed")).Style(style.FontSize(theme.TextRow), style.TextColor(t.Red))
+			retry := ui.ButtonBase().Style(style.Radius(theme.RadiusChip), style.Padding(4, 8), style.Cursor(style.CursorPointer))
 			retry.Children(func() {
-				ui.Text(c, i18n.T("retry")).FontSize(theme.TextSmall).FontWeight(500).TextColor(t.Brand)
+				// TODO(mygo 1.0): .Style(style.TextColor(t.Brand)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(i18n.T("retry")).Style(style.FontSize(theme.TextSmall), style.FontWeight(500), style.TextColor(t.Brand))
 			})
 			retry.OnClick(func() { a.loadThread(convID) })
 		})
@@ -139,9 +144,11 @@ func (a *App) transcriptView(c *ui.Context, t theme.Tokens) {
 	// top reads the page behind it, so the whole chat is reachable by
 	// scrolling and nobody presses a button to read their own messages.
 	a.olderLoader(th)
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if len(rows) == 0 {
-		ui.Row(c).Grow(1).FillWidth().Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, i18n.T("emptyThread")).FontSize(theme.TextRow).TextColor(t.Ink3)
+		ui.Row().Style(style.Grow(1), style.Width(style.Fill), style.Justify(style.Center), style.Align(style.Center)).Children(func() {
+			// TODO(mygo 1.0): .Style(style.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(i18n.T("emptyThread")).Style(style.FontSize(theme.TextRow), style.TextColor(t.Ink3))
 		})
 		return
 	}
@@ -161,22 +168,23 @@ func (a *App) transcriptView(c *ui.Context, t theme.Tokens) {
 	// capped scroll container leaves the bar floating in the middle of a wide
 	// window. So the list spans the pane and every row centres its own capped
 	// column inside it — same measure, bar where the wheel is expected.
-	ui.Row(c).Grow(1).FillWidth().Children(func() {
-		ui.Column(c).Grow(1).FillHeight().Children(func() {
+	ui.Row().Style(style.Grow(1), style.Width(style.Fill)).Children(func() {
+		ui.Column().Style(style.Grow(1), style.Height(style.Fill)).Children(func() {
 			if th.loadingOlder && !th.prefetching {
-				centeredRow(c, func() { a.olderLine(c, t) })
+				centeredRow(func() { a.olderLine(t) })
 			}
-			ui.List(c, &a.vm.threadList, len(rows), func(row int) {
-				centeredRow(c, func() {
+			// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
+			ui.List(&a.vm.threadList, len(rows), func(row int) {
+				centeredRow(func() {
 					if row != divider {
-						a.threadRowMarked(c, t, rows[row], a.findMark(row))
+						a.threadRowMarked(t, rows[row], a.findMark(row))
 						return
 					}
-					a.newLine(c, t)
-					a.threadRowMarked(c, t, rows[row], a.findMark(row))
+					a.newLine(t)
+					a.threadRowMarked(t, rows[row], a.findMark(row))
 				})
-			}).Grow(1).Padding(8, 0, 12, 0)
-			a.jumpToLatest(c, t, len(rows))
+			}).Style(style.Grow(1), style.Padding(8, 0, 12, 0))
+			a.jumpToLatest(t, len(rows))
 		})
 	})
 }
@@ -186,9 +194,9 @@ func (a *App) transcriptView(c *ui.Context, t theme.Tokens) {
 // puts the capped column back in the middle. The gutter rides inside the cap,
 // so a pane narrower than the column keeps its breathing room instead of
 // running text up against the rail's divider and the window's edge.
-func centeredRow(c *ui.Context, draw func()) {
-	ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
-		ui.Column(c).Grow(1).MaxWidth(maxContent+2*gutter).Padding(0, gutter).Children(draw)
+func centeredRow(draw func()) {
+	ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
+		ui.Column().Style(style.Grow(1), style.MaxWidth(maxContent+2*gutter), style.Padding(0, gutter)).Children(draw)
 	})
 }
 
@@ -216,18 +224,21 @@ func (a *App) dividerRow(convID int, rows []threadRow) int {
 
 // newLine is the rule between what the reader has seen and what arrived while
 // they were in another chat.
-func (a *App) newLine(c *ui.Context, t theme.Tokens) {
-	ui.Row(c).FillWidth().Padding(12, 0).Gap(8).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Grow(1).Height(1).Background(t.Destructive.Alpha(0.45))
-		ui.Text(c, i18n.T("newHere")).FontSize(theme.TextFine).TextColor(t.Destructive)
-		ui.Box(c).Grow(1).Height(1).Background(t.Destructive.Alpha(0.45))
+func (a *App) newLine(t theme.Tokens) {
+	ui.Row().Style(style.Width(style.Fill), style.Padding(12, 0), style.Gap(8), style.Align(style.Center)).Children(func() {
+		// TODO(mygo 1.0): .Style(style.Background(t.Destructive.Alpha(0.45))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(style.Grow(1), style.Height(1), style.Background(t.Destructive.Alpha(0.45)))
+		// TODO(mygo 1.0): .Style(style.TextColor(t.Destructive)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(i18n.T("newHere")).Style(style.FontSize(theme.TextFine), style.TextColor(t.Destructive))
+		// TODO(mygo 1.0): .Style(style.Background(t.Destructive.Alpha(0.45))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(style.Grow(1), style.Height(1), style.Background(t.Destructive.Alpha(0.45)))
 	})
 }
 
 // jumpToLatest is the pill that appears once the reader has scrolled up: the
 // transcript follows a running turn, so the only way to read an older answer is
 // to leave the end, and then the only way back is a button.
-func (a *App) jumpToLatest(c *ui.Context, t theme.Tokens, rows int) {
+func (a *App) jumpToLatest(t theme.Tokens, rows int) {
 	if rows == 0 || a.findBrowsing() {
 		return
 	}
@@ -235,12 +246,14 @@ func (a *App) jumpToLatest(c *ui.Context, t theme.Tokens, rows int) {
 	if last >= rows-1 {
 		return
 	}
-	pill := ui.ButtonBase(c).Absolute().Right(24).Bottom(12).Height(26).Radius(13).
-		Padding(0, 12).Gap(4).AlignItems(ui.Center).Background(t.Card).
-		Border(1, t.Border).Cursor(ui.CursorPointer).Tooltip(i18n.T("jumpLatest"))
+	// TODO(mygo 1.0): .Style(style.Background(t.Card)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Style(style.Border(t.Border)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	pill := ui.ButtonBase().Style(style.Position(style.Absolute), style.Right(24), style.Bottom(12), style.Height(26), style.Radius(13), style.Padding(0, 12), style.Gap(4), style.Align(style.Center), style.Background(t.Card), style.BorderWidth(1), style.BorderColor(t.Border), style.Cursor(style.CursorPointer)).Tooltip(i18n.T("jumpLatest"))
 	pill.Children(func() {
-		ui.Icon(c, icons.ChevronDown).Size(11, 11).TextColor(t.Foreground)
-		ui.Text(c, i18n.T("jumpLatest")).FontSize(theme.TextMicro).TextColor(t.Foreground).MaxLines(1)
+		// TODO(mygo 1.0): .Style(style.TextColor(t.Foreground)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(icons.ChevronDown).Style(style.Width(11), style.Height(11)).Style(style.TextColor(t.Foreground))
+		// TODO(mygo 1.0): .Style(style.TextColor(t.Foreground)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(i18n.T("jumpLatest")).Style(style.FontSize(theme.TextMicro), style.TextColor(t.Foreground), style.MaxLines(1))
 	})
 	pill.OnClick(a.scrollToLatest)
 }
@@ -258,89 +271,95 @@ func (a *App) scrollToLatest() {
 // rest alone: the bar counts the other hits, and a row tinted "somewhere else"
 // only competes with the one the reader is about to read — which is how every
 // browser's find bar does it too.
-func (a *App) threadRowMarked(c *ui.Context, t theme.Tokens, row threadRow, mark int) {
+func (a *App) threadRowMarked(t theme.Tokens, row threadRow, mark int) {
 	if mark != 1 {
-		a.threadRow(c, t, row)
+		a.threadRow(t, row)
 		return
 	}
-	ui.Column(c).FillWidth().Radius(theme.RadiusControl).Background(t.Selection).Children(func() {
-		a.threadRow(c, t, row)
+	// TODO(mygo 1.0): .Style(style.Background(t.Selection)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Style(style.Width(style.Fill), style.Radius(theme.RadiusControl), style.Background(t.Selection)).Children(func() {
+		a.threadRow(t, row)
 	})
 }
 
-func (a *App) threadRow(c *ui.Context, t theme.Tokens, row threadRow) {
+func (a *App) threadRow(t theme.Tokens, row threadRow) {
 	switch row.kind {
 	case rowUser:
-		a.userRow(c, t, row)
+		a.userRow(t, row)
 	case rowAssistant:
-		a.assistantRow(c, t, row)
+		a.assistantRow(t, row)
 	case rowThinking:
-		a.thinkingRow(c, t, row)
+		a.thinkingRow(t, row)
 	case rowSteps:
-		a.stepsRow(c, t, row)
+		a.stepsRow(t, row)
 	case rowError:
-		a.errorRow(c, t, row)
+		a.errorRow(t, row)
 	case rowLive:
-		a.liveRowView(c, t, row)
+		a.liveRowView(t, row)
 	case rowDay:
-		a.dayRow(c, t, row)
+		a.dayRow(t, row)
 	}
 }
 
 // dayRow is the rule between two days of a conversation: a hairline either
 // side of the date, so the eye reads a break rather than a heading.
-func (a *App) dayRow(c *ui.Context, t theme.Tokens, row threadRow) {
-	ui.Row(c).FillWidth().Padding(12, 0).Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.Box(c).Height(1).Grow(1).Background(t.Line)
-		ui.Text(c, row.text).FontSize(theme.TextMicro).FontWeight(500).TextColor(t.Ink3)
-		ui.Box(c).Height(1).Grow(1).Background(t.Line)
+func (a *App) dayRow(t theme.Tokens, row threadRow) {
+	ui.Row().Style(style.Width(style.Fill), style.Padding(12, 0), style.Gap(12), style.Align(style.Center)).Children(func() {
+		// TODO(mygo 1.0): .Style(style.Background(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(style.Height(1), style.Grow(1), style.Background(t.Line))
+		// TODO(mygo 1.0): .Style(style.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(row.text).Style(style.FontSize(theme.TextMicro), style.FontWeight(500), style.TextColor(t.Ink3))
+		// TODO(mygo 1.0): .Style(style.Background(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(style.Height(1), style.Grow(1), style.Background(t.Line))
 	})
 }
 
 // userRow is the right-aligned bubble: the user's own words, tinted so they are
 // not mistaken for the agent's.
-func (a *App) userRow(c *ui.Context, t theme.Tokens, row threadRow) {
-	outer := ui.Row(c).FillWidth().Justify(ui.End).Padding(8, 0).Gap(12).AlignItems(ui.Start)
+func (a *App) userRow(t theme.Tokens, row threadRow) {
+	outer := ui.Row().Style(style.Width(style.Fill), style.Justify(style.End), style.Padding(8, 0), style.Gap(12), style.Align(style.Start))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	hovered := outer.Hovered()
 	outer.Children(func() {
-		ui.Column(c).MaxWidth(560).Gap(4).Children(func() {
+		ui.Column().Style(style.MaxWidth(560), style.Gap(4)).Children(func() {
 			// The user's turn is a filled bubble in the same recessed tone as an
 			// input: a message about to be sent, not a card of its own.
-			bubble := ui.Column(c).Padding(12, 16).Radius(theme.Radius).
-				Background(t.Field).Gap(8)
+			// TODO(mygo 1.0): .Style(style.Background(t.Field)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			bubble := ui.Column().Style(style.Padding(12, 16), style.Radius(theme.Radius), style.Background(t.Field), style.Gap(8))
 			bubble.Children(func() {
-				a.images(c, row.images, 180, 120)
+				a.images(row.images, 180, 120)
 				if row.text != "" {
 					// The person's own words get the same markdown as an answer:
 					// a quoted bot reply pasted into the box carried its ** and
 					// backticks as punctuation otherwise, and a long one pushed
 					// the reply it was answering off the screen.
-					a.answerBody(c, t, row, t.Field)
+					a.answerBody(t, row, t.Field)
 				}
 			})
-			a.messageActions(c, t, row, hovered, true)
+			a.messageActions(t, row, hovered, true)
 		})
-		a.userAvatarView(c, t, avatarSize)
+		a.userAvatarView(t, avatarSize)
 	})
 }
 
 // assistantRow is full width and has no bubble: the answer belongs to the page,
 // not to a card.
-func (a *App) assistantRow(c *ui.Context, t theme.Tokens, row threadRow) {
-	outer := ui.Row(c).FillWidth().Padding(8, 0).Gap(12).AlignItems(ui.Start)
+func (a *App) assistantRow(t theme.Tokens, row threadRow) {
+	outer := ui.Row().Style(style.Width(style.Fill), style.Padding(8, 0), style.Gap(12), style.Align(style.Start))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	hovered := outer.Hovered()
 	outer.Children(func() {
 		if row.lead {
-			a.avatarView(c, avatarSize)
+			a.avatarView(avatarSize)
 		} else {
-			ui.Box(c).Width(avatarSize)
+			ui.Box().Style(style.Width(avatarSize))
 		}
-		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-			a.images(c, row.images, 240, 160)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
+			a.images(row.images, 240, 160)
 			if row.text != "" {
-				a.answerBody(c, t, row, t.Surface)
+				a.answerBody(t, row, t.Surface)
 			}
-			a.messageActions(c, t, row, hovered, false)
+			a.messageActions(t, row, hovered, false)
 		})
 	})
 }
@@ -356,38 +375,37 @@ const longAnswerHeight = 300
 // answerBody is the model's answer, with the length of it behind a fold. A 2000
 // character status report pushes everything after it off the screen, and the
 // person reading a chat wants the newest exchange first, not one wall of prose.
-func (a *App) answerBody(c *ui.Context, t theme.Tokens, row threadRow, behind ui.Color) {
+func (a *App) answerBody(t theme.Tokens, row threadRow, behind style.Color) {
 	if len([]rune(row.text)) <= longAnswerChars {
-		markdown.View(c, row.text, a.transcriptMarkdown(t))
+		markdown.View(row.text, a.transcriptMarkdown(t))
 		return
 	}
 	open := a.vm.longOpen[row.id]
-	ui.Column(c).FillWidth().Gap(4).Children(func() {
+	ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if open {
-			markdown.View(c, row.text, a.transcriptMarkdown(t))
+			markdown.View(row.text, a.transcriptMarkdown(t))
 		} else {
-			preview := ui.Column(c).FillWidth().MaxHeight(longAnswerHeight).ClipY()
+			preview := ui.Column().Style(style.Width(style.Fill), style.MaxHeight(longAnswerHeight), style.Overflow(style.ClipY))
 			preview.Children(func() {
-				markdown.View(c, row.text, a.transcriptMarkdown(t))
+				markdown.View(row.text, a.transcriptMarkdown(t))
 			})
 			// The clip lands inside a line whatever height is chosen, and half a
 			// glyph reads as a strikethrough. A scrim over the last few points
 			// fades it out instead, the way a fold is meant to look.
-			ui.Box(c).FillWidth().Height(14).Margin(-14, 0, 0, 0).
-				Gradient(behind.Alpha(0), behind, 180)
+			// TODO(mygo 1.0): .Gradient(behind.Alpha(0)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Gradient(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(style.Width(style.Fill), style.Height(14), style.Margin(-14, 0, 0, 0), ui.GradientFill(ui.LinearGradient{From: behind.Alpha(0), To: behind, Angle: 180}))
 		}
-		fold := ui.ButtonBase(c).Width(96).Height(20).Padding(0, 4).Radius(theme.RadiusChip).
-			Justify(ui.Start).AlignItems(ui.Center).Cursor(ui.CursorPointer)
-		if fold.Hovered() {
-			fold = fold.Background(t.Field)
-		}
+		fold := ui.ButtonBase().Style(style.Width(96), style.Height(20), style.Padding(0, 4), style.Radius(theme.RadiusChip), style.Justify(style.Start), style.Align(style.Center), style.Cursor(style.CursorPointer))
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+		fold = fold.Style(style.Hover(style.Background(t.Field)))
 		fold.Children(func() {
 			label := i18n.T("answerMore")
 			if open {
 				label = i18n.T("answerLess")
 			}
-			ui.Text(c, label).FontSize(theme.TextSmall).FontWeight(500).TextColor(t.Ink2).
-				MaxLines(1)
+			// TODO(mygo 1.0): .Style(style.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(label).Style(style.FontSize(theme.TextSmall), style.FontWeight(500), style.TextColor(t.Ink2), style.MaxLines(1))
 		})
 		fold.OnClick(func() {
 			a.vm.longOpen[row.id] = !open
@@ -412,7 +430,7 @@ func lastLineText(text string) string {
 // line with the first thing it thought; open it is the whole trace, markdown
 // and all. The tool calls stay a separate fold, the way assistant-ui keeps
 // Reasoning and ToolGroup apart: "4 步" should mean four calls.
-func (a *App) thinkingRow(c *ui.Context, t theme.Tokens, row threadRow) {
+func (a *App) thinkingRow(t theme.Tokens, row threadRow) {
 	key := row.id
 	open, seen := a.vm.folds[key]
 	if !seen {
@@ -420,19 +438,21 @@ func (a *App) thinkingRow(c *ui.Context, t theme.Tokens, row threadRow) {
 	}
 	// In the answer's own column: a thought belongs to the message it led to,
 	// not to the middle of the page.
-	ui.Row(c).FillWidth().Padding(8, 0).Gap(12).AlignItems(ui.Start).Children(func() {
-		ui.Box(c).Width(avatarSize)
-		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+	ui.Row().Style(style.Width(style.Fill), style.Padding(8, 0), style.Gap(12), style.Align(style.Start)).Children(func() {
+		ui.Box().Style(style.Width(avatarSize))
+		ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
 			// ThinkingState's header: a 16px sparkle, the label at 13 medium in
 			// ink-2, and a chevron that turns over when the trace opens.
-			header := ui.ButtonBase(c).FillWidth().Height(26).Radius(theme.RadiusChip).Padding(0).
-				Justify(ui.Start).Cursor(ui.CursorPointer).Gap(8).AlignItems(ui.Center).
+			header := ui.ButtonBase().Style(style.Width(style.Fill), style.Height(26), style.Radius(theme.RadiusChip), style.Padding(0), style.Justify(style.Start), style.Cursor(style.CursorPointer), style.Gap(8), style.Align(style.Center)).
 				Label(i18n.T("thinking"))
 			header.Children(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if open {
-					ui.Icon(c, icons.ChevronDown).Size(14, 14).TextColor(t.Ink3)
+					// TODO(mygo 1.0): .Style(style.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Icon(icons.ChevronDown).Style(style.Width(14), style.Height(14)).Style(style.TextColor(t.Ink3))
 				} else {
-					ui.Icon(c, icons.ChevronRight).Size(14, 14).TextColor(t.Ink3)
+					// TODO(mygo 1.0): .Style(style.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Icon(icons.ChevronRight).Style(style.Width(14), style.Height(14)).Style(style.TextColor(t.Ink3))
 				}
 				sparkle := t.Ink3
 				if row.newest && a.running() {
@@ -440,24 +460,29 @@ func (a *App) thinkingRow(c *ui.Context, t theme.Tokens, row threadRow) {
 					// and leaves it hollow once the answer is out.
 					sparkle = t.Ink2
 				}
-				ui.Icon(c, icons.Sparkle).Size(16, 16).TextColor(sparkle)
-				ui.Text(c, i18n.T("thinking")).FontSize(theme.TextBody).FontWeight(500).TextColor(t.Ink2)
+				// TODO(mygo 1.0): .Style(style.TextColor(sparkle)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Icon(icons.Sparkle).Style(style.Width(16), style.Height(16)).Style(style.TextColor(sparkle))
+				// TODO(mygo 1.0): .Style(style.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(i18n.T("thinking")).Style(style.FontSize(theme.TextBody), style.FontWeight(500), style.TextColor(t.Ink2))
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if !open {
-					ui.Text(c, oneLine(row.text)).FontSize(theme.TextRow).TextColor(t.Ink3).
-						MaxLines(1).Grow(1)
+					// TODO(mygo 1.0): .Style(style.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(oneLine(row.text)).Style(style.FontSize(theme.TextRow), style.TextColor(t.Ink3), style.MaxLines(1), style.Grow(1))
 				}
 			})
 			header.OnClick(func() {
 				a.vm.folds[key] = !open
 				a.invalidate()
 			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if open {
 				// A rule down the side, the way a quoted passage is marked: the
 				// trace is read as background, not as the answer.
-				ui.Row(c).FillWidth().Padding(4, 0, 4, 8).Gap(12).AlignItems(ui.Stretch).Children(func() {
-					ui.Box(c).Width(2).Radius(1).Background(t.Line)
-					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-						markdown.View(c, row.text, a.transcriptMarkdown(t))
+				ui.Row().Style(style.Width(style.Fill), style.Padding(4, 0, 4, 8), style.Gap(12), style.Align(style.Stretch)).Children(func() {
+					// TODO(mygo 1.0): .Style(style.Background(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Box().Style(style.Width(2), style.Radius(1), style.Background(t.Line))
+					ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+						markdown.View(row.text, a.transcriptMarkdown(t))
 					})
 				})
 			}
@@ -468,26 +493,28 @@ func (a *App) thinkingRow(c *ui.Context, t theme.Tokens, row threadRow) {
 // stepsRow folds one run's tool calls into a line the reader can open when they
 // want the detail. It shares the answer's column, so the run reads as part of
 // the message rather than as a caption under it.
-func (a *App) stepsRow(c *ui.Context, t theme.Tokens, row threadRow) {
+func (a *App) stepsRow(t theme.Tokens, row threadRow) {
 	key := row.id
 	open, seen := a.vm.folds[key]
 	if !seen {
 		open = row.newest
 	}
-	ui.Row(c).FillWidth().Padding(8, 0).Gap(12).AlignItems(ui.Start).Children(func() {
-		ui.Box(c).Width(avatarSize)
-		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
-			header := ui.ButtonBase(c).FillWidth().Height(26).Radius(theme.RadiusChip).Padding(0).
-				Justify(ui.Start).Cursor(ui.CursorPointer).Gap(8).AlignItems(ui.Center)
+	ui.Row().Style(style.Width(style.Fill), style.Padding(8, 0), style.Gap(12), style.Align(style.Start)).Children(func() {
+		ui.Box().Style(style.Width(avatarSize))
+		ui.Column().Style(style.Grow(1), style.MinWidth(0)).Children(func() {
+			header := ui.ButtonBase().Style(style.Width(style.Fill), style.Height(26), style.Radius(theme.RadiusChip), style.Padding(0), style.Justify(style.Start), style.Cursor(style.CursorPointer), style.Gap(8), style.Align(style.Center))
 			header.Children(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if open {
-					ui.Icon(c, icons.ChevronDown).Size(12, 12).TextColor(t.Ink3)
+					// TODO(mygo 1.0): .Style(style.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Icon(icons.ChevronDown).Style(style.Width(12), style.Height(12)).Style(style.TextColor(t.Ink3))
 				} else {
-					ui.Icon(c, icons.ChevronRight).Size(12, 12).TextColor(t.Ink3)
+					// TODO(mygo 1.0): .Style(style.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Icon(icons.ChevronRight).Style(style.Width(12), style.Height(12)).Style(style.TextColor(t.Ink3))
 				}
-				a.stepsStatusIcon(c, t, row.steps)
-				ui.Text(c, a.stepsSummary(row)).FontSize(theme.TextBody).FontWeight(500).
-					TextColor(t.Ink2).MaxLines(1)
+				a.stepsStatusIcon(t, row.steps)
+				// TODO(mygo 1.0): .Style(style.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(a.stepsSummary(row)).Style(style.FontSize(theme.TextBody), style.FontWeight(500), style.TextColor(t.Ink2), style.MaxLines(1))
 			})
 			header.OnClick(func() {
 				a.vm.folds[key] = !open
@@ -497,7 +524,8 @@ func (a *App) stepsRow(c *ui.Context, t theme.Tokens, row threadRow) {
 				return
 			}
 			groups := groupSteps(row.steps)
-			ui.Column(c).Key("steps-body:"+key).FillWidth().Padding(4, 0, 4, 8).Gap(4).
+			// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
+			ui.Column().Key("steps-body:"+key).Style(style.Width(style.Fill), style.Padding(4, 0, 4, 8), style.Gap(4)).
 				Transition(collapseTransition()).Children(func() {
 				// Four calls read at a glance and a table of contents for them is
 				// noise. Past that the run opens on what it used, because `bash
@@ -505,9 +533,10 @@ func (a *App) stepsRow(c *ui.Context, t theme.Tokens, row threadRow) {
 				// tool keeps its calls unfolded, since it is the one that just
 				// answered the question.
 				if len(row.steps) <= stepGroupThreshold {
-					a.stepLines(c, t, row.steps)
+					a.stepLines(t, row.steps)
 					return
 				}
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for i, group := range groups {
 					gkey := key + "/" + group.label
 					unfolded, seen := a.vm.groups[gkey]
@@ -515,26 +544,27 @@ func (a *App) stepsRow(c *ui.Context, t theme.Tokens, row threadRow) {
 						unfolded = i == len(groups)-1
 					}
 					label := stepGroupLabel(group)
-					head := ui.ButtonBase(c).FillWidth().Height(26).Radius(theme.RadiusChip).Padding(0).
-						Justify(ui.Start).Cursor(ui.CursorPointer).Gap(8).AlignItems(ui.Center).Label(label)
+					head := ui.ButtonBase().Style(style.Width(style.Fill), style.Height(26), style.Radius(theme.RadiusChip), style.Padding(0), style.Justify(style.Start), style.Cursor(style.CursorPointer), style.Gap(8), style.Align(style.Center)).Label(label)
 					head.Children(func() {
 						if unfolded {
-							ui.Icon(c, icons.ChevronDown).Size(12, 12).TextColor(t.Ink3)
+							// TODO(mygo 1.0): .Style(style.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							ui.Icon(icons.ChevronDown).Style(style.Width(12), style.Height(12)).Style(style.TextColor(t.Ink3))
 						} else {
-							ui.Icon(c, icons.ChevronRight).Size(12, 12).TextColor(t.Ink3)
+							// TODO(mygo 1.0): .Style(style.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							ui.Icon(icons.ChevronRight).Style(style.Width(12), style.Height(12)).Style(style.TextColor(t.Ink3))
 						}
-						a.stepsStatusIcon(c, t, group.steps)
-						ui.Text(c, label).FontSize(theme.TextSmall).FontWeight(500).
-							TextColor(t.Ink2).MaxLines(1)
+						a.stepsStatusIcon(t, group.steps)
+						// TODO(mygo 1.0): .Style(style.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Text(label).Style(style.FontSize(theme.TextSmall), style.FontWeight(500), style.TextColor(t.Ink2), style.MaxLines(1))
 					})
 					head.OnClick(func() {
 						a.vm.groups[gkey] = !unfolded
 						a.invalidate()
 					})
 					if unfolded {
-						ui.Column(c).Key("steps-group:" + gkey).FillWidth().
+						ui.Column().Key("steps-group:" + gkey).Style(style.Width(style.Fill)).
 							Transition(collapseTransition()).Children(func() {
-							a.stepLines(c, t, group.steps)
+							a.stepLines(t, group.steps)
 						})
 					}
 				}
@@ -580,27 +610,27 @@ func stepGroupLabel(g stepGroup) string {
 // stepLines draws each call, and under it what came back. The call reads as a
 // line with its verdict in front, the way a tool call does in assistant-ui's
 // ToolFallback; everything a reader opens the fold for is in the blocks below.
-func (a *App) stepLines(c *ui.Context, t theme.Tokens, steps []step) {
-	ui.Column(c).FillWidth().Gap(8).Children(func() {
+func (a *App) stepLines(t theme.Tokens, steps []step) {
+	ui.Column().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
 		for _, s := range steps {
-			ui.Column(c).FillWidth().Gap(4).Children(func() {
-				ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
 					if !s.thinking {
-						a.stepsStatusIcon(c, t, []step{s})
+						a.stepsStatusIcon(t, []step{s})
 					}
 					// Steps' own row: the tool at 12.5 medium in ink, what it was
 					// handed at 11.5 in ink-3 — primary and secondary, no chip.
-					ui.Text(c, s.label).FontSize(theme.TextRow).FontWeight(500).
-						TextColor(t.Ink).MaxLines(1)
+					// TODO(mygo 1.0): .Style(style.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(s.label).Style(style.FontSize(theme.TextRow), style.FontWeight(500), style.TextColor(t.Ink), style.MaxLines(1))
 					lines := 1
 					if s.thinking {
 						lines = 2
 					}
-					ui.Text(c, s.body).Grow(1).FontSize(theme.TextSmall).
-						TextColor(t.Ink3).MaxLines(lines)
+					// TODO(mygo 1.0): .Style(style.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(s.body).Style(style.Grow(1), style.FontSize(theme.TextSmall), style.TextColor(t.Ink3), style.MaxLines(lines))
 				})
-				a.stepArgs(c, t, s)
-				a.stepOutput(c, t, s)
+				a.stepArgs(t, s)
+				a.stepOutput(t, s)
 			})
 		}
 	})
@@ -614,17 +644,20 @@ const maxArgLines = 8
 // stepArgs is what the tool was handed, in full. It sits above the result the
 // way the request sits above the response, and it is skipped when the header's
 // one-line summary already said all of it.
-func (a *App) stepArgs(c *ui.Context, t theme.Tokens, s step) {
+func (a *App) stepArgs(t theme.Tokens, s step) {
 	args := argsDetail(s.args)
 	if args == "" {
 		return
 	}
-	ui.Column(c).FillWidth().Gap(4).Padding(8, 8).Radius(theme.RadiusChip).Background(t.Inset).
-		Border(1, t.LineSoft).Children(func() {
-		ui.Text(c, i18n.T("toolArgs")).FontSize(theme.TextMicro).TextColor(t.Ink3)
+	// TODO(mygo 1.0): .Style(style.Background(t.Inset)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Style(style.Border(t.LineSoft)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Style(style.Width(style.Fill), style.Gap(4), style.Padding(8, 8), style.Radius(theme.RadiusChip), style.Background(t.Inset), style.BorderWidth(1), style.BorderColor(t.LineSoft)).Children(func() {
+		// TODO(mygo 1.0): .Style(style.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(i18n.T("toolArgs")).Style(style.FontSize(theme.TextMicro), style.TextColor(t.Ink3))
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, line := range outputLines(args, maxArgLines) {
-			ui.Text(c, line.text).Font("SF Mono, Menlo, monospace").
-				FontSize(theme.TextSmall).TextColor(t.Ink2).MaxLines(2)
+			// TODO(mygo 1.0): .Style(style.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(line.text).Style(style.Font("SF Mono, Menlo, monospace"), style.FontSize(theme.TextSmall), style.TextColor(t.Ink2), style.MaxLines(2))
 		}
 	})
 }
@@ -632,7 +665,7 @@ func (a *App) stepArgs(c *ui.Context, t theme.Tokens, s step) {
 // stepsStatusIcon marks a call (or a folded run of them) without opening it: a
 // check when every call answered, an x when one did not, a clock while nothing
 // has come back yet. It is what makes a failure visible with the fold shut.
-func (a *App) stepsStatusIcon(c *ui.Context, t theme.Tokens, steps []step) {
+func (a *App) stepsStatusIcon(t theme.Tokens, steps []step) {
 	failed, answered := 0, 0
 	for _, s := range steps {
 		if s.thinking {
@@ -649,9 +682,11 @@ func (a *App) stepsStatusIcon(c *ui.Context, t theme.Tokens, steps []step) {
 	// for what failed, nothing at all while it is still running.
 	switch {
 	case failed > 0:
-		ui.Icon(c, icons.X).Size(14, 14).TextColor(t.Red)
+		// TODO(mygo 1.0): .Style(style.TextColor(t.Red)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(icons.X).Style(style.Width(14), style.Height(14)).Style(style.TextColor(t.Red))
 	case answered > 0:
-		ui.Icon(c, icons.Check).Size(14, 14).TextColor(t.Ink3)
+		// TODO(mygo 1.0): .Style(style.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(icons.Check).Style(style.Width(14), style.Height(14)).Style(style.TextColor(t.Ink3))
 	}
 }
 
@@ -662,53 +697,59 @@ func (a *App) stepsStatusIcon(c *ui.Context, t theme.Tokens, steps []step) {
 // It carries its own copy button: the stack or the JSON a reader wants is one
 // paragraph of a whole message, and the message's copy takes all of it with the
 // answer attached.
-func (a *App) stepOutput(c *ui.Context, t theme.Tokens, step step) {
+func (a *App) stepOutput(t theme.Tokens, step step) {
 	if step.out == "" {
 		return
 	}
-	box := ui.Column(c).FillWidth().Gap(4).Padding(8, 8).Radius(theme.RadiusChip).
-		Background(t.Inset).Border(1, t.LineSoft)
+	// TODO(mygo 1.0): .Style(style.Background(t.Inset)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Style(style.Border(t.LineSoft)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	box := ui.Column().Style(style.Width(style.Fill), style.Gap(4), style.Padding(8, 8), style.Radius(theme.RadiusChip), style.Background(t.Inset), style.BorderWidth(1), style.BorderColor(t.LineSoft))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	hovered := box.Hovered()
 	box.Children(func() {
 		// Held at the corner rather than in the flow: a copy button that takes a
 		// line of its own would be bigger than most outputs here.
-		copyBtn := ui.ButtonBase(c).Absolute().Top(3).Right(4).Width(18).Height(18).
-			Radius(4).Cursor(ui.CursorPointer).Tooltip(i18n.T("copy")).
+		copyBtn := ui.ButtonBase().Style(style.Position(style.Absolute), style.Top(3), style.Right(4), style.Width(18), style.Height(18), style.Radius(4), style.Cursor(style.CursorPointer)).Tooltip(i18n.T("copy")).
 			Label(i18n.T("copy") + " " + step.label)
 		if hovered {
-			copyBtn = copyBtn.Opacity(1)
+			// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+			copyBtn = copyBtn.Style(ui.LiveOpacity(1))
 		} else {
-			copyBtn = copyBtn.Opacity(0.4)
+			// TODO(mygo 1.0): .Opacity is an attribute now: put s.Opacity(…) in the element's Style, given a signal or a function of the state
+			copyBtn = copyBtn.Style(ui.LiveOpacity(0.4))
 		}
-		copyBtn.OnClick(func() { a.copyText(c, step.out) })
+		copyBtn.OnClick(func() { a.copyText(step.out) })
 		copyBtn.Children(func() {
-			ui.Icon(c, icons.Copy).Size(10.5, 10.5).TextColor(t.MutedFg)
+			// TODO(mygo 1.0): .Style(style.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(icons.Copy).Style(style.Width(10.5), style.Height(10.5)).Style(style.TextColor(t.MutedFg))
 		})
 		lines := outputLines(step.out, maxOutputLines)
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if file, add, del, ok := diffSummary(step.out); ok {
 			// A patch gets Diff Table's bar: the file on the left, the counts on
 			// the right, a hairline under it. Without it a patch is just lines
 			// that happen to start with + and -, and the reader has to count.
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Padding(0, 24, 0, 0).Children(func() {
+			ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center), style.Padding(0, 24, 0, 0)).Children(func() {
 				name := file
 				if name == "" {
 					name = step.label
 				}
-				ui.Text(c, clip(name, 64)).Grow(1).Shrink(1).MinWidth(0).
-					FontSize(theme.TextRow).FontWeight(500).TextColor(t.Ink).MaxLines(1)
-				ui.Text(c, "+"+itoa(add)).Font("SF Mono, Menlo, monospace").
-					FontSize(theme.TextMicro).TextColor(t.Green)
-				ui.Text(c, "−"+itoa(del)).Font("SF Mono, Menlo, monospace").
-					FontSize(theme.TextMicro).TextColor(t.Red)
+				// TODO(mygo 1.0): .Style(style.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(clip(name, 64)).Style(style.Grow(1), style.Shrink(1), style.MinWidth(0), style.FontSize(theme.TextRow), style.FontWeight(500), style.TextColor(t.Ink), style.MaxLines(1))
+				// TODO(mygo 1.0): .Style(style.TextColor(t.Green)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text("+"+itoa(add)).Style(style.Font("SF Mono, Menlo, monospace"), style.FontSize(theme.TextMicro), style.TextColor(t.Green))
+				// TODO(mygo 1.0): .Style(style.TextColor(t.Red)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text("−"+itoa(del)).Style(style.Font("SF Mono, Menlo, monospace"), style.FontSize(theme.TextMicro), style.TextColor(t.Red))
 			})
-			ui.Box(c).FillWidth().Height(1).Background(t.Line)
+			// TODO(mygo 1.0): .Style(style.Background(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(t.Line))
 		}
 		// The right padding is the button's column, so a long line ends before
 		// the icon rather than under it.
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for _, line := range lines {
-			ui.Text(c, line.text).Font("SF Mono, Menlo, monospace").
-				FontSize(theme.TextSmall).TextColor(outputColor(t, line.kind)).MaxLines(2).
-				Padding(0, 24, 0, 0)
+			// TODO(mygo 1.0): .Style(style.TextColor(outputColor(t, line.kind))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(line.text).Style(style.Font("SF Mono, Menlo, monospace"), style.FontSize(theme.TextSmall), style.TextColor(outputColor(t, line.kind)), style.MaxLines(2), style.Padding(0, 24, 0, 0))
 		}
 	})
 }
@@ -747,7 +788,7 @@ func stepFailures(steps []step) int {
 // outputColor says what a line of tool output is by its color: a removal is
 // red, an addition green, a warning amber, a failure red and bold-ish by being
 // the only red at full strength.
-func outputColor(t theme.Tokens, kind outKind) ui.Color {
+func outputColor(t theme.Tokens, kind outKind) style.Color {
 	switch kind {
 	case outAdd:
 		return t.Success
@@ -761,22 +802,26 @@ func outputColor(t theme.Tokens, kind outKind) ui.Color {
 	return t.Foreground
 }
 
-func (a *App) errorRow(c *ui.Context, t theme.Tokens, row threadRow) {
-	ui.Row(c).FillWidth().Padding(4, 0).Gap(8).AlignItems(ui.Stretch).Children(func() {
-		ui.Box(c).Width(2).AlignSelf(ui.Stretch).Radius(1).Background(t.Destructive)
-		ui.Row(c).Grow(1).Padding(4, 0).Gap(8).AlignItems(ui.Start).Children(func() {
-			ui.Icon(c, icons.AlertTriangle).Size(11, 11).TextColor(t.Destructive)
-			ui.Text(c, row.text).FontSize(theme.TextSmall).TextColor(t.Destructive)
+func (a *App) errorRow(t theme.Tokens, row threadRow) {
+	ui.Row().Style(style.Width(style.Fill), style.Padding(4, 0), style.Gap(8), style.Align(style.Stretch)).Children(func() {
+		// TODO(mygo 1.0): .Style(style.Background(t.Destructive)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(style.Width(2), style.AlignSelf(style.Stretch), style.Radius(1), style.Background(t.Destructive))
+		ui.Row().Style(style.Grow(1), style.Padding(4, 0), style.Gap(8), style.Align(style.Start)).Children(func() {
+			// TODO(mygo 1.0): .Style(style.TextColor(t.Destructive)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(icons.AlertTriangle).Style(style.Width(11), style.Height(11)).Style(style.TextColor(t.Destructive))
+			// TODO(mygo 1.0): .Style(style.TextColor(t.Destructive)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(row.text).Style(style.FontSize(theme.TextSmall), style.TextColor(t.Destructive))
 			// The failure usually ends a turn the reader still wants: one click
 			// sends the same words again instead of making them retype.
-			retry := ui.ButtonBase(c).Radius(theme.RadiusChip).Padding(4, 8).Cursor(ui.CursorPointer).
+			retry := ui.ButtonBase().Style(style.Radius(theme.RadiusChip), style.Padding(4, 8), style.Cursor(style.CursorPointer)).
 				Tooltip(i18n.T("retry"))
 			retry.Children(func() {
-				ui.Text(c, i18n.T("retry")).FontSize(theme.TextSmall).TextColor(t.Primary)
+				// TODO(mygo 1.0): .Style(style.TextColor(t.Primary)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(i18n.T("retry")).Style(style.FontSize(theme.TextSmall), style.TextColor(t.Primary))
 			})
-			if retry.Clicked() {
+			retry.OnClick(func() {
 				a.retryTurn(row.turn)
-			}
+			})
 		})
 	})
 }
@@ -788,13 +833,14 @@ func (a *App) errorRow(c *ui.Context, t theme.Tokens, row threadRow) {
 // light runs down the middle and out to the edges. Delays are the library's own
 // ((column + |row - 1|) * 90ms) over a 650ms round; the view asks for another
 // frame while it is on screen, which is only while a turn is running.
-func (a *App) loaderGrid(c *ui.Context, t theme.Tokens) {
+func (a *App) loaderGrid(t theme.Tokens) {
+	c := ui.Current()
 	const cell, gap = float32(4), float32(1.5)
 	const round = float32(650)
 	phase := float32(c.Now().UnixMilli()%int64(round)) / round
-	ui.Column(c).Gap(gap).Children(func() {
+	ui.Column().Style(style.Gap(gap)).Children(func() {
 		for row := 0; row < 3; row++ {
-			ui.Row(c).Gap(gap).Children(func() {
+			ui.Row().Style(style.Gap(gap)).Children(func() {
 				for col := 0; col < 3; col++ {
 					// Each cell runs its own 650ms loop, offset by its delay.
 					shift := float32(col+absInt(row-1)) * 90 / round
@@ -804,12 +850,13 @@ func (a *App) loaderGrid(c *ui.Context, t theme.Tokens) {
 					}
 					// A tent: dark at both ends of the round, full in the middle.
 					lit := float32(1) - absFloat(2*local-1)
-					ui.Box(c).Size(cell, cell).Radius(1).
-						Background(t.Ink.Alpha(0.15 + 0.85*lit))
+					// TODO(mygo 1.0): .Style(style.Background(t.Ink.Alpha(0.15 + 0.85*lit))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Box().Style(style.Width(cell), style.Height(cell)).Style(style.Radius(1), style.Background(t.Ink.Alpha(0.15+0.85*lit)))
 				}
 			})
 		}
 	})
+	// TODO(mygo 1.0): c.After(d) asked for a frame later; c.After(d, fn) runs fn then (returning a cancel func): change state in fn
 	c.After(60 * time.Millisecond)
 }
 
@@ -832,38 +879,40 @@ func absFloat(v float32) float32 {
 // a caret, and markdown.View already owns the line it has to sit at the end of.
 const streamCaret = "\u258c"
 
-func (a *App) liveRowView(c *ui.Context, t theme.Tokens, row threadRow) {
-	ui.Row(c).FillWidth().Padding(8, 0).Gap(12).AlignItems(ui.Start).Children(func() {
-		a.avatarView(c, avatarSize)
-		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+func (a *App) liveRowView(t theme.Tokens, row threadRow) {
+	ui.Row().Style(style.Width(style.Fill), style.Padding(8, 0), style.Gap(12), style.Align(style.Start)).Children(func() {
+		a.avatarView(avatarSize)
+		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(4)).Children(func() {
 			// Loading State is the shape of "nothing has come back yet": the 3x3
 			// pixel grid sweeping in a chevron, the label beside it, and the
 			// elapsed clock in tabular figures. The thought it is chasing goes on
 			// the next line rather than into the label.
 			if row.text == "" && row.liveStep == "" {
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-					a.loaderGrid(c, t)
-					ui.Text(c, i18n.T("thinkingRunning")).FontSize(theme.TextBody).
-						FontWeight(500).TextColor(t.Ink2).MaxLines(1)
+				ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
+					a.loaderGrid(t)
+					// TODO(mygo 1.0): .Style(style.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(i18n.T("thinkingRunning")).Style(style.FontSize(theme.TextBody), style.FontWeight(500), style.TextColor(t.Ink2), style.MaxLines(1))
 					// The clock is the status strip's job: one running turn, one
 					// place that says how long it has been going.
 
 				})
 			}
 			if row.liveThinking != "" && row.text == "" {
-				ui.Text(c, lastLineText(row.liveThinking)).
-					FontSize(theme.TextSmall).TextColor(t.Ink3).MaxLines(2)
+				// TODO(mygo 1.0): .Style(style.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(lastLineText(row.liveThinking)).
+					Style(style.FontSize(theme.TextSmall), style.TextColor(t.Ink3), style.MaxLines(2))
 			}
 			if row.liveStep != "" {
-				ui.Text(c, i18n.TF("runningStep", map[string]any{"name": liveStepName(row.liveStep, row.liveHint)})).
-					FontSize(theme.TextSmall).TextColor(t.MutedFg)
+				// TODO(mygo 1.0): .Style(style.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(i18n.TF("runningStep", map[string]any{"name": liveStepName(row.liveStep, row.liveHint)})).
+					Style(style.FontSize(theme.TextSmall), style.TextColor(t.MutedFg))
 			}
 			if row.text != "" {
 				// View, not Stream: the bytes already arrive in chunks, and a
 				// typewriter on top of that is animation for its own sake. The
 				// caret is the one thing Streaming Text adds — a bar where the
 				// next word will land, so the answer reads as still arriving.
-				markdown.View(c, row.text+streamCaret, a.transcriptMarkdown(t))
+				markdown.View(row.text+streamCaret, a.transcriptMarkdown(t))
 			}
 		})
 	})
@@ -962,11 +1011,11 @@ const liveHintRunes = 60
 
 // images draws thumbnails; a pick that will not decode is skipped rather than
 // leaving a hole.
-func (a *App) images(c *ui.Context, images []imageRef, w, h float32) {
+func (a *App) images(images []imageRef, w, h float32) {
 	if len(images) == 0 {
 		return
 	}
-	ui.Row(c).FillWidth().Gap(8).Children(func() {
+	ui.Row().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
 		// By index, so the decoded bitmap is stored on the row's own attachment
 		// and not on a copy of it.
 		for i := range images {
@@ -978,10 +1027,11 @@ func (a *App) images(c *ui.Context, images []imageRef, w, h float32) {
 			// placeholder for the picture, not the picture.
 			picture := images[i]
 			imgKey := imageMatchKey(picture)
-			shot := ui.ButtonBase(c).Size(w, h).Radius(theme.RadiusControl).Cursor(ui.CursorPointer).
+			shot := ui.ButtonBase().Style(style.Width(w), style.Height(h)).Style(style.Radius(theme.RadiusControl), style.Cursor(style.CursorPointer)).
 				Tooltip(i18n.T("openImage"))
 			shot.Children(func() {
-				ui.Image(c, bitmap).Key("thumb:"+imgKey).Size(w, h).Radius(theme.RadiusControl).Clip().
+				// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
+				ui.Image(bitmap).Key("thumb:"+imgKey).Style(style.Width(w), style.Height(h)).Style(style.Radius(theme.RadiusControl), style.Overflow(style.Clip)).
 					Transition(flyTransition(imgKey, 250, true))
 			})
 			shot.OnClick(func() { a.zoomImage(picture) })
@@ -1031,8 +1081,9 @@ func (a *App) olderLoader(th *threadStore) {
 
 // olderLine says a page is being read, at the top of where it will land, so a
 // slow bridge looks like reading rather than like a chat that ends there.
-func (a *App) olderLine(c *ui.Context, t theme.Tokens) {
-	ui.Row(c).FillWidth().Padding(8, 0).Justify(ui.Center).Children(func() {
-		ui.Text(c, i18n.T("loadingOlder")).FontSize(theme.TextMicro).TextColor(t.MutedFg)
+func (a *App) olderLine(t theme.Tokens) {
+	ui.Row().Style(style.Width(style.Fill), style.Padding(8, 0), style.Justify(style.Center)).Children(func() {
+		// TODO(mygo 1.0): .Style(style.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(i18n.T("loadingOlder")).Style(style.FontSize(theme.TextMicro), style.TextColor(t.MutedFg))
 	})
 }

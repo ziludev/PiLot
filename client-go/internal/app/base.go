@@ -1,6 +1,7 @@
 package app
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"pilot/internal/i18n"
@@ -19,10 +20,11 @@ import (
 // question, answered in git.
 
 // baseChip is the footer's first line: what the numbers below are measured from.
-func (a *App) baseChip(c *ui.Context, t theme.Tokens) {
-	ui.Row(c).Height(20).Padding(0, 4).Gap(4).AlignItems(ui.Center).
+func (a *App) baseChip(t theme.Tokens) {
+	ui.Row().Style(s.Height(20), s.Padding(0, 4), s.Gap(4), s.Align(s.Center)).
 		Tooltip(i18n.T("baseTooltip")).Children(func() {
-		ui.Text(c, i18n.TF("baseChip", map[string]any{"branch": a.changes.base})).
-			FontSize(theme.TextMicro).TextColor(t.MutedFg).MaxLines(1)
+		// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(i18n.TF("baseChip", map[string]any{"branch": a.changes.base})).
+			Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg), s.MaxLines(1))
 	})
 }

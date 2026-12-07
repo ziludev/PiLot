@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"pilot/internal/api"
@@ -218,7 +219,7 @@ func writePNG(t *testing.T, name string, img *image.RGBA) {
 
 // countColor counts the pixels of one exact color, which is how a snapshot
 // proves a token reached the screen.
-func countColor(img *image.RGBA, want ui.Color) int {
+func countColor(img *image.RGBA, want s.Color) int {
 	count := 0
 	bounds := img.Bounds()
 	for x := bounds.Min.X; x < bounds.Max.X; x++ {

@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"pilot/internal/i18n"
@@ -16,7 +17,7 @@ import (
 
 // jobStatusTone is the dot beside a job: the same colours the transcript uses
 // for a step that worked, failed or is still going.
-func jobStatusTone(t theme.Tokens, status string) ui.Color {
+func jobStatusTone(t theme.Tokens, status string) s.Color {
 	switch status {
 	case "success":
 		return t.Green
@@ -194,49 +195,56 @@ func (a *App) ciRows() []ciRow {
 }
 
 // pipelineBody is the tab: the run, its stages, or one job's log.
-func (a *App) pipelineBody(c *ui.Context, t theme.Tokens) {
+func (a *App) pipelineBody(t theme.Tokens) {
 	if a.changes.openJob != 0 {
-		a.jobLogView(c, t)
+		a.jobLogView(t)
 		return
 	}
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch {
 	case a.changes.ciBusy && a.changes.pipeline == nil:
-		ui.Row(c).FillWidth().Padding(12, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Spinner(c).Size(12, 12).TextColor(t.Ink3)
-			ui.Text(c, i18n.T("loading")).FontSize(theme.TextSmall).TextColor(t.Ink3)
+		ui.Row().Style(s.Width(s.Fill), s.Padding(12, 12), s.Gap(8), s.Align(s.Center)).Children(func() {
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Spinner().Style(s.Width(12), s.Height(12)).Style(s.TextColor(t.Ink3))
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(i18n.T("loading")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink3))
 		})
 		return
 	case a.changes.ciFailed != "":
-		ui.Text(c, a.changes.ciFailed).FontSize(theme.TextSmall).TextColor(t.Red).Padding(12, 12).MaxLines(4)
+		// TODO(mygo 1.0): .Style(s.TextColor(t.Red)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(a.changes.ciFailed).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Red), s.Padding(12, 12), s.MaxLines(4))
 		return
 	case a.changes.pipeline == nil:
 		return
 	}
 	got := a.changes.pipeline
 	if got.Status != "ok" {
-		a.pipelineUnavailable(c, t, got)
+		a.pipelineUnavailable(t, got)
 		return
 	}
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if got.Pipeline == nil {
-		ui.Text(c, i18n.T("ciNone")).FontSize(theme.TextSmall).TextColor(t.Ink3).Padding(12, 12).MaxLines(3)
+		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(i18n.T("ciNone")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink3), s.Padding(12, 12), s.MaxLines(3))
 		return
 	}
-	a.pipelineHead(c, t, got)
+	a.pipelineHead(t, got)
 	rows := a.ciRows()
-	ui.Column(c).FillWidth().Grow(1).Children(func() {
-		ui.List(c, &a.changes.ciList, len(rows), func(row int) {
+	ui.Column().Style(s.Width(s.Fill), s.Grow(1)).Children(func() {
+		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
+		ui.List(&a.changes.ciList, len(rows), func(row int) {
 			if rows[row].job == nil {
-				a.stageRow(c, t, rows[row].stage)
+				a.stageRow(t, rows[row].stage)
 				return
 			}
-			a.jobRow(c, t, *rows[row].job)
-		}).Grow(1).Width(changesWidth - 16)
+			a.jobRow(t, *rows[row].job)
+		}).Style(s.Grow(1), s.Width(changesWidth-16))
 	})
-	a.pipelineFooter(c, t, got)
+	a.pipelineFooter(t, got)
 }
 
 // pipelineUnavailable says which condition stopped the read.
-func (a *App) pipelineUnavailable(c *ui.Context, t theme.Tokens, got *protocol.Pipeline) {
+func (a *App) pipelineUnavailable(t theme.Tokens, got *protocol.Pipeline) {
 	key := "ciFailed"
 	switch got.Status {
 	case "not-authenticated":
@@ -250,38 +258,50 @@ func (a *App) pipelineUnavailable(c *ui.Context, t theme.Tokens, got *protocol.P
 	case "detached":
 		key = "mrDetached"
 	}
-	ui.Column(c).FillWidth().Padding(12, 12).Gap(4).Children(func() {
-		ui.Text(c, i18n.T(key)).FontSize(theme.TextSmall).TextColor(t.Ink2).MaxLines(3)
+	ui.Column().Style(s.Width(s.Fill), s.Padding(12, 12), s.Gap(4)).Children(func() {
+		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(i18n.T(key)).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink2), s.MaxLines(3))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if got.Message != "" {
-			ui.Text(c, got.Message).Font(monoFont).FontSize(theme.TextMicro).TextColor(t.Ink3).MaxLines(3)
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(got.Message).Style(s.Font(monoFont), s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.MaxLines(3))
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if got.Status == "not-authenticated" {
-			ui.Text(c, "glab auth login").Font(monoFont).FontSize(theme.TextSmall).TextColor(t.Ink2)
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("glab auth login").Style(s.Font(monoFont), s.FontSize(theme.TextSmall), s.TextColor(t.Ink2))
 		}
 	})
 }
 
 // pipelineHead is the run itself: id, status, what it ran on.
-func (a *App) pipelineHead(c *ui.Context, t theme.Tokens, got *protocol.Pipeline) {
+func (a *App) pipelineHead(t theme.Tokens, got *protocol.Pipeline) {
 	run := got.Pipeline
-	ui.Column(c).FillWidth().Padding(12, 12, 8, 12).Gap(4).Children(func() {
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Width(6).Height(6).Radius(3).Background(jobStatusTone(t, run.Status))
-			ui.Text(c, "#"+itoa(run.ID)).Font(monoFont).FontSize(theme.TextSmall).TextColor(t.Ink3)
-			ui.Text(c, a.ciStatusText(run.Status)).FontSize(theme.TextRow).FontWeight(600).TextColor(t.Ink)
-			ui.Spacer(c)
+	ui.Column().Style(s.Width(s.Fill), s.Padding(12, 12, 8, 12), s.Gap(4)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+			// TODO(mygo 1.0): .Style(s.Background(jobStatusTone(t, run.Status))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(jobStatusTone(t, run.Status)))
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("#"+itoa(run.ID)).Style(s.Font(monoFont), s.FontSize(theme.TextSmall), s.TextColor(t.Ink3))
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(a.ciStatusText(run.Status)).Style(s.FontSize(theme.TextRow), s.FontWeight(600), s.TextColor(t.Ink))
+			ui.Spacer()
 			if run.WebURL != "" {
-				a.mergeAction(c, t, i18n.T("ciOpenPage"), func() { openExternal(run.WebURL) })
+				a.mergeAction(t, i18n.T("ciOpenPage"), func() { openExternal(run.WebURL) })
 			}
 		})
-		ui.Row(c).FillWidth().Gap(8).Children(func() {
-			ui.Text(c, shortSHA(run.SHA)).Font(monoFont).FontSize(theme.TextMicro).TextColor(t.Ink3)
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(shortSHA(run.SHA)).Style(s.Font(monoFont), s.FontSize(theme.TextMicro), s.TextColor(t.Ink3))
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if run.Source != "" {
-				ui.Text(c, "· "+run.Source).FontSize(theme.TextMicro).TextColor(t.Ink3)
+				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text("· "+run.Source).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3))
 			}
 		})
 	})
-	ui.Box(c).FillWidth().Height(1).Background(t.LineSoft)
+	// TODO(mygo 1.0): .Style(s.Background(t.LineSoft)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.LineSoft))
 }
 
 // ciStatusText is the status in words, reused for the run and for a job.
@@ -306,22 +326,22 @@ func (a *App) ciStatusText(status string) string {
 }
 
 // stageRow is one stage's heading in the list.
-func (a *App) stageRow(c *ui.Context, t theme.Tokens, stage string) {
-	ui.Row(c).FillWidth().Height(26).Padding(8, 4).AlignItems(ui.Center).Children(func() {
-		ui.Text(c, stage).FontSize(theme.TextMicro).FontWeight(600).TextColor(t.Ink3)
+func (a *App) stageRow(t theme.Tokens, stage string) {
+	ui.Row().Style(s.Width(s.Fill), s.Height(26), s.Padding(8, 4), s.Align(s.Center)).Children(func() {
+		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(stage).Style(s.FontSize(theme.TextMicro), s.FontWeight(600), s.TextColor(t.Ink3))
 	})
 }
 
 // jobRow is one job: its dot, name and either how long it took or what it is doing.
-func (a *App) jobRow(c *ui.Context, t theme.Tokens, job protocol.PipelineJob) {
-	row := ui.ButtonBase(c).FillWidth().Height(28).Radius(theme.RadiusChip).Padding(0, 16).Gap(8).
-		AlignItems(ui.Center).Justify(ui.Start)
-	if row.Hovered() {
-		row = row.Background(t.Hover)
-	}
+func (a *App) jobRow(t theme.Tokens, job protocol.PipelineJob) {
+	row := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(28), s.Radius(theme.RadiusChip), s.Padding(0, 16), s.Gap(8), s.Align(s.Center), s.Justify(s.Start))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+	row = row.Style(s.Hover(s.Background(t.Hover)))
 	row.OnClick(func() { a.openJob(job.ID) })
 	row.Children(func() {
-		ui.Box(c).Width(6).Height(6).Radius(3).Background(jobStatusTone(t, job.Status))
+		// TODO(mygo 1.0): .Style(s.Background(jobStatusTone(t, job.Status))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(jobStatusTone(t, job.Status)))
 		// One string holds the name and its note: a text beside a growing
 		// sibling inside a list row is not painted.
 		note := a.ciStatusText(job.Status)
@@ -330,13 +350,13 @@ func (a *App) jobRow(c *ui.Context, t theme.Tokens, job protocol.PipelineJob) {
 		} else if job.AllowFailure && job.Status == "failed" {
 			note = i18n.T("ciAllowed")
 		}
-		ui.Text(c, job.Name+"  "+note).FontSize(theme.TextRow).
-			TextColor(branchTextColor(t, job.Status)).MaxLines(1)
+		// TODO(mygo 1.0): .Style(s.TextColor(branchTextColor(t, job.Status))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(job.Name+"  "+note).Style(s.FontSize(theme.TextRow), s.TextColor(branchTextColor(t, job.Status)), s.MaxLines(1))
 	})
 }
 
 // branchTextColor keeps a failed job's name readable: the dot already carries red.
-func branchTextColor(t theme.Tokens, status string) ui.Color {
+func branchTextColor(t theme.Tokens, status string) s.Color {
 	if status == "success" || status == "failed" {
 		return t.Ink
 	}
@@ -361,70 +381,85 @@ func shortSHA(sha string) string {
 }
 
 // pipelineFooter offers the whole-run actions, and says what the last write did.
-func (a *App) pipelineFooter(c *ui.Context, t theme.Tokens, got *protocol.Pipeline) {
+func (a *App) pipelineFooter(t theme.Tokens, got *protocol.Pipeline) {
 	run := got.Pipeline
 	if run == nil {
 		return
 	}
-	ui.Row(c).FillWidth().Padding(8, 12, 12, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Padding(8, 12, 12, 12), s.Gap(8), s.Align(s.Center)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.changes.ciWriteBusy {
-			ui.Spinner(c).Size(12, 12).TextColor(t.Ink3)
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Spinner().Style(s.Width(12), s.Height(12)).Style(s.TextColor(t.Ink3))
 		}
 		switch run.Status {
 		case "failed", "canceled", "cancelled":
-			a.mergeSecondaryAction(c, t, i18n.T("ciRetry"), func() { a.pipelineWrite("retry", 0, run.ID) })
+			a.mergeSecondaryAction(t, i18n.T("ciRetry"), func() { a.pipelineWrite("retry", 0, run.ID) })
 		case "running", "pending":
-			a.mergeSecondaryAction(c, t, i18n.T("ciCancel"), func() { a.pipelineWrite("cancel", 0, run.ID) })
+			a.mergeSecondaryAction(t, i18n.T("ciCancel"), func() { a.pipelineWrite("cancel", 0, run.ID) })
 		}
-		ui.Spacer(c)
+		ui.Spacer()
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.changes.toast != "" {
-			ui.Text(c, a.changes.toast).FontSize(theme.TextMicro).TextColor(t.Ink3).MaxLines(1)
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(a.changes.toast).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.MaxLines(1))
 		}
 	})
 }
 
 // jobLogView is one job's log, the way the tail command would show it.
-func (a *App) jobLogView(c *ui.Context, t theme.Tokens) {
+func (a *App) jobLogView(t theme.Tokens) {
 	job := a.ciJob(a.changes.openJob)
-	ui.Column(c).FillWidth().Grow(1).Children(func() {
-		ui.Row(c).FillWidth().Height(34).Padding(0, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Column().Style(s.Width(s.Fill), s.Grow(1)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(34), s.Padding(0, 12), s.Gap(8), s.Align(s.Center)).Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if job != nil {
-				ui.Box(c).Width(6).Height(6).Radius(3).Background(jobStatusTone(t, job.Status))
-				ui.Text(c, job.Name).FontSize(theme.TextRow).FontWeight(600).TextColor(t.Ink).MaxLines(1)
+				// TODO(mygo 1.0): .Style(s.Background(jobStatusTone(t, job.Status))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(jobStatusTone(t, job.Status)))
+				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(job.Name).Style(s.FontSize(theme.TextRow), s.FontWeight(600), s.TextColor(t.Ink), s.MaxLines(1))
 			}
-			ui.Spacer(c)
+			ui.Spacer()
 			if job != nil && (job.Status == "failed" || job.Status == "canceled" || job.Status == "cancelled") {
-				a.mergeSecondaryAction(c, t, i18n.T("ciRetry"), func() { a.pipelineWrite("retry", job.ID, 0) })
+				a.mergeSecondaryAction(t, i18n.T("ciRetry"), func() { a.pipelineWrite("retry", job.ID, 0) })
 			}
-			a.mergeSecondaryAction(c, t, i18n.T("ciJobs"), func() {
+			a.mergeSecondaryAction(t, i18n.T("ciJobs"), func() {
 				a.changes.openJob = 0
 				a.changes.ciLog = ""
 				a.invalidate()
 			})
 		})
-		ui.Box(c).FillWidth().Height(1).Background(t.LineSoft)
+		// TODO(mygo 1.0): .Style(s.Background(t.LineSoft)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.LineSoft))
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case a.changes.ciLogBusy && a.changes.ciLog == "":
-			ui.Row(c).FillWidth().Padding(12, 12).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Spinner(c).Size(12, 12).TextColor(t.Ink3)
-				ui.Text(c, i18n.T("ciLogLoading")).FontSize(theme.TextSmall).TextColor(t.Ink3)
+			ui.Row().Style(s.Width(s.Fill), s.Padding(12, 12), s.Gap(8), s.Align(s.Center)).Children(func() {
+				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Spinner().Style(s.Width(12), s.Height(12)).Style(s.TextColor(t.Ink3))
+				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(i18n.T("ciLogLoading")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink3))
 			})
 		case a.changes.ciLogFailed != "":
-			ui.Text(c, a.changes.ciLogFailed).Font(monoFont).FontSize(theme.TextMicro).TextColor(t.Red).Padding(12, 12).MaxLines(4)
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Red)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(a.changes.ciLogFailed).Style(s.Font(monoFont), s.FontSize(theme.TextMicro), s.TextColor(t.Red), s.Padding(12, 12), s.MaxLines(4))
 		case a.changes.ciLog == "":
-			ui.Text(c, i18n.T("ciLogEmpty")).FontSize(theme.TextSmall).TextColor(t.Ink3).Padding(12, 12)
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(i18n.T("ciLogEmpty")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink3), s.Padding(12, 12))
 		default:
 			lines := strings.Split(a.changes.ciLog, "\n")
-			ui.Column(c).FillWidth().Grow(1).Children(func() {
-				ui.List(c, &a.changes.logList, len(lines), func(row int) {
+			ui.Column().Style(s.Width(s.Fill), s.Grow(1)).Children(func() {
+				// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
+				ui.List(&a.changes.logList, len(lines), func(row int) {
 					// The whole line is one string: a text beside a sibling in a
 					// list row is not painted.
-					ui.Text(c, lines[row]).Font(monoFont).FontSize(theme.TextMicro).
-						TextColor(logLineColor(t, lines[row])).MaxLines(1).Padding(0, 12)
-				}).Grow(1).Width(changesWidth - 16)
+					// TODO(mygo 1.0): .Style(s.TextColor(logLineColor(t, lines[row]))) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(lines[row]).Style(s.Font(monoFont), s.FontSize(theme.TextMicro), s.TextColor(logLineColor(t, lines[row])), s.MaxLines(1), s.Padding(0, 12))
+				}).Style(s.Grow(1), s.Width(changesWidth-16))
 			})
 			if a.changes.ciLogCut {
-				ui.Text(c, i18n.T("ciLogTail")).FontSize(theme.TextMicro).TextColor(t.Ink3).Padding(4, 12)
+				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(i18n.T("ciLogTail")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.Padding(4, 12))
 			}
 		}
 	})
@@ -432,7 +467,7 @@ func (a *App) jobLogView(c *ui.Context, t theme.Tokens) {
 
 // logLineColor picks out the line that says a job failed, which is the one
 // anybody opens a log to find.
-func logLineColor(t theme.Tokens, line string) ui.Color {
+func logLineColor(t theme.Tokens, line string) s.Color {
 	lower := strings.ToLower(line)
 	switch {
 	case strings.Contains(lower, "error") || strings.Contains(lower, "failed"):

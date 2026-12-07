@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"pilot/internal/i18n"
@@ -23,6 +24,7 @@ import (
 // filter takes the keyboard while it is open, so typing narrows the list and
 // never reaches the message.
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 // modelPick is the panel's state between frames.
 type modelPick struct {
 	open   bool
@@ -402,21 +404,24 @@ func (a *App) choosePick() {
 
 // modelChip is the line in the composer that says what will answer, and the
 // only way into the panel.
-func (a *App) modelChip(c *ui.Context, t theme.Tokens) {
+func (a *App) modelChip(t theme.Tokens) {
 	label := a.modelName()
 	if a.thinking != "" {
 		label += " · " + a.thinking
 	}
 	// The prompt bar's model control: the name at 12 medium, a small chevron,
 	// no chip around it — hover is what says it is pressable.
-	button := ui.ButtonBase(c).Height(28).Radius(theme.RadiusControl).Padding(0, 8).Gap(4).
-		AlignItems(ui.Center).Cursor(ui.CursorPointer).Tooltip(i18n.T("model"))
-	if a.pick.open || button.Hovered() {
-		button = button.Background(t.Hover)
+	button := ui.ButtonBase().Style(s.Height(28), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Gap(4), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("model"))
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+	button = button.Style(s.Hover(s.Background(t.Hover)))
+	if a.pick.open {
+		button = button.Style(s.Background(t.Hover))
 	}
 	button.Children(func() {
-		ui.Text(c, clip(label, 26)).FontSize(theme.TextRow).FontWeight(500).TextColor(t.Ink2).MaxLines(1)
-		ui.Icon(c, icons.ChevronDown).Size(11, 11).TextColor(t.Ink3)
+		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(clip(label, 26)).Style(s.FontSize(theme.TextRow), s.FontWeight(500), s.TextColor(t.Ink2), s.MaxLines(1))
+		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(icons.ChevronDown).Style(s.Width(11), s.Height(11)).Style(s.TextColor(t.Ink3))
 	})
 	button.OnClick(a.openModelPicker)
 }
@@ -426,7 +431,7 @@ func (a *App) modelChip(c *ui.Context, t theme.Tokens) {
 // opened it by accident had no obvious exit. ui.Modal brings the scrim, the
 // click-anywhere-else dismissal and Escape, the filter keeps the keys, and ⌘K
 // already proves the shape works with a text field inside it.
-func (a *App) modelDialog(c *ui.Context, t theme.Tokens) {
+func (a *App) modelDialog(t theme.Tokens) {
 	if !a.pick.open {
 		return
 	}
@@ -434,44 +439,52 @@ func (a *App) modelDialog(c *ui.Context, t theme.Tokens) {
 	if a.pick.seen != a.pick.filter {
 		a.pick.seen = a.pick.filter
 		a.pick.sel = 0
-		a.pick.list.ScrollTo(0, ui.Start)
+		a.pick.list.ScrollTo(0, s.Start)
 		// A filter is a question; the providers it leaves are the answer, so
 		// every one of them is open.
 		a.pick.closed = map[string]bool{}
 	}
-	ui.DialogBase(c, &a.pick.open, func(backdrop, panel ui.Element) {
+	// TODO(mygo 1.0): ui.DialogBase takes a signal in 1.0, not a pointer: keep a.pick.open in a *ui.Signal and pass it
+	ui.DialogBase(&a.pick.open, func(backdrop, panel ui.Element) {
 		// A quarter-dark window rather than the modal's 40%: the list is small and the
 		// message behind it is often what the choice is about.
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.28))
-		panel.Width(380).Padding(12).Radius(theme.RadiusWindow).Gap(8).
-			Border(1, t.Line).Background(t.Surface).
-			Shadow(0, 12, 40, 0, ui.RGBA(0, 0, 0, 0.22)).Children(func() {
+		backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.28)))
+		panel.Style(s.Width(380)).Style(s.Padding(12)).Style(s.Radius(theme.RadiusWindow)).Style(s.Gap(8)).
+			Border(1, t.Line).Style(s.Background(t.Surface)).
+			Shadow(0, 12, 40, 0, s.RGBA(0, 0, 0, 0.22)).Children(func() {
 			// The filter is a field of its own: a modal whose only input is
 			// invisible looks like a list that answers nothing.
-			field := ui.Row(c).FillWidth().Height(32).Radius(theme.RadiusControl).
-				Padding(0, 8).Gap(8).Background(t.Field).Border(1, t.LineSoft).
-				AlignItems(ui.Center)
+			// TODO(mygo 1.0): .Style(s.Background(t.Field)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .Style(s.Border(t.LineSoft)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			field := ui.Row().Style(s.Width(s.Fill), s.Height(32), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Gap(8), s.Background(t.Field), s.BorderWidth(1), s.BorderColor(t.LineSoft), s.Align(s.Center))
 			field.Children(func() {
-				ui.Icon(c, icons.Search).Size(12, 12).TextColor(t.Ink3)
-				input := ui.TextInputBase(c, &a.pick.filter).FillWidth().Height(22).
-					FontSize(theme.TextBody).Placeholder(i18n.T("modelSearch"))
+				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Icon(icons.Search).Style(s.Width(12), s.Height(12)).Style(s.TextColor(t.Ink3))
+				// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.pick.filter in a *ui.Signal and pass it
+				input := ui.TextInputBase(&a.pick.filter).
+					Placeholder(i18n.T("modelSearch")).Style(s.Width(s.Fill), s.Height(22), s.FontSize(theme.TextBody))
 				if a.pick.focus {
 					input.AutoFocus()
 					a.pick.focus = false
 				}
 				input.OnTextKey(a.modelKey)
 			})
+			// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			switch {
 			case a.pick.failed:
-				ui.Text(c, i18n.T("modelFailed")).FontSize(theme.TextSmall).TextColor(t.Destructive).Padding(4, 0)
+				// TODO(mygo 1.0): .Style(s.TextColor(t.Destructive)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(i18n.T("modelFailed")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Destructive), s.Padding(4, 0))
 				return
 			case !a.pick.fetched || len(a.pick.catalog) == 0:
-				ui.Text(c, i18n.T("loading")).FontSize(theme.TextSmall).TextColor(t.MutedFg).Padding(4, 0)
+				// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(i18n.T("loading")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.MutedFg), s.Padding(4, 0))
 				return
 			}
 			matches := a.modelMatches()
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if len(matches) == 0 {
-				ui.Text(c, i18n.T("noResults")).FontSize(theme.TextSmall).TextColor(t.MutedFg).Padding(4, 0)
+				// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(i18n.T("noResults")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.MutedFg), s.Padding(4, 0))
 				return
 			}
 			if a.pick.sel >= len(matches) {
@@ -484,37 +497,38 @@ func (a *App) modelDialog(c *ui.Context, t theme.Tokens) {
 			if want := float32(len(rows) * modelRowSpan); want < height {
 				height = want
 			}
-			ui.List(c, &a.pick.list, len(rows), func(i int) {
+			// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
+			ui.List(&a.pick.list, len(rows), func(i int) {
 				row := rows[i]
 				if row.header {
-					a.pickHeaderRow(c, t, row)
+					a.pickHeaderRow(t, row)
 					return
 				}
 				sel := matches[a.pick.sel]
-				a.modelRow(c, t, row.entry, row.entry.Provider == sel.Provider && row.entry.ID == sel.ID)
-			}).Height(height)
-			a.levelSlider(c, t)
+				a.modelRow(t, row.entry, row.entry.Provider == sel.Provider && row.entry.ID == sel.ID)
+			}).Style(s.Height(height))
+			a.levelSlider(t)
 		})
 	})
 }
 
 // modelRow is one candidate: what it is called, where it comes from, and what
 // it costs, since the last two are what decide between two similar names.
-func (a *App) modelRow(c *ui.Context, t theme.Tokens, entry protocol.ModelEntry, selected bool) {
-	row := ui.ButtonBase(c).FillWidth().Height(30).Padding(0, 8).Radius(theme.RadiusControl).
-		Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer)
+func (a *App) modelRow(t theme.Tokens, entry protocol.ModelEntry, selected bool) {
+	row := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(30), s.Padding(0, 8), s.Radius(theme.RadiusControl), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer))
 	if selected {
-		row = row.Background(t.Field)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		row = row.Style(s.Background(t.Field))
 	}
 	row.Children(func() {
 		nameColor := t.Ink2
 		if selected {
 			nameColor = t.Ink
 		}
-		ui.Text(c, clip(entry.Name, 34)).FontSize(theme.TextRow).FontWeight(500).
-			TextColor(nameColor).MaxLines(1)
-		ui.Text(c, modelMeta(entry)).Grow(1).FontSize(theme.TextMicro).TextColor(t.Ink3).
-			MaxLines(1).TextAlign(ui.End)
+		// TODO(mygo 1.0): .Style(s.TextColor(nameColor)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(clip(entry.Name, 34)).Style(s.FontSize(theme.TextRow), s.FontWeight(500), s.TextColor(nameColor), s.MaxLines(1))
+		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(modelMeta(entry)).Style(s.Grow(1), s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.MaxLines(1), s.TextAlign(s.End))
 	})
 	chosen := entry
 	row.OnClick(func() { a.chooseModel(chosen) })
@@ -522,19 +536,21 @@ func (a *App) modelRow(c *ui.Context, t theme.Tokens, entry protocol.ModelEntry,
 
 // pickHeaderRow is a provider's heading: a chevron, the name, and how many
 // models are folded under it.
-func (a *App) pickHeaderRow(c *ui.Context, t theme.Tokens, row pickRow) {
+func (a *App) pickHeaderRow(t theme.Tokens, row pickRow) {
 	key := row.key
-	ui.ButtonBase(c).FillWidth().Height(26).Radius(theme.RadiusChip).Padding(0, 8).Gap(8).
-		AlignItems(ui.Center).Cursor(ui.CursorPointer).
+	ui.ButtonBase().Style(s.Width(s.Fill), s.Height(26), s.Radius(theme.RadiusChip), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer)).
 		OnClick(func() { a.togglePick(key) }).Children(func() {
 		icon := icons.ChevronRight
 		if row.open {
 			icon = icons.ChevronDown
 		}
-		ui.Icon(c, icon).Size(12, 12).TextColor(t.Ink3)
-		ui.Text(c, clip(row.label, 28)).FontSize(theme.TextFine).FontWeight(600).TextColor(t.MutedFg)
-		ui.Spacer(c)
-		ui.Text(c, itoa(row.count)).FontSize(theme.TextFine).TextColor(t.MutedFg).Opacity(0.8)
+		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(icon).Style(s.Width(12), s.Height(12)).Style(s.TextColor(t.Ink3))
+		// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(clip(row.label, 28)).Style(s.FontSize(theme.TextFine), s.FontWeight(600), s.TextColor(t.MutedFg))
+		ui.Spacer()
+		// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(itoa(row.count)).Style(s.FontSize(theme.TextFine), s.TextColor(t.MutedFg), s.Opacity(0.8))
 	})
 }
 
@@ -557,7 +573,7 @@ func modelMeta(entry protocol.ModelEntry) string {
 // levelSlider is the thinking level of the chat's model: a slider with one stop
 // per level the model takes, because the levels are ordered (off is less than
 // low is less than high) and a slider says so where a row of chips does not.
-func (a *App) levelSlider(c *ui.Context, t theme.Tokens) {
+func (a *App) levelSlider(t theme.Tokens) {
 	entry := a.modelEntry(a.model)
 	if entry == nil || len(entry.ThinkingLevels) < 2 {
 		return
@@ -572,26 +588,29 @@ func (a *App) levelSlider(c *ui.Context, t theme.Tokens) {
 	// Chips, not a slider: the levels are a handful of named steps, and a
 	// track that starts near black reads as a rule across the panel rather than
 	// as a control. One chip per level, the current one filled with ink.
-	ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Padding(4, 4).Children(func() {
-		ui.Text(c, i18n.T("thinking")).FontSize(theme.TextMicro).TextColor(t.Ink3)
-		ui.Spacer(c)
+	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Padding(4, 4)).Children(func() {
+		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(i18n.T("thinking")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3))
+		ui.Spacer()
 		levels := entry.ThinkingLevels
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i, level := range levels {
 			index := i
-			chip := ui.ButtonBase(c).Height(22).Radius(theme.RadiusChip).Padding(0, 8).
-				Justify(ui.Center).AlignItems(ui.Center).Cursor(ui.CursorPointer)
+			chip := ui.ButtonBase().Style(s.Height(22), s.Radius(theme.RadiusChip), s.Padding(0, 8), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
 			if index == at {
-				chip = chip.Background(t.Ink)
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+				chip = chip.Style(s.Background(t.Ink))
 			} else {
-				chip = chip.Background(t.Field)
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+				chip = chip.Style(s.Background(t.Field))
 			}
 			chip.Children(func() {
 				color, weight := t.Ink2, 500
 				if index == at {
 					color, weight = t.Surface, 600
 				}
-				ui.Text(c, level).FontSize(theme.TextSmall).FontWeight(weight).
-					TextColor(color).MaxLines(1)
+				// TODO(mygo 1.0): .Style(s.TextColor(color)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(level).Style(s.FontSize(theme.TextSmall), s.FontWeight(s.Weight(weight)), s.TextColor(color), s.MaxLines(1))
 			})
 			chip.OnClick(func() { a.setLevel(levels[index]) })
 		}

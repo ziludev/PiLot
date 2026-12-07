@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"pilot/internal/i18n"
@@ -128,7 +129,7 @@ func (a *App) syncFindRows(rows []threadRow) {
 	shown := strconv.Itoa(row) + "|" + key
 	if shown != a.find.shown {
 		a.find.shown = shown
-		a.vm.threadList.ScrollTo(row, ui.Center)
+		a.vm.threadList.ScrollTo(row, s.Center)
 	}
 }
 
@@ -169,27 +170,32 @@ func (a *App) findMark(row int) int {
 // "1 of 3" in the window's language, which this app sets from its own prefs,
 // and a bar that reads English in a Chinese window is worse than four small
 // buttons.
-func (a *App) findBar(c *ui.Context, t theme.Tokens) {
+func (a *App) findBar(t theme.Tokens) {
 	if a.active == 0 || !a.find.open {
 		return
 	}
-	ui.Column(c).FillWidth().Children(func() {
-		ui.Row(c).FillWidth().Height(44).Padding(0, gutter).Gap(8).
-			AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icons.Search).Size(13, 13).TextColor(t.Ink3)
-			field := ui.TextInputBase(c, &a.find.query).FontSize(theme.TextBody).Height(30).Grow(1).
-				Padding(0, 12).Radius(theme.RadiusControl).Background(t.Field).
-				Border(1, t.LineSoft).Placeholder(i18n.T("findPlaceholder"))
+	ui.Column().Style(s.Width(s.Fill)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(44), s.Padding(0, gutter), s.Gap(8), s.Align(s.Center)).Children(func() {
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(icons.Search).Style(s.Width(13), s.Height(13)).Style(s.TextColor(t.Ink3))
+			// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.find.query in a *ui.Signal and pass it
+			// TODO(mygo 1.0): .Style(s.Background(t.Field)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .Style(s.Border(t.LineSoft)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			field := ui.TextInputBase(&a.find.query).
+				Placeholder(i18n.T("findPlaceholder")).Style(s.FontSize(theme.TextBody), s.Height(30), s.Grow(1), s.Padding(0, 12), s.Radius(theme.RadiusControl), s.Background(t.Field), s.BorderWidth(1), s.BorderColor(t.LineSoft))
 			if a.find.focus {
 				a.find.focus = false
+				// TODO(mygo 1.0): .Focus() gives the focus once and returns nothing in 1.0 (called every frame, it kept it): in a view, .AutoFocus(); from a handler, el.Focus()
 				field.Focus()
 			}
-			ui.Text(c, a.findCount()).FontSize(theme.TextMicro).TextColor(t.Ink3).MaxLines(1)
-			a.findStepButton(c, t, "↑", i18n.T("findPrev"), -1)
-			a.findStepButton(c, t, "↓", i18n.T("findNext"), 1)
-			a.findStepButton(c, t, "×", i18n.T("cancel"), 0)
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(a.findCount()).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.MaxLines(1))
+			a.findStepButton(t, "↑", i18n.T("findPrev"), -1)
+			a.findStepButton(t, "↓", i18n.T("findNext"), 1)
+			a.findStepButton(t, "×", i18n.T("cancel"), 0)
 		})
-		ui.Box(c).FillWidth().Height(1).Background(t.Line)
+		// TODO(mygo 1.0): .Style(s.Background(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
 	})
 }
 
@@ -205,11 +211,11 @@ func (a *App) findCount() string {
 }
 
 // findStepButton is one of the bar's three squares: up, down, and out.
-func (a *App) findStepButton(c *ui.Context, t theme.Tokens, glyph, tip string, delta int) {
-	btn := ui.ButtonBase(c).Size(24, 24).Radius(theme.RadiusControl).Justify(ui.Center).AlignItems(ui.Center).
-		Cursor(ui.CursorPointer).Tooltip(tip)
+func (a *App) findStepButton(t theme.Tokens, glyph, tip string, delta int) {
+	btn := ui.ButtonBase().Style(s.Width(24), s.Height(24)).Style(s.Radius(theme.RadiusControl), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(tip)
 	btn.Children(func() {
-		ui.Text(c, glyph).FontSize(theme.TextRow).TextColor(t.Ink3)
+		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(glyph).Style(s.FontSize(theme.TextRow), s.TextColor(t.Ink3))
 	})
 	btn.OnClick(func() {
 		if delta == 0 {

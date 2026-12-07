@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"pilot/internal/i18n"
@@ -13,6 +14,7 @@ import (
 	"pilot/internal/theme"
 )
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 // The projects drawer: the repositories a chat can live in. It is the one place
 // where the bridge's own catalogue is visible, because a chat's worktree is
 // under one of these and no chat can say which without asking.
@@ -191,53 +193,65 @@ func (a *App) openProjectChat(p protocol.Project) {
 	a.newChatIn(p.ID)
 }
 
-func (a *App) projectsView(c *ui.Context, t theme.Tokens) {
-	ui.Column(c).Width(memWidth).Shrink(1).MinWidth(260).FillHeight().
-		Radius(theme.RadiusWindow).Border(1, t.Line).Background(t.Surface).Clip().
+func (a *App) projectsView(t theme.Tokens) {
+	// TODO(mygo 1.0): .Style(s.Border(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Style(s.Background(t.Surface)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Style(s.Width(memWidth), s.Shrink(1), s.MinWidth(260), s.Height(s.Fill), s.Radius(theme.RadiusWindow), s.BorderWidth(1), s.BorderColor(t.Line), s.Background(t.Surface), s.Overflow(s.Clip)).
 		Children(func() {
-			a.projectsHeader(c, t)
-			ui.Box(c).Width(memWidth).Height(1).Background(t.Line)
-			a.projectList(c, t)
-			ui.Box(c).FillWidth().Height(1).Background(t.Line)
-			a.straysSection(c, t)
-			a.projectsFooter(c, t)
+			a.projectsHeader(t)
+			// TODO(mygo 1.0): .Style(s.Background(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(s.Width(memWidth), s.Height(1), s.Background(t.Line))
+			a.projectList(t)
+			// TODO(mygo 1.0): .Style(s.Background(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
+			a.straysSection(t)
+			a.projectsFooter(t)
 		})
 }
 
-func (a *App) projectsHeader(c *ui.Context, t theme.Tokens) {
+func (a *App) projectsHeader(t theme.Tokens) {
 	// DragWindow: the drawer sits at the top too, so its header drags as well.
-	ui.Row(c).FillWidth().Height(48).Padding(0, 12).AlignItems(ui.Center).Gap(8).
+	ui.Row().Style(s.Width(s.Fill), s.Height(48), s.Padding(0, 12), s.Align(s.Center), s.Gap(8)).
 		DragWindow().Children(func() {
-		ui.Text(c, i18n.T("projects")).FontSize(theme.TextTitle).FontWeight(500).TextColor(t.Ink).MaxLines(1)
-		ui.Spacer(c)
-		reload := ui.ButtonBase(c).Width(20).Height(20).Radius(theme.RadiusChip).Cursor(ui.CursorPointer).
+		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(i18n.T("projects")).Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1))
+		ui.Spacer()
+		reload := ui.ButtonBase().Style(s.Width(20), s.Height(20), s.Radius(theme.RadiusChip), s.Cursor(s.CursorPointer)).
 			Tooltip(i18n.T("refresh"))
-		reload.Children(func() { ui.Icon(c, icons.Clock).Size(11, 11).TextColor(t.MutedFg) })
+		reload.Children(func() {
+			// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(icons.Clock).Style(s.Width(11), s.Height(11)).Style(s.TextColor(t.MutedFg))
+		})
 		reload.OnClick(func() { a.loadProjects() })
-		close := ui.ButtonBase(c).Width(20).Height(20).Radius(theme.RadiusChip).Cursor(ui.CursorPointer)
-		close.Children(func() { ui.Text(c, "×").FontSize(theme.TextTitle).TextColor(t.MutedFg) })
+		close := ui.ButtonBase().Style(s.Width(20), s.Height(20), s.Radius(theme.RadiusChip), s.Cursor(s.CursorPointer))
+		close.Children(func() {
+			// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("×").Style(s.FontSize(theme.TextTitle), s.TextColor(t.MutedFg))
+		})
 		close.OnClick(func() { a.projects.open = false; a.invalidate() })
 	})
 }
 
-func (a *App) projectList(c *ui.Context, t theme.Tokens) {
-	ui.Column(c).FillWidth().Padding(4, 8).Gap(4).Children(func() {
+func (a *App) projectList(t theme.Tokens) {
+	ui.Column().Style(s.Width(s.Fill), s.Padding(4, 8), s.Gap(4)).Children(func() {
+		// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		switch {
 		case a.projects.failed != "":
-			ui.Text(c, a.projects.failed).FontSize(theme.TextMicro).TextColor(t.Destructive).
-				Padding(8, 8).MaxLines(4)
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Destructive)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(a.projects.failed).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Destructive), s.Padding(8, 8), s.MaxLines(4))
 			return
 		case !a.projects.loaded:
-			ui.Text(c, i18n.T("loading")).FontSize(theme.TextMicro).TextColor(t.MutedFg).Padding(8, 8)
+			// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(i18n.T("loading")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg), s.Padding(8, 8))
 			return
 		case len(a.projects.items) == 0:
-			ui.Text(c, i18n.T("projectEmpty")).FontSize(theme.TextMicro).TextColor(t.MutedFg).
-				Padding(8, 8).MaxLines(4)
+			// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(i18n.T("projectEmpty")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg), s.Padding(8, 8), s.MaxLines(4))
 			return
 		}
 		for _, p := range a.projects.items {
 			project := p
-			a.projectRow(c, t, project)
+			a.projectRow(t, project)
 		}
 	})
 }
@@ -245,83 +259,99 @@ func (a *App) projectList(c *ui.Context, t theme.Tokens) {
 // projectRow is one repository. Clicking it starts a chat there; the × on a
 // project that was added by hand forgets it. The built-in sandbox has no ×,
 // because a bridge with no project at all has nowhere to put a chat.
-func (a *App) projectRow(c *ui.Context, t theme.Tokens, p protocol.Project) {
-	row := ui.Row(c).FillWidth().Height(38).Padding(0, 8).Radius(theme.RadiusChip).Gap(8).
-		AlignItems(ui.Center).Cursor(ui.CursorPointer)
+func (a *App) projectRow(t theme.Tokens, p protocol.Project) {
+	row := ui.Row().Style(s.Width(s.Fill), s.Height(38), s.Padding(0, 8), s.Radius(theme.RadiusChip), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer))
 	// The × only exists under the pointer, so a list of projects does not read
 	// as a list of delete buttons.
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
 	hovered := row.Hovered()
 	if hovered {
-		row = row.Background(t.SidebarAccent)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		row = row.Style(s.Background(t.SidebarAccent))
 	}
 	row.OnClick(func() { a.openProjectChat(p) })
 	row.Children(func() {
-		ui.Icon(c, icons.Folder).Size(12, 12).TextColor(t.MutedFg)
-		ui.Column(c).Grow(1).Shrink(1).Gap(4).Children(func() {
+		// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(icons.Folder).Style(s.Width(12), s.Height(12)).Style(s.TextColor(t.MutedFg))
+		ui.Column().Style(s.Grow(1), s.Shrink(1), s.Gap(4)).Children(func() {
 			name := p.Name
 			if p.Builtin {
 				name += " · " + i18n.T("projectBuiltin")
 			}
-			ui.Text(c, name).FontSize(theme.TextSmall).TextColor(t.Foreground).MaxLines(1)
-			ui.Text(c, p.Path).FontSize(theme.TextFine).TextColor(t.MutedFg).MaxLines(1)
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Foreground)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(name).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Foreground), s.MaxLines(1))
+			// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(p.Path).Style(s.FontSize(theme.TextFine), s.TextColor(t.MutedFg), s.MaxLines(1))
 		})
 		if p.Builtin {
 			return
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.projects.busyID == p.ID {
-			ui.Icon(c, icons.Clock).Size(10, 10).TextColor(t.MutedFg)
+			// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(icons.Clock).Style(s.Width(10), s.Height(10)).Style(s.TextColor(t.MutedFg))
 			return
 		}
 		if !hovered {
 			return
 		}
-		forget := ui.ButtonBase(c).Width(18).Height(18).Radius(theme.RadiusChip).
-			Justify(ui.Center).AlignItems(ui.Center).Cursor(ui.CursorPointer).
+		forget := ui.ButtonBase().Style(s.Width(18), s.Height(18), s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).
 			Tooltip(i18n.T("projectForget"))
-		forget.Children(func() { ui.Text(c, "×").FontSize(theme.TextRow).TextColor(t.MutedFg) })
+		forget.Children(func() {
+			// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text("×").Style(s.FontSize(theme.TextRow), s.TextColor(t.MutedFg))
+		})
 		forget.OnClick(func() { a.removeProject(p) })
 	})
 }
 
-func (a *App) projectsFooter(c *ui.Context, t theme.Tokens) {
-	ui.Column(c).FillWidth().Padding(8, 12, 12, 12).Gap(8).Children(func() {
-		ui.Text(c, i18n.T("projectAddHint")).FontSize(theme.TextMicro).TextColor(t.MutedFg).MaxLines(2)
-		ui.Row(c).FillWidth().Gap(8).Children(func() {
-			field := ui.TextInputBase(c, &a.projects.path).FontSize(theme.TextSmall).Height(26).
-				Padding(0, 8).Radius(theme.RadiusChip).Background(t.SidebarAccent).
-				Placeholder(i18n.T("projectAddPlaceholder"))
+func (a *App) projectsFooter(t theme.Tokens) {
+	ui.Column().Style(s.Width(s.Fill), s.Padding(8, 12, 12, 12), s.Gap(8)).Children(func() {
+		// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(i18n.T("projectAddHint")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg), s.MaxLines(2))
+		ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.projects.path in a *ui.Signal and pass it
+			// TODO(mygo 1.0): .Style(s.Background(t.SidebarAccent)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			field := ui.TextInputBase(&a.projects.path).
+				Placeholder(i18n.T("projectAddPlaceholder")).Style(s.FontSize(theme.TextSmall), s.Height(26), s.Padding(0, 8), s.Radius(theme.RadiusChip), s.Background(t.SidebarAccent))
+
 			field.OnSubmit(func() { a.addProject() })
-			a.writeButtonIn(c, t, i18n.T("projectAdd"), a.projects.adding, a.addProject)
+			a.writeButtonIn(t, i18n.T("projectAdd"), a.projects.adding, a.addProject)
 		})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.projects.result != "" {
 			color := t.MutedFg
 			if a.projects.bad {
 				color = t.Destructive
 			}
-			ui.Text(c, a.projects.result).FontSize(theme.TextMicro).TextColor(color).MaxLines(4)
+			// TODO(mygo 1.0): .Style(s.TextColor(color)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(a.projects.result).Style(s.FontSize(theme.TextMicro), s.TextColor(color), s.MaxLines(4))
 		}
 	})
 }
 
 // writeButtonIn is a small solid button for a drawer's footer: the same shape
 // as the settings dialogs' buttons, sized for a column of text.
-func (a *App) writeButtonIn(c *ui.Context, t theme.Tokens, label string, busy bool, fn func()) {
+func (a *App) writeButtonIn(t theme.Tokens, label string, busy bool, fn func()) {
 	if busy {
 		label = i18n.T("projectAdding")
 	}
-	btn := ui.ButtonBase(c).Height(26).Padding(0, 12).Radius(theme.RadiusChip).
-		Justify(ui.Center).AlignItems(ui.Center)
+	btn := ui.ButtonBase().Style(s.Height(26), s.Padding(0, 12), s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center))
 	if busy {
-		btn = btn.Background(t.Secondary)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		btn = btn.Style(s.Background(t.Secondary))
 	} else {
-		btn = btn.Background(t.Primary).Cursor(ui.CursorPointer)
+		// TODO(mygo 1.0): .Cursor is an attribute now: put s.Cursor(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		btn = btn.Style(s.Background(t.Primary)).Style(s.Cursor(s.CursorPointer))
 	}
 	btn.Children(func() {
 		color := t.PrimaryFg
 		if busy {
 			color = t.Foreground
 		}
-		ui.Text(c, label).FontSize(theme.TextSmall).TextColor(color).MaxLines(1)
+		// TODO(mygo 1.0): .Style(s.TextColor(color)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(label).Style(s.FontSize(theme.TextSmall), s.TextColor(color), s.MaxLines(1))
 	})
 	if !busy {
 		btn.OnClick(fn)

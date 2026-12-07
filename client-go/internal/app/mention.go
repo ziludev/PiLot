@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strings"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"pilot/internal/icons"
@@ -178,28 +179,34 @@ func (a *App) pickMention(index int) {
 
 // mentionList draws the candidates just above the input, inside the composer's
 // own card so it reads as part of writing rather than as a modal over it.
-func (a *App) mentionList(c *ui.Context, t theme.Tokens) {
+func (a *App) mentionList(t theme.Tokens) {
 	if !a.mention.open || len(a.mention.hits) == 0 {
 		return
 	}
-	ui.Column(c).FillWidth().Radius(theme.RadiusControl).Border(1, t.Border).Background(t.Background).
-		Padding(4, 4).Gap(4).Children(func() {
+	// TODO(mygo 1.0): .Style(s.Border(t.Border)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Style(s.Background(t.Background)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Style(s.Width(s.Fill), s.Radius(theme.RadiusControl), s.BorderWidth(1), s.BorderColor(t.Border), s.Background(t.Background), s.Padding(4, 4), s.Gap(4)).Children(func() {
+		// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		for i, hit := range a.mention.hits {
 			hot := i == a.mention.index
-			row := ui.ButtonBase(c).FillWidth().Height(24).Radius(theme.RadiusChip).Padding(0, 8).
-				Justify(ui.Start).AlignItems(ui.Center).Gap(8).Cursor(ui.CursorPointer)
+			row := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(24), s.Radius(theme.RadiusChip), s.Padding(0, 8), s.Justify(s.Start), s.Align(s.Center), s.Gap(8), s.Cursor(s.CursorPointer))
 			if hot {
-				row = row.Background(t.Selection)
+				// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+				row = row.Style(s.Background(t.Selection))
 			}
 			row.Children(func() {
 				if hit.chat {
-					ui.Icon(c, icons.MessagePlus).Size(11, 11).TextColor(t.MutedFg)
+					// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Icon(icons.MessagePlus).Style(s.Width(11), s.Height(11)).Style(s.TextColor(t.MutedFg))
 				} else {
-					ui.Icon(c, icons.Code).Size(11, 11).TextColor(t.MutedFg)
+					// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Icon(icons.Code).Style(s.Width(11), s.Height(11)).Style(s.TextColor(t.MutedFg))
 				}
-				ui.Text(c, hit.label).FontSize(theme.TextSmall).TextColor(t.Foreground).MaxLines(1)
+				// TODO(mygo 1.0): .Style(s.TextColor(t.Foreground)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(hit.label).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Foreground), s.MaxLines(1))
 				if hit.dir != "" {
-					ui.Text(c, hit.dir).FontSize(theme.TextMicro).TextColor(t.MutedFg).MaxLines(1).Grow(1)
+					// TODO(mygo 1.0): .Style(s.TextColor(t.MutedFg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(hit.dir).Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg), s.MaxLines(1), s.Grow(1))
 				}
 			})
 			row.OnClick(func() { a.pickMention(i) })

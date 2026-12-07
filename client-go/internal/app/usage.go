@@ -16,6 +16,7 @@ import (
 	"sort"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"pilot/internal/api"
@@ -80,34 +81,40 @@ func (a *App) applyUsage(seq int, days []api.UsageDay, err error) {
 }
 
 // usageDialog draws the calendar while it is up.
-func (a *App) usageDialog(c *ui.Context, t theme.Tokens) {
+func (a *App) usageDialog(t theme.Tokens) {
 	if !a.usage.open {
 		return
 	}
-	ui.Modal(c, &a.usage.open, func() {
-		ui.Column(c).Width(460).Padding(16).Gap(12).Radius(theme.RadiusWindow).
-			Background(t.Surface).Border(1, t.Line).
-			Shadow(0, 12, 40, 0, ui.RGBA(0, 0, 0, 0.22)).Children(func() {
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
-				ui.Text(c, i18n.T("usage")).FontSize(theme.TextTitle).FontWeight(600).
-					TextColor(t.Ink).Grow(1)
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.usage.open in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	ui.Modal(&a.usage.open, func() {
+		// TODO(mygo 1.0): .Style(s.Background(t.Surface)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Style(s.Border(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Column().Style(s.Width(460), s.Padding(16), s.Gap(12), s.Radius(theme.RadiusWindow), s.Background(t.Surface), s.BorderWidth(1), s.BorderColor(t.Line), s.Shadow(s.BoxShadow{X: 0, Y: 12, Blur: 40, Spread: 0, Color: s.RGBA(0, 0, 0, 0.22)})).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
+				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(i18n.T("usage")).Style(s.FontSize(theme.TextTitle), s.FontWeight(600), s.TextColor(t.Ink), s.Grow(1))
 				start, _ := usageWindow(a.now)
-				ui.Text(c, start.Format("01-02")+" – "+a.now.Format("01-02")).FontSize(theme.TextMicro).
-					TextColor(t.Ink3)
+				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(start.Format("01-02")+" – "+a.now.Format("01-02")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3))
 			})
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.usage.failed != "" {
-				ui.Text(c, a.usage.failed).FontSize(theme.TextSmall).TextColor(t.Destructive).MaxLines(3)
+				// TODO(mygo 1.0): .Style(s.TextColor(t.Destructive)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(a.usage.failed).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Destructive), s.MaxLines(3))
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.usage.days == nil {
 				if a.usage.busy {
-					ui.Text(c, i18n.T("loading")).FontSize(theme.TextSmall).TextColor(t.Ink3)
+					// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(i18n.T("loading")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink3))
 				}
 				return
 			}
-			a.usageGrid(c, t)
-			a.usageTotals(c, t)
-			ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
-				a.dialogButton(c, t, i18n.T("close"), true, func() {
+			a.usageGrid(t)
+			a.usageTotals(t)
+			ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(func() {
+				a.dialogButton(t, i18n.T("close"), true, func() {
 					a.usage.open = false
 				})
 			})
@@ -117,7 +124,7 @@ func (a *App) usageDialog(c *ui.Context, t theme.Tokens) {
 
 // usageGrid is the heat map: 7 rows of weeks, oldest week on the left, so a
 // column reads as one week Monday to Sunday.
-func (a *App) usageGrid(c *ui.Context, t theme.Tokens) {
+func (a *App) usageGrid(t theme.Tokens) {
 	byDate := make(map[string]api.UsageDay, len(a.usage.days))
 	peak := 0.0
 	for _, day := range a.usage.days {
@@ -128,11 +135,11 @@ func (a *App) usageGrid(c *ui.Context, t theme.Tokens) {
 	}
 	start, _ := usageWindow(a.now)
 
-	ui.Row(c).FillWidth().Gap(4).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 		// Weekday labels: every other row, because seven labels next to 17-point
 		// squares is more ink than grid. They sit on the same 20-point pitch as
 		// the squares, or the column drifts against the rows it names.
-		ui.Column(c).Gap(4).Padding(0, 0, 0, 4).Children(func() {
+		ui.Column().Style(s.Gap(4), s.Padding(0, 0, 0, 4)).Children(func() {
 			for row := 0; row < 7; row++ {
 				label := ""
 				switch row {
@@ -143,16 +150,17 @@ func (a *App) usageGrid(c *ui.Context, t theme.Tokens) {
 				case 4:
 					label = i18n.T("weekdayFri")
 				}
-				ui.Text(c, label).FontSize(theme.TextMicro).TextColor(t.Ink3).Height(cellSize)
+				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(label).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.Height(cellSize))
 			}
 		})
 		for week := 0; week < usageWeeks; week++ {
 			first := start.AddDate(0, 0, week*7)
-			ui.Column(c).Gap(4).Children(func() {
+			ui.Column().Style(s.Gap(4)).Children(func() {
 				for row := 0; row < 7; row++ {
 					date := first.AddDate(0, 0, row)
 					day, ok := byDate[date.Format("2006-01-02")]
-					a.usageCell(c, t, date, day.Cost, ok, peak)
+					a.usageCell(t, date, day.Cost, ok, peak)
 				}
 			})
 		}
@@ -161,13 +169,15 @@ func (a *App) usageGrid(c *ui.Context, t theme.Tokens) {
 
 // usageCell is one day: empty when nothing was spent, and four steps of the
 // accent color up to the heaviest day in the window.
-func (a *App) usageCell(c *ui.Context, t theme.Tokens, date time.Time, cost float64, ok bool, peak float64) {
-	cell := ui.Box(c).Width(cellSize).Height(cellSize).Radius(3).Background(t.Field)
+func (a *App) usageCell(t theme.Tokens, date time.Time, cost float64, ok bool, peak float64) {
+	// TODO(mygo 1.0): .Style(s.Background(t.Field)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	cell := ui.Box().Style(s.Width(cellSize), s.Height(cellSize), s.Radius(3), s.Background(t.Field))
 	switch {
 	case !ok || cost <= 0:
 		// Nothing spent, or nothing sampled: the quiet square says both.
 	case peak <= 0:
-		cell = cell.Background(blend(t.Surface, t.Brand, 0.2))
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		cell = cell.Style(s.Background(blend(t.Surface, t.Brand, 0.2)))
 	default:
 		share := cost / peak
 		level := 0.2
@@ -182,7 +192,8 @@ func (a *App) usageCell(c *ui.Context, t theme.Tokens, date time.Time, cost floa
 		// The shade is mixed rather than layered with alpha: a translucent
 		// square over a popover loses its definition on a photo wallpaper, and
 		// the whole point of the grid is telling one square from another.
-		cell = cell.Background(blend(t.Surface, t.Brand, level))
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		cell = cell.Style(s.Background(blend(t.Surface, t.Brand, level)))
 	}
 	// The day's number is in the tooltip rather than on the square: at 11 points
 	// a cell holds a color, not a figure.
@@ -195,7 +206,7 @@ func (a *App) usageCell(c *ui.Context, t theme.Tokens, date time.Time, cost floa
 
 // usageTotals is the summary under the grid: what the window cost, what it
 // bought, and the day that stands out.
-func (a *App) usageTotals(c *ui.Context, t theme.Tokens) {
+func (a *App) usageTotals(t theme.Tokens) {
 	total, tokens, best := 0.0, int64(0), api.UsageDay{}
 	for _, day := range a.usage.days {
 		total += day.Cost
@@ -204,19 +215,21 @@ func (a *App) usageTotals(c *ui.Context, t theme.Tokens) {
 			best = day
 		}
 	}
-	ui.Row(c).FillWidth().Gap(20).Padding(0, 0, 0, 4).Children(func() {
-		a.usageStat(c, t, i18n.T("usageCost"), dollars(total))
-		a.usageStat(c, t, i18n.T("usageTokens"), compactTokens(tokens))
+	ui.Row().Style(s.Width(s.Fill), s.Gap(20), s.Padding(0, 0, 0, 4)).Children(func() {
+		a.usageStat(t, i18n.T("usageCost"), dollars(total))
+		a.usageStat(t, i18n.T("usageTokens"), compactTokens(tokens))
 		if best.Date != "" {
-			a.usageStat(c, t, i18n.T("usagePeak"), best.Date[5:]+" · "+dollars(best.Cost))
+			a.usageStat(t, i18n.T("usagePeak"), best.Date[5:]+" · "+dollars(best.Cost))
 		}
 	})
 }
 
-func (a *App) usageStat(c *ui.Context, t theme.Tokens, label, value string) {
-	ui.Column(c).Gap(4).Children(func() {
-		ui.Text(c, label).FontSize(theme.TextMicro).TextColor(t.Ink3)
-		ui.Text(c, value).FontSize(theme.TextSmall).FontWeight(600).TextColor(t.Ink)
+func (a *App) usageStat(t theme.Tokens, label, value string) {
+	ui.Column().Style(s.Gap(4)).Children(func() {
+		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(label).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3))
+		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(value).Style(s.FontSize(theme.TextSmall), s.FontWeight(600), s.TextColor(t.Ink))
 	})
 }
 
@@ -225,11 +238,11 @@ const cellSize = 17
 
 // blend mixes two colors by share (0 = from, 1 = to). The calendar needs shades
 // between the text color and the surface, and does not want alpha to get them.
-func blend(from, to ui.Color, share float64) ui.Color {
+func blend(from, to s.Color, share float64) s.Color {
 	mix := func(a, b uint8) uint8 {
 		return uint8(float64(a) + (float64(b)-float64(a))*share + 0.5)
 	}
-	return ui.RGB(mix(from.R, to.R), mix(from.G, to.G), mix(from.B, to.B))
+	return s.RGB(mix(from.R, to.R), mix(from.G, to.G), mix(from.B, to.B))
 }
 
 // usageWindow is the grid's first and last day: it ends on this week's Sunday so

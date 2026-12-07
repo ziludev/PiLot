@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"pilot/internal/api"
@@ -297,14 +298,14 @@ func (a *App) applyBranchWrite(convID int, text string, out *api.BranchResult, e
 // changesTabs is the drawer's two halves: the patch, and the branches. An
 // underline rather than a segmented track, because the two are pages of one
 // document and not two values of one setting.
-func (a *App) changesTabs(c *ui.Context, t theme.Tokens) {
+func (a *App) changesTabs(t theme.Tokens) {
 	tabs := [4]struct{ id, label string }{
 		{tabChanges, i18n.T("changesTab")},
 		{tabBranches, i18n.T("branchesTab")},
 		{tabMerge, i18n.T("mrTab")},
 		{tabPipeline, i18n.T("ciTab")},
 	}
-	ui.Row(c).FillWidth().Height(30).Padding(0, 12).Gap(4).AlignItems(ui.End).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Height(30), s.Padding(0, 12), s.Gap(4), s.Align(s.End)).Children(func() {
 		active := a.changes.tab
 		if active == "" {
 			active = tabChanges
@@ -312,20 +313,23 @@ func (a *App) changesTabs(c *ui.Context, t theme.Tokens) {
 		for _, tab := range tabs {
 			id, label := tab.id, tab.label
 			on := active == id
-			btn := ui.ButtonBase(c).Height(28).Radius(theme.RadiusChip).Padding(0, 8).
-				Cursor(ui.CursorPointer)
+			btn := ui.ButtonBase().Style(s.Height(28), s.Radius(theme.RadiusChip), s.Padding(0, 8), s.Cursor(s.CursorPointer))
 			btn.Children(func() {
 				color, weight := t.Ink2, 500
 				if on {
 					color, weight = t.Ink, 600
 				}
-				ui.Column(c).Gap(4).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, label).FontSize(theme.TextRow).FontWeight(weight).TextColor(color).MaxLines(1)
+				ui.Column().Style(s.Gap(4), s.Align(s.Center)).Children(func() {
+					// TODO(mygo 1.0): .Style(s.TextColor(color)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(label).Style(s.FontSize(theme.TextRow), s.FontWeight(s.Weight(weight)), s.TextColor(color), s.MaxLines(1))
+					// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 					if on {
-						ui.Box(c).Key("changes-tab-bar").Width(16).Height(2).Radius(1).Background(t.Brand).
+						// TODO(mygo 1.0): .Style(s.Background(t.Brand)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
+						ui.Box().Key("changes-tab-bar").Style(s.Width(16), s.Height(2), s.Radius(1), s.Background(t.Brand)).
 							Transition(flyTransition("changes-tab-bar", 220, false))
 					} else {
-						ui.Box(c).Width(16).Height(2)
+						ui.Box().Style(s.Width(16), s.Height(2))
 					}
 				})
 			})
@@ -336,73 +340,87 @@ func (a *App) changesTabs(c *ui.Context, t theme.Tokens) {
 
 // branchesBody is the list: one row per ref, base first, the checked-out branch
 // next, then the rest by name — the order the bridge already sorts into.
-func (a *App) branchesBody(c *ui.Context, t theme.Tokens) {
+func (a *App) branchesBody(t theme.Tokens) {
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.changes.branchFailed != "" {
-		ui.Column(c).FillWidth().Padding(0, 12).Children(func() {
-			ui.Text(c, a.changes.branchFailed).FontSize(theme.TextSmall).TextColor(t.Red).MaxLines(3)
+		ui.Column().Style(s.Width(s.Fill), s.Padding(0, 12)).Children(func() {
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Red)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(a.changes.branchFailed).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Red), s.MaxLines(3))
 		})
 	}
+	// TODO(mygo 1.0): this switch runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	switch {
 	case a.changes.branchBusy && len(a.changes.branches) == 0:
-		ui.Column(c).FillWidth().Padding(12, 12).Children(func() {
-			ui.Text(c, i18n.T("loading")).FontSize(theme.TextSmall).TextColor(t.Ink3)
+		ui.Column().Style(s.Width(s.Fill), s.Padding(12, 12)).Children(func() {
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(i18n.T("loading")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink3))
 		})
 		return
 	case len(a.changes.branches) == 0:
-		ui.Column(c).FillWidth().Padding(12, 12).Children(func() {
-			ui.Text(c, i18n.T("branchesNone")).FontSize(theme.TextSmall).TextColor(t.Ink3).MaxLines(2)
+		ui.Column().Style(s.Width(s.Fill), s.Padding(12, 12)).Children(func() {
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(i18n.T("branchesNone")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink3), s.MaxLines(2))
 		})
 		return
 	}
 	rows := a.changes.branches
-	ui.Column(c).FillWidth().Grow(1).Padding(0, 8, 8, 8).Gap(8).Children(func() {
-		a.workflowTargets(c, t)
-		ui.Row(c).Height(22).Padding(0, 4).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, i18n.T("branchesTab")).FontSize(theme.TextMicro).FontWeight(600).TextColor(t.Ink3).Grow(1)
-			ui.Text(c, i18n.TF("baseChip", map[string]any{"branch": a.changes.branchBase})).
-				FontSize(theme.TextMicro).TextColor(t.Ink3).MaxLines(1)
+	ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.Padding(0, 8, 8, 8), s.Gap(8)).Children(func() {
+		a.workflowTargets(t)
+		ui.Row().Style(s.Height(22), s.Padding(0, 4), s.Gap(8), s.Align(s.Center)).Children(func() {
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(i18n.T("branchesTab")).Style(s.FontSize(theme.TextMicro), s.FontWeight(600), s.TextColor(t.Ink3), s.Grow(1))
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(i18n.TF("baseChip", map[string]any{"branch": a.changes.branchBase})).
+				Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.MaxLines(1))
 		})
-		ui.Box(c).FillWidth().Height(1).Background(t.Line)
-		ui.List(c, &a.changes.branchList, len(rows), func(index int) {
-			a.branchRow(c, t, rows[index])
-		}).Grow(1).Width(changesWidth - 16)
-		a.branchesFooter(c, t)
+		// TODO(mygo 1.0): .Style(s.Background(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
+		// TODO(mygo 1.0): ui.List takes the items and a key in 1.0, not a *ListState: ui.List(items, func(it T) K { … }, func(it T, r ui.ListRow) { … }); what ListState held are the list's methods (.Select, .SelectMany, .FollowEnd, .RowHeight…)
+		ui.List(&a.changes.branchList, len(rows), func(index int) {
+			a.branchRow(t, rows[index])
+		}).Style(s.Grow(1), s.Width(changesWidth-16))
+		a.branchesFooter(t)
 	})
 }
 
 // workflowTargets is where the work goes: 提测 hands to one branch, the release
 // request goes to another. Both are a project's, not a chat's, and both are
 // editable here because this is the tab about branches.
-func (a *App) workflowTargets(c *ui.Context, t theme.Tokens) {
-	ui.Column(c).FillWidth().Gap(4).Children(func() {
-		a.workflowTargetRow(c, t, i18n.T("flowTest"), "testBase", a.changes.flow.TestBase)
-		a.workflowTargetRow(c, t, i18n.T("flowRelease"), "releaseTarget", a.changes.flow.ReleaseTarget)
+func (a *App) workflowTargets(t theme.Tokens) {
+	ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
+		a.workflowTargetRow(t, i18n.T("flowTest"), "testBase", a.changes.flow.TestBase)
+		a.workflowTargetRow(t, i18n.T("flowRelease"), "releaseTarget", a.changes.flow.ReleaseTarget)
 	})
-	ui.Box(c).FillWidth().Height(1).Background(t.Line)
+	// TODO(mygo 1.0): .Style(s.Background(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
 }
 
-func (a *App) workflowTargetRow(c *ui.Context, t theme.Tokens, label, key, value string) {
+func (a *App) workflowTargetRow(t theme.Tokens, label, key, value string) {
 	editing := a.changes.flowEdit == key
-	row := ui.Row(c).FillWidth().Height(30).Padding(0, 4).Gap(8).AlignItems(ui.Center)
+	row := ui.Row().Style(s.Width(s.Fill), s.Height(30), s.Padding(0, 4), s.Gap(8), s.Align(s.Center))
 	row.Children(func() {
-		ui.Text(c, label).FontSize(theme.TextMicro).TextColor(t.Ink3).Width(60).MaxLines(1)
+		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(label).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.Width(60), s.MaxLines(1))
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if editing {
-			ui.Row(c).Grow(1).Height(24).Radius(theme.RadiusChip).Padding(0, 8).
-				Background(t.Field).Border(1, t.LineSoft).AlignItems(ui.Center).Children(func() {
-				field := ui.TextInputBase(c, &a.changes.flowDraft).FontSize(theme.TextSmall).
-					Height(20).Grow(1)
+			// TODO(mygo 1.0): .Style(s.Background(t.Field)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .Style(s.Border(t.LineSoft)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Row().Style(s.Grow(1), s.Height(24), s.Radius(theme.RadiusChip), s.Padding(0, 8), s.Background(t.Field), s.BorderWidth(1), s.BorderColor(t.LineSoft), s.Align(s.Center)).Children(func() {
+				// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.changes.flowDraft in a *ui.Signal and pass it
+				field := ui.TextInputBase(&a.changes.flowDraft).Style(s.FontSize(theme.TextSmall), s.Height(20), s.Grow(1))
 				field.OnSubmit(func() { a.saveWorkflow(key) })
 			})
 			return
 		}
-		ui.Text(c, value).FontSize(theme.TextSmall).FontWeight(500).TextColor(t.Ink).
-			Grow(1).MaxLines(1)
-		edit := ui.ButtonBase(c).Size(22, 22).Radius(theme.RadiusChip).Justify(ui.Center).
-			AlignItems(ui.Center).Cursor(ui.CursorPointer).Tooltip(i18n.T("flowEditTip"))
-		if edit.Hovered() {
-			edit = edit.Background(t.Field)
-		}
-		edit.Children(func() { ui.Icon(c, icons.Pencil).Size(11, 11).TextColor(t.Ink3) })
+		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(value).Style(s.FontSize(theme.TextSmall), s.FontWeight(500), s.TextColor(t.Ink), s.Grow(1), s.MaxLines(1))
+		edit := ui.ButtonBase().Style(s.Width(22), s.Height(22)).Style(s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("flowEditTip"))
+		// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+		edit = edit.Style(s.Hover(s.Background(t.Field)))
+		edit.Children(func() {
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(icons.Pencil).Style(s.Width(11), s.Height(11)).Style(s.TextColor(t.Ink3))
+		})
 		edit.OnClick(func() {
 			a.changes.flowEdit = key
 			a.changes.flowDraft = value
@@ -411,41 +429,48 @@ func (a *App) workflowTargetRow(c *ui.Context, t theme.Tokens, label, key, value
 	})
 }
 
-func (a *App) branchRow(c *ui.Context, t theme.Tokens, row protocol.BranchRef) {
+func (a *App) branchRow(t theme.Tokens, row protocol.BranchRef) {
 	bg := t.Surface
 	if row.Current {
 		bg = t.Field
 	}
-	line := ui.Row(c).FillWidth().Height(branchRowHeight).Padding(4, 8).Gap(8).AlignItems(ui.Center).
-		Radius(theme.RadiusControl).Background(bg)
+	// TODO(mygo 1.0): .Style(s.Background(bg)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	line := ui.Row().Style(s.Width(s.Fill), s.Height(branchRowHeight), s.Padding(4, 8), s.Gap(8), s.Align(s.Center), s.Radius(theme.RadiusControl), s.Background(bg))
 	line.Children(func() {
 		tint := t.Ink3
 		if row.Current {
 			tint = t.Brand
 		}
-		ui.Icon(c, icons.GitBranch).Size(12, 12).TextColor(tint)
-		ui.Column(c).Grow(1).Gap(4).Children(func() {
+		// TODO(mygo 1.0): .Style(s.TextColor(tint)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(icons.GitBranch).Style(s.Width(12), s.Height(12)).Style(s.TextColor(tint))
+		ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
 			color, weight := t.Ink2, 500
 			if row.Current || row.Base {
 				color, weight = t.Ink, 600
 			}
-			ui.Text(c, row.Name).FontSize(theme.TextRow).FontWeight(weight).TextColor(color).MaxLines(1)
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			// TODO(mygo 1.0): .Style(s.TextColor(color)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(row.Name).Style(s.FontSize(theme.TextRow), s.FontWeight(s.Weight(weight)), s.TextColor(color), s.MaxLines(1))
+			ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
 				if row.Current {
-					ui.Text(c, i18n.T("branchCurrent")).FontSize(theme.TextMicro).TextColor(t.Brand)
+					// TODO(mygo 1.0): .Style(s.TextColor(t.Brand)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(i18n.T("branchCurrent")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Brand))
 				}
 				if row.Base {
-					ui.Text(c, i18n.T("branchBase")).FontSize(theme.TextMicro).TextColor(t.Ink3)
+					// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(i18n.T("branchBase")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3))
 				}
 				if row.Owner != nil {
-					ui.Text(c, i18n.TF("branchOwner", map[string]any{"conv": row.Owner.ConversationID})).
-						FontSize(theme.TextMicro).TextColor(t.Ink3).MaxLines(1)
+					// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(i18n.TF("branchOwner", map[string]any{"conv": row.Owner.ConversationID})).
+						Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.MaxLines(1))
 				}
 				if row.Ahead > 0 {
-					ui.Text(c, "+"+itoa(row.Ahead)).Font(monoFont).FontSize(theme.TextMicro).TextColor(t.Green)
+					// TODO(mygo 1.0): .Style(s.TextColor(t.Green)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("+"+itoa(row.Ahead)).Style(s.Font(monoFont), s.FontSize(theme.TextMicro), s.TextColor(t.Green))
 				}
 				if row.Behind > 0 {
-					ui.Text(c, "−"+itoa(row.Behind)).Font(monoFont).FontSize(theme.TextMicro).TextColor(t.Ink3)
+					// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text("−"+itoa(row.Behind)).Style(s.Font(monoFont), s.FontSize(theme.TextMicro), s.TextColor(t.Ink3))
 				}
 			})
 		})
@@ -453,10 +478,10 @@ func (a *App) branchRow(c *ui.Context, t theme.Tokens, row protocol.BranchRef) {
 		// answer to the question it asks.
 		if !row.Base && !row.Current {
 			name := row.Name
-			btn := ui.ButtonBase(c).Height(22).Radius(theme.RadiusChip).Padding(0, 8).
-				Cursor(ui.CursorPointer).Tooltip(i18n.T("branchSetBaseTip"))
+			btn := ui.ButtonBase().Style(s.Height(22), s.Radius(theme.RadiusChip), s.Padding(0, 8), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("branchSetBaseTip"))
 			btn.Children(func() {
-				ui.Text(c, i18n.T("branchSetBase")).FontSize(theme.TextMicro).FontWeight(500).TextColor(t.Ink3)
+				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(i18n.T("branchSetBase")).Style(s.FontSize(theme.TextMicro), s.FontWeight(500), s.TextColor(t.Ink3))
 			})
 			btn.OnClick(func() { a.setBaseTo(name) })
 		}
@@ -464,87 +489,104 @@ func (a *App) branchRow(c *ui.Context, t theme.Tokens, row protocol.BranchRef) {
 }
 
 // branchesFooter is where a branch is made: a name, and a key.
-func (a *App) branchesFooter(c *ui.Context, t theme.Tokens) {
+func (a *App) branchesFooter(t theme.Tokens) {
+	// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 	if a.changes.toast != "" {
-		ui.Text(c, a.changes.toast).FontSize(theme.TextMicro).TextColor(t.Ink3).MaxLines(2).Padding(4, 8)
+		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(a.changes.toast).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.MaxLines(2), s.Padding(4, 8))
 	}
-	ui.Box(c).FillWidth().Height(1).Background(t.Line)
-	ui.Column(c).FillWidth().Padding(8, 8, 0, 8).Gap(8).Children(func() {
+	// TODO(mygo 1.0): .Style(s.Background(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
+	ui.Column().Style(s.Width(s.Fill), s.Padding(8, 8, 0, 8), s.Gap(8)).Children(func() {
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.changes.branchNaming {
-			ui.Row(c).FillWidth().Height(34).Radius(theme.RadiusControl).Padding(0, 8).Gap(8).
-				AlignItems(ui.Center).Background(t.Field).Border(1, t.LineSoft).Children(func() {
-				field := ui.TextInputBase(c, &a.changes.branchDraft).FontSize(theme.TextRow).Height(24).Grow(1).
-					Placeholder(i18n.T("branchPlaceholder")).Font(monoFont)
+			// TODO(mygo 1.0): .Style(s.Background(t.Field)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .Style(s.Border(t.LineSoft)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Row().Style(s.Width(s.Fill), s.Height(34), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Background(t.Field), s.BorderWidth(1), s.BorderColor(t.LineSoft)).Children(func() {
+				// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.changes.branchDraft in a *ui.Signal and pass it
+				field := ui.TextInputBase(&a.changes.branchDraft).
+					Placeholder(i18n.T("branchPlaceholder")).Style(s.FontSize(theme.TextRow), s.Height(24), s.Grow(1), s.Font(monoFont))
 				field.OnSubmit(func() { a.createBranch() })
 				field.AutoFocus()
 			})
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, i18n.TF("branchFrom", map[string]any{"branch": a.changes.branchCur})).
-					FontSize(theme.TextMicro).TextColor(t.Ink3).Grow(1).MaxLines(1)
-				cancel := ui.ButtonBase(c).Height(24).Radius(theme.RadiusChip).Padding(0, 8).
-					Cursor(ui.CursorPointer)
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(i18n.TF("branchFrom", map[string]any{"branch": a.changes.branchCur})).
+					Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.Grow(1), s.MaxLines(1))
+				cancel := ui.ButtonBase().Style(s.Height(24), s.Radius(theme.RadiusChip), s.Padding(0, 8), s.Cursor(s.CursorPointer))
 				cancel.Children(func() {
-					ui.Text(c, i18n.T("cancel")).FontSize(theme.TextMicro).TextColor(t.Ink3)
+					// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(i18n.T("cancel")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3))
 				})
 				cancel.OnClick(func() {
 					a.changes.branchNaming = false
 					a.changes.branchDraft = ""
 				})
-				create := ui.ButtonBase(c).Height(24).Radius(theme.RadiusChip).Padding(0, 12).
-					Cursor(ui.CursorPointer).Background(t.Ink)
+				// TODO(mygo 1.0): .Style(s.Background(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				create := ui.ButtonBase().Style(s.Height(24), s.Radius(theme.RadiusChip), s.Padding(0, 12), s.Cursor(s.CursorPointer), s.Background(t.Ink))
 				create.Children(func() {
-					ui.Text(c, i18n.T("branchCreate")).FontSize(theme.TextMicro).FontWeight(600).TextColor(t.Surface)
+					// TODO(mygo 1.0): .Style(s.TextColor(t.Surface)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(i18n.T("branchCreate")).Style(s.FontSize(theme.TextMicro), s.FontWeight(600), s.TextColor(t.Surface))
 				})
 				create.OnClick(func() { a.createBranch() })
 			})
 			return
 		}
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if a.changes.branchRenaming {
-			ui.Row(c).FillWidth().Height(34).Radius(theme.RadiusControl).Padding(0, 8).Gap(8).
-				AlignItems(ui.Center).Background(t.Field).Border(1, t.LineSoft).Children(func() {
-				field := ui.TextInputBase(c, &a.changes.branchNameDraft).FontSize(theme.TextRow).Height(24).Grow(1).
-					Placeholder(i18n.T("branchNamePlaceholder")).Font(monoFont)
+			// TODO(mygo 1.0): .Style(s.Background(t.Field)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			// TODO(mygo 1.0): .Style(s.Border(t.LineSoft)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Row().Style(s.Width(s.Fill), s.Height(34), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Background(t.Field), s.BorderWidth(1), s.BorderColor(t.LineSoft)).Children(func() {
+				// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.changes.branchNameDraft in a *ui.Signal and pass it
+				field := ui.TextInputBase(&a.changes.branchNameDraft).
+					Placeholder(i18n.T("branchNamePlaceholder")).Style(s.FontSize(theme.TextRow), s.Height(24), s.Grow(1), s.Font(monoFont))
 				field.OnSubmit(func() { a.nameBranch() })
 				field.AutoFocus()
 			})
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, i18n.T("branchNameHint")).FontSize(theme.TextMicro).TextColor(t.Ink3).Grow(1).MaxLines(2)
-				cancel := ui.ButtonBase(c).Height(24).Radius(theme.RadiusChip).Padding(0, 8).
-					Cursor(ui.CursorPointer)
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(i18n.T("branchNameHint")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.Grow(1), s.MaxLines(2))
+				cancel := ui.ButtonBase().Style(s.Height(24), s.Radius(theme.RadiusChip), s.Padding(0, 8), s.Cursor(s.CursorPointer))
 				cancel.Children(func() {
-					ui.Text(c, i18n.T("cancel")).FontSize(theme.TextMicro).TextColor(t.Ink3)
+					// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(i18n.T("cancel")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3))
 				})
 				cancel.OnClick(func() {
 					a.changes.branchRenaming = false
 					a.changes.branchNameDraft = ""
 				})
-				apply := ui.ButtonBase(c).Height(24).Radius(theme.RadiusChip).Padding(0, 12).
-					Cursor(ui.CursorPointer).Background(t.Ink)
+				// TODO(mygo 1.0): .Style(s.Background(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				apply := ui.ButtonBase().Style(s.Height(24), s.Radius(theme.RadiusChip), s.Padding(0, 12), s.Cursor(s.CursorPointer), s.Background(t.Ink))
 				apply.Children(func() {
-					ui.Text(c, i18n.T("branchNameApply")).FontSize(theme.TextMicro).FontWeight(600).TextColor(t.Surface)
+					// TODO(mygo 1.0): .Style(s.TextColor(t.Surface)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(i18n.T("branchNameApply")).Style(s.FontSize(theme.TextMicro), s.FontWeight(600), s.TextColor(t.Surface))
 				})
 				apply.OnClick(func() { a.nameBranch() })
 			})
 			return
 		}
-		nameRow := ui.ButtonBase(c).FillWidth().Height(28).Radius(theme.RadiusControl).
-			Padding(0, 8).Gap(8).Justify(ui.Center).AlignItems(ui.Center).
-			Cursor(ui.CursorPointer).Background(t.Field).Border(1, t.LineSoft)
+		// TODO(mygo 1.0): .Style(s.Background(t.Field)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Style(s.Border(t.LineSoft)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		nameRow := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(28), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Gap(8), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Background(t.Field), s.BorderWidth(1), s.BorderColor(t.LineSoft))
 		nameRow.Children(func() {
-			ui.Icon(c, icons.GitBranch).Size(12, 12).TextColor(t.Ink2)
-			ui.Text(c, i18n.T("branchNameOpen")).FontSize(theme.TextRow).FontWeight(500).TextColor(t.Ink2)
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(icons.GitBranch).Style(s.Width(12), s.Height(12)).Style(s.TextColor(t.Ink2))
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(i18n.T("branchNameOpen")).Style(s.FontSize(theme.TextRow), s.FontWeight(500), s.TextColor(t.Ink2))
 		})
 		nameRow.OnClick(func() {
 			a.changes.branchRenaming = true
 			a.changes.branchNameDraft = a.changes.branchCur
 			a.invalidate()
 		})
-		newBranch := ui.ButtonBase(c).FillWidth().Height(28).Radius(theme.RadiusControl).
-			Padding(0, 8).Gap(8).Justify(ui.Center).AlignItems(ui.Center).
-			Cursor(ui.CursorPointer).Background(t.Field).Border(1, t.LineSoft)
+		// TODO(mygo 1.0): .Style(s.Background(t.Field)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Style(s.Border(t.LineSoft)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		newBranch := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(28), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Gap(8), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Background(t.Field), s.BorderWidth(1), s.BorderColor(t.LineSoft))
 		newBranch.Children(func() {
-			ui.Icon(c, icons.Plus).Size(12, 12).TextColor(t.Ink2)
-			ui.Text(c, i18n.T("branchNew")).FontSize(theme.TextRow).FontWeight(500).TextColor(t.Ink2)
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Icon(icons.Plus).Style(s.Width(12), s.Height(12)).Style(s.TextColor(t.Ink2))
+			// TODO(mygo 1.0): .Style(s.TextColor(t.Ink2)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(i18n.T("branchNew")).Style(s.FontSize(theme.TextRow), s.FontWeight(500), s.TextColor(t.Ink2))
 		})
 		newBranch.OnClick(func() {
 			a.changes.branchNaming = true

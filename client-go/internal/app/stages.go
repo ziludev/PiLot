@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"pilot/internal/icons"
@@ -52,7 +53,7 @@ func (a *App) applyStages(convID int, got *protocol.Stages, err error) {
 }
 
 // stageStateTone is the colour a step's dot takes, and how loud its label is.
-func stageStateTone(t theme.Tokens, state string) (ui.Color, ui.Color, int) {
+func stageStateTone(t theme.Tokens, state string) (s.Color, s.Color, int) {
 	switch state {
 	case "done":
 		return t.Green, t.Ink2, 500
@@ -75,7 +76,7 @@ func stageStateTone(t theme.Tokens, state string) (ui.Color, ui.Color, int) {
 // because a row shrinks whatever does not fit. The strip's height is spelled out:
 // a Column that only knows its children laid out at zero height and let the
 // transcript draw over it.
-func (a *App) stageBar(c *ui.Context, t theme.Tokens) {
+func (a *App) stageBar(t theme.Tokens) {
 	if a.stageStrip == nil || len(a.stageStrip.Stages) == 0 {
 		return
 	}
@@ -87,81 +88,90 @@ func (a *App) stageBar(c *ui.Context, t theme.Tokens) {
 	if second {
 		height += 22
 	}
-	ui.Column(c).FillWidth().Height(height + 1).Background(t.Surface).Children(func() {
-		ui.Row(c).FillWidth().Height(30).Padding(0, 16).Gap(12).AlignItems(ui.Center).
+	// TODO(mygo 1.0): .Style(s.Background(t.Surface)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Column().Style(s.Width(s.Fill), s.Height(height+1), s.Background(t.Surface)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(30), s.Padding(0, 16), s.Gap(12), s.Align(s.Center)).
 			Children(func() {
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if a.stageOpen || !attention {
 					for index, step := range a.stageStrip.Stages {
 						if index > 0 {
-							ui.Text(c, "›").FontSize(theme.TextMicro).TextColor(t.Ink3)
+							// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							ui.Text("›").Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3))
 						}
-						a.stageStep(c, t, step)
+						a.stageStep(t, step)
 					}
 				} else {
-					a.stageStep(c, t, stage)
-					ui.Text(c, stagePlace(a.stageStrip, stage)).
-						FontSize(theme.TextMicro).TextColor(t.Ink3).MaxLines(1)
+					a.stageStep(t, stage)
+					// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(stagePlace(a.stageStrip, stage)).
+						Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.MaxLines(1))
 				}
-				ui.Spacer(c)
-				a.stageFold(c, t)
+				ui.Spacer()
+				a.stageFold(t)
 			})
+		// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 		if !second {
-			ui.Box(c).FillWidth().Height(1).Background(t.Line)
+			// TODO(mygo 1.0): .Style(s.Background(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
 			return
 		}
-		ui.Row(c).FillWidth().Height(22).Padding(0, 16, 4, 16).Gap(8).
-			AlignItems(ui.Center).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Height(22), s.Padding(0, 16, 4, 16), s.Gap(8), s.Align(s.Center)).Children(func() {
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if note != "" {
-				ui.Text(c, note).FontSize(theme.TextMicro).TextColor(t.Ink3).
-					MaxLines(1).Grow(1)
+				// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(note).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.MaxLines(1), s.Grow(1))
 			} else {
-				ui.Spacer(c)
+				ui.Spacer()
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if a.stageStrip.Rounds > 0 {
 				label := i18n.TF("stageRounds", map[string]any{"n": a.stageStrip.Rounds, "max": a.stageStrip.RoundLimit})
 				colour := t.Ink3
 				if a.stageStrip.Rounds >= a.stageStrip.RoundLimit {
 					colour = t.Red
 				}
-				ui.Text(c, label).FontSize(theme.TextMicro).FontWeight(600).
-					TextColor(colour).MaxLines(1)
+				// TODO(mygo 1.0): .Style(s.TextColor(colour)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(label).Style(s.FontSize(theme.TextMicro), s.FontWeight(600), s.TextColor(colour), s.MaxLines(1))
 			}
+			// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 			if askable {
-				ask := ui.ButtonBase(c).Height(20).Padding(0, 8).Radius(theme.RadiusChip).
-					Justify(ui.Center).AlignItems(ui.Center).
-					Cursor(ui.CursorPointer).Tooltip(i18n.T("stageAskTip"))
-				if ask.Hovered() {
-					ask = ask.Background(t.Field)
-				}
+				ask := ui.ButtonBase().Style(s.Height(20), s.Padding(0, 8), s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("stageAskTip"))
+				// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+				ask = ask.Style(s.Hover(s.Background(t.Field)))
 				ask.Children(func() {
-					ui.Text(c, i18n.T("stageAsk")).FontSize(theme.TextMicro).FontWeight(500).
-						TextColor(t.Brand).MaxLines(1)
+					// TODO(mygo 1.0): .Style(s.TextColor(t.Brand)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(i18n.T("stageAsk")).Style(s.FontSize(theme.TextMicro), s.FontWeight(500), s.TextColor(t.Brand), s.MaxLines(1))
 				})
 				ask.OnClick(a.stageAsk)
 			}
 		})
-		ui.Box(c).FillWidth().Height(1).Background(t.Line)
+		// TODO(mygo 1.0): .Style(s.Background(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
 	})
 }
 
 // stageStep is one dot, its label, and the number that belongs to it.
-func (a *App) stageStep(c *ui.Context, t theme.Tokens, stage protocol.Stage) {
+func (a *App) stageStep(t theme.Tokens, stage protocol.Stage) {
 	dot, label, weight := stageStateTone(t, stage.State)
 	if stage.State == "active" {
-		ui.Spinner(c).Size(9, 9).TextColor(dot)
+		// TODO(mygo 1.0): .Style(s.TextColor(dot)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Spinner().Style(s.Width(9), s.Height(9)).Style(s.TextColor(dot))
 	} else {
-		ui.Box(c).Width(6).Height(6).Radius(3).Background(dot)
+		// TODO(mygo 1.0): .Style(s.Background(dot)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Box().Style(s.Width(6), s.Height(6), s.Radius(3), s.Background(dot))
 	}
-	ui.Text(c, stage.Label).FontSize(theme.TextRow).FontWeight(weight).
-		TextColor(label).MaxLines(1)
+	// TODO(mygo 1.0): .FontWeight(weight) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.FontWeight(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	// TODO(mygo 1.0): .Style(s.TextColor(label)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+	ui.Text(stage.Label).Style(s.FontSize(theme.TextRow), s.FontWeight(s.Weight(weight)), s.TextColor(label), s.MaxLines(1))
 	if stage.Detail != "" {
-		ui.Text(c, stage.Detail).FontSize(theme.TextMicro).TextColor(t.Ink3).
-			MaxLines(1)
+		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(stage.Detail).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.MaxLines(1))
 	}
 }
 
 // stageFold folds the chain away, or brings it back.
-func (a *App) stageFold(c *ui.Context, t theme.Tokens) {
+func (a *App) stageFold(t theme.Tokens) {
 	// The caret shows the state it is in, the way the folded JSON does: closed
 	// points at what is folded away, open points down at what is showing.
 	caret := icons.ChevronRight
@@ -170,14 +180,13 @@ func (a *App) stageFold(c *ui.Context, t theme.Tokens) {
 		caret = icons.ChevronDown
 		tip = i18n.T("stageFold")
 	}
-	button := ui.ButtonBase(c).Width(18).Height(18).Radius(theme.RadiusChip).
-		Justify(ui.Center).AlignItems(ui.Center).Cursor(ui.CursorPointer).
+	button := ui.ButtonBase().Style(s.Width(18), s.Height(18), s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).
 		Tooltip(tip).Label(tip)
-	if button.Hovered() {
-		button = button.Background(t.Field)
-	}
+	// TODO(mygo 1.0): Hovered() is gone: style the hover with s.Hover(…), or follow it with .OnHover(func(in bool) { … })
+	button = button.Style(s.Hover(s.Background(t.Field)))
 	button.Children(func() {
-		ui.Icon(c, caret).Size(10, 10).TextColor(t.Ink3)
+		// TODO(mygo 1.0): .Style(s.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Icon(caret).Style(s.Width(10), s.Height(10)).Style(s.TextColor(t.Ink3))
 	})
 	button.OnClick(func() {
 		a.stageOpen = !a.stageOpen

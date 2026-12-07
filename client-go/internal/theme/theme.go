@@ -9,156 +9,159 @@
 // mapping onto the old slot names, which the painters still ask for.
 package theme
 
-import "github.com/egoist/mygo/ui"
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	// Tokens holds the client's palette. Widget colors go into ui.Theme;
+	// the chrome colors (sidebar, toolbar, status bar) have no theme slot and
+	// stay here, in the shell's own palette.
+	//
+	// The first block is Beautiful UI's own vocabulary; the second block keeps the
+	// old slot names alive so the painters did not all have to change at once.
+)
 
-// Tokens holds the client's palette. Widget colors go into ui.Theme;
-// the chrome colors (sidebar, toolbar, status bar) have no theme slot and
-// stay here, in the shell's own palette.
-//
-// The first block is Beautiful UI's own vocabulary; the second block keeps the
-// old slot names alive so the painters did not all have to change at once.
 type Tokens struct {
 	// Layers, outermost first. A chat window is Page, the rail and the drawer
 	// are Canvas, a bubble or a card is Surface, a well inside one is Inset.
-	Page    ui.Color
-	Canvas  ui.Color
-	Surface ui.Color
-	Inset   ui.Color
-	Field   ui.Color
+	Page    s.Color
+	Canvas  s.Color
+	Surface s.Color
+	Inset   s.Color
+	Field   s.Color
 
 	// Hover washes: Hover on a Surface, Hover2 on a Canvas (the rail's rows).
-	Hover  ui.Color
-	Hover2 ui.Color
+	Hover  s.Color
+	Hover2 s.Color
 
 	// Three ink steps: Ink for what you read, Ink2 for labels and secondary
 	// rows, Ink3 for metadata that must recede without disappearing.
-	Ink  ui.Color
-	Ink2 ui.Color
-	Ink3 ui.Color
+	Ink  s.Color
+	Ink2 s.Color
+	Ink3 s.Color
 
 	// Hairlines. Line is the default border, LineStrong the edge of a control
 	// that has to read as an edge, LineSoft a divider inside a card.
-	Line       ui.Color
-	LineStrong ui.Color
-	LineSoft   ui.Color
+	Line       s.Color
+	LineStrong s.Color
+	LineSoft   s.Color
 
 	// Brand is --accent: the only saturated hue in the chrome. It marks the
 	// selected row, the focus ring, and the one primary action per surface.
-	Brand     ui.Color
-	BrandInk  ui.Color
-	BrandTint ui.Color
+	Brand     s.Color
+	BrandInk  s.Color
+	BrandTint s.Color
 
 	// Tinted pairs: the color for text or a dot, the tint for its background.
-	Green      ui.Color
-	GreenTint  ui.Color
-	Orange     ui.Color
-	OrangeTint ui.Color
-	Red        ui.Color
-	RedTint    ui.Color
+	Green      s.Color
+	GreenTint  s.Color
+	Orange     s.Color
+	OrangeTint s.Color
+	Red        s.Color
+	RedTint    s.Color
 
 	// Tooltip is its own inverse surface, so a hint never has to borrow a
 	// layer and land unreadable on it.
-	TipBg     ui.Color
-	TipFg     ui.Color
-	TipMuted  ui.Color
-	TipBorder ui.Color
+	TipBg     s.Color
+	TipFg     s.Color
+	TipMuted  s.Color
+	TipBorder s.Color
 
 	// Legacy slots, kept so every painter compiles unchanged. Each is filled
 	// with the Beautiful UI layer that means the same thing.
-	Background ui.Color // Page
-	Foreground ui.Color // Ink
-	Card       ui.Color // Surface
-	Popover    ui.Color // Surface
-	PopoverFg  ui.Color // Ink
+	Background s.Color // Page
+	Foreground s.Color // Ink
+	Card       s.Color // Surface
+	Popover    s.Color // Surface
+	PopoverFg  s.Color // Ink
 
-	Primary   ui.Color // Ink: a primary button is ink, not a hue
-	PrimaryFg ui.Color // Page
-	Secondary ui.Color // Hover
-	SecondFg  ui.Color // Ink
+	Primary   s.Color // Ink: a primary button is ink, not a hue
+	PrimaryFg s.Color // Page
+	Secondary s.Color // Hover
+	SecondFg  s.Color // Ink
 
-	Muted    ui.Color // Inset
-	MutedFg  ui.Color // Ink3
-	Accent   ui.Color // Hover
-	AccentFg ui.Color // Ink
+	Muted    s.Color // Inset
+	MutedFg  s.Color // Ink3
+	Accent   s.Color // Hover
+	AccentFg s.Color // Ink
 
-	Warning     ui.Color // Orange
-	Success     ui.Color // Green
-	Selection   ui.Color // BrandTint behind selected text
-	Destructive ui.Color // Red
-	Border      ui.Color // Line
-	Input       ui.Color // LineStrong
-	Ring        ui.Color // Brand
+	Warning     s.Color // Orange
+	Success     s.Color // Green
+	Selection   s.Color // BrandTint behind selected text
+	Destructive s.Color // Red
+	Border      s.Color // Line
+	Input       s.Color // LineStrong
+	Ring        s.Color // Brand
 
-	Sidebar       ui.Color // Canvas
-	SidebarFg     ui.Color // Ink
-	SidebarAccent ui.Color // Hover2
-	SidebarBorder ui.Color // Line
+	Sidebar       s.Color // Canvas
+	SidebarFg     s.Color // Ink
+	SidebarAccent s.Color // Hover2
+	SidebarBorder s.Color // Line
 }
 
 // Light is the site's :root block, oklch converted to sRGB.
 func Light() Tokens {
 	return Tokens{
-		Page:    ui.Hex("#fafafb"),
-		Canvas:  ui.Hex("#f1f2f3"),
-		Surface: ui.Hex("#ffffff"),
-		Inset:   ui.Hex("#f7f8f9"),
-		Field:   ui.Hex("#f2f2f3"),
+		Page:    s.Hex("#fafafb"),
+		Canvas:  s.Hex("#f1f2f3"),
+		Surface: s.Hex("#ffffff"),
+		Inset:   s.Hex("#f7f8f9"),
+		Field:   s.Hex("#f2f2f3"),
 
-		Hover:  ui.Hex("#f4f5f6"),
-		Hover2: ui.Hex("#e7e9eb"),
+		Hover:  s.Hex("#f4f5f6"),
+		Hover2: s.Hex("#e7e9eb"),
 
-		Ink:  ui.Hex("#1f2124"),
-		Ink2: ui.Hex("#62656b"),
-		Ink3: ui.Hex("#9a9da3"),
+		Ink:  s.Hex("#1f2124"),
+		Ink2: s.Hex("#62656b"),
+		Ink3: s.Hex("#9a9da3"),
 
-		Line:       ui.Hex("#ecedef"),
-		LineStrong: ui.Hex("#e0e2e5"),
-		LineSoft:   ui.Hex("#f3f4f5"),
+		Line:       s.Hex("#ecedef"),
+		LineStrong: s.Hex("#e0e2e5"),
+		LineSoft:   s.Hex("#f3f4f5"),
 
-		Brand:     ui.Hex("#0285ff"),
-		BrandInk:  ui.Hex("#0070dd"),
-		BrandTint: ui.Hex("#e9f3ff"),
+		Brand:     s.Hex("#0285ff"),
+		BrandInk:  s.Hex("#0070dd"),
+		BrandTint: s.Hex("#e9f3ff"),
 
-		Green:      ui.Hex("#199a4d"),
-		GreenTint:  ui.Hex("#e8f5ed"),
-		Orange:     ui.Hex("#ef720d"),
-		OrangeTint: ui.Hex("#fdf1e5"),
-		Red:        ui.Hex("#e3474c"),
-		RedTint:    ui.Hex("#fcecec"),
+		Green:      s.Hex("#199a4d"),
+		GreenTint:  s.Hex("#e8f5ed"),
+		Orange:     s.Hex("#ef720d"),
+		OrangeTint: s.Hex("#fdf1e5"),
+		Red:        s.Hex("#e3474c"),
+		RedTint:    s.Hex("#fcecec"),
 
-		TipBg:     ui.Hex("#25272b"),
-		TipFg:     ui.Hex("#f6f7f8"),
-		TipMuted:  ui.Hex("#a5a8ad"),
-		TipBorder: ui.Hex("#3a3c40"),
+		TipBg:     s.Hex("#25272b"),
+		TipFg:     s.Hex("#f6f7f8"),
+		TipMuted:  s.Hex("#a5a8ad"),
+		TipBorder: s.Hex("#3a3c40"),
 
-		Background: ui.Hex("#fafafb"),
-		Foreground: ui.Hex("#1f2124"),
-		Card:       ui.Hex("#ffffff"),
-		Popover:    ui.Hex("#ffffff"),
-		PopoverFg:  ui.Hex("#1f2124"),
+		Background: s.Hex("#fafafb"),
+		Foreground: s.Hex("#1f2124"),
+		Card:       s.Hex("#ffffff"),
+		Popover:    s.Hex("#ffffff"),
+		PopoverFg:  s.Hex("#1f2124"),
 
-		Primary:   ui.Hex("#1f2124"),
-		PrimaryFg: ui.Hex("#fafafb"),
-		Secondary: ui.Hex("#f4f5f6"),
-		SecondFg:  ui.Hex("#1f2124"),
+		Primary:   s.Hex("#1f2124"),
+		PrimaryFg: s.Hex("#fafafb"),
+		Secondary: s.Hex("#f4f5f6"),
+		SecondFg:  s.Hex("#1f2124"),
 
-		Muted:    ui.Hex("#f7f8f9"),
-		MutedFg:  ui.Hex("#9a9da3"),
-		Accent:   ui.Hex("#f4f5f6"),
-		AccentFg: ui.Hex("#1f2124"),
+		Muted:    s.Hex("#f7f8f9"),
+		MutedFg:  s.Hex("#9a9da3"),
+		Accent:   s.Hex("#f4f5f6"),
+		AccentFg: s.Hex("#1f2124"),
 
-		Warning:     ui.Hex("#ef720d"),
-		Success:     ui.Hex("#199a4d"),
-		Selection:   ui.RGBA(2, 133, 255, 0.18),
-		Destructive: ui.Hex("#e3474c"),
-		Border:      ui.Hex("#ecedef"),
-		Input:       ui.Hex("#e0e2e5"),
-		Ring:        ui.Hex("#0285ff"),
+		Warning:     s.Hex("#ef720d"),
+		Success:     s.Hex("#199a4d"),
+		Selection:   s.RGBA(2, 133, 255, 0.18),
+		Destructive: s.Hex("#e3474c"),
+		Border:      s.Hex("#ecedef"),
+		Input:       s.Hex("#e0e2e5"),
+		Ring:        s.Hex("#0285ff"),
 
-		Sidebar:       ui.Hex("#f1f2f3"),
-		SidebarFg:     ui.Hex("#1f2124"),
-		SidebarAccent: ui.Hex("#e7e9eb"),
-		SidebarBorder: ui.Hex("#ecedef"),
+		Sidebar:       s.Hex("#f1f2f3"),
+		SidebarFg:     s.Hex("#1f2124"),
+		SidebarAccent: s.Hex("#e7e9eb"),
+		SidebarBorder: s.Hex("#ecedef"),
 	}
 }
 
@@ -166,74 +169,75 @@ func Light() Tokens {
 // percent, so the chrome stays crisp over the darker layers.
 func Dark() Tokens {
 	return Tokens{
-		Page:    ui.Hex("#17181a"),
-		Canvas:  ui.Hex("#1c1d1f"),
-		Surface: ui.Hex("#232427"),
-		Inset:   ui.Hex("#1f2022"),
-		Field:   ui.Hex("#2b2c2f"),
+		Page:    s.Hex("#17181a"),
+		Canvas:  s.Hex("#1c1d1f"),
+		Surface: s.Hex("#232427"),
+		Inset:   s.Hex("#1f2022"),
+		Field:   s.Hex("#2b2c2f"),
 
-		Hover:  ui.Hex("#2a2b2e"),
-		Hover2: ui.Hex("#313236"),
+		Hover:  s.Hex("#2a2b2e"),
+		Hover2: s.Hex("#313236"),
 
-		Ink:  ui.Hex("#f2f3f4"),
-		Ink2: ui.Hex("#a5a8ad"),
-		Ink3: ui.Hex("#6c6f75"),
+		Ink:  s.Hex("#f2f3f4"),
+		Ink2: s.Hex("#a5a8ad"),
+		Ink3: s.Hex("#6c6f75"),
 
-		Line:       ui.Hex("#2e3033"),
-		LineStrong: ui.Hex("#3a3c40"),
-		LineSoft:   ui.Hex("#27282b"),
+		Line:       s.Hex("#2e3033"),
+		LineStrong: s.Hex("#3a3c40"),
+		LineSoft:   s.Hex("#27282b"),
 
-		Brand:     ui.Hex("#3d9aff"),
-		BrandInk:  ui.Hex("#7ec0ff"),
-		BrandTint: ui.RGBA(61, 154, 255, 0.16),
+		Brand:     s.Hex("#3d9aff"),
+		BrandInk:  s.Hex("#7ec0ff"),
+		BrandTint: s.RGBA(61, 154, 255, 0.16),
 
-		Green:      ui.Hex("#3cbb72"),
-		GreenTint:  ui.RGBA(60, 187, 114, 0.14),
-		Orange:     ui.Hex("#f68f3c"),
-		OrangeTint: ui.RGBA(246, 143, 60, 0.14),
-		Red:        ui.Hex("#ee5c61"),
-		RedTint:    ui.RGBA(238, 92, 97, 0.14),
+		Green:      s.Hex("#3cbb72"),
+		GreenTint:  s.RGBA(60, 187, 114, 0.14),
+		Orange:     s.Hex("#f68f3c"),
+		OrangeTint: s.RGBA(246, 143, 60, 0.14),
+		Red:        s.Hex("#ee5c61"),
+		RedTint:    s.RGBA(238, 92, 97, 0.14),
 
-		TipBg:     ui.Hex("#111214"),
-		TipFg:     ui.Hex("#f2f3f4"),
-		TipMuted:  ui.Hex("#a5a8ad"),
-		TipBorder: ui.Hex("#2e3033"),
+		TipBg:     s.Hex("#111214"),
+		TipFg:     s.Hex("#f2f3f4"),
+		TipMuted:  s.Hex("#a5a8ad"),
+		TipBorder: s.Hex("#2e3033"),
 
-		Background: ui.Hex("#17181a"),
-		Foreground: ui.Hex("#f2f3f4"),
-		Card:       ui.Hex("#232427"),
-		Popover:    ui.Hex("#232427"),
-		PopoverFg:  ui.Hex("#f2f3f4"),
+		Background: s.Hex("#17181a"),
+		Foreground: s.Hex("#f2f3f4"),
+		Card:       s.Hex("#232427"),
+		Popover:    s.Hex("#232427"),
+		PopoverFg:  s.Hex("#f2f3f4"),
 
-		Primary:   ui.Hex("#f2f3f4"),
-		PrimaryFg: ui.Hex("#17181a"),
-		Secondary: ui.Hex("#2a2b2e"),
-		SecondFg:  ui.Hex("#f2f3f4"),
+		Primary:   s.Hex("#f2f3f4"),
+		PrimaryFg: s.Hex("#17181a"),
+		Secondary: s.Hex("#2a2b2e"),
+		SecondFg:  s.Hex("#f2f3f4"),
 
-		Muted:    ui.Hex("#1f2022"),
-		MutedFg:  ui.Hex("#6c6f75"),
-		Accent:   ui.Hex("#2a2b2e"),
-		AccentFg: ui.Hex("#f2f3f4"),
+		Muted:    s.Hex("#1f2022"),
+		MutedFg:  s.Hex("#6c6f75"),
+		Accent:   s.Hex("#2a2b2e"),
+		AccentFg: s.Hex("#f2f3f4"),
 
-		Warning:     ui.Hex("#f68f3c"),
-		Success:     ui.Hex("#3cbb72"),
-		Selection:   ui.RGBA(61, 154, 255, 0.35),
-		Destructive: ui.Hex("#ee5c61"),
-		Border:      ui.Hex("#2e3033"),
-		Input:       ui.Hex("#3a3c40"),
-		Ring:        ui.Hex("#3d9aff"),
+		Warning:     s.Hex("#f68f3c"),
+		Success:     s.Hex("#3cbb72"),
+		Selection:   s.RGBA(61, 154, 255, 0.35),
+		Destructive: s.Hex("#ee5c61"),
+		Border:      s.Hex("#2e3033"),
+		Input:       s.Hex("#3a3c40"),
+		Ring:        s.Hex("#3d9aff"),
 
-		Sidebar:       ui.Hex("#1c1d1f"),
-		SidebarFg:     ui.Hex("#f2f3f4"),
-		SidebarAccent: ui.Hex("#2a2b2e"),
-		SidebarBorder: ui.Hex("#2e3033"),
+		Sidebar:       s.Hex("#1c1d1f"),
+		SidebarFg:     s.Hex("#f2f3f4"),
+		SidebarAccent: s.Hex("#2a2b2e"),
+		SidebarBorder: s.Hex("#2e3033"),
 	}
 }
 
 // Current reads the appearance from the frame's base theme, which follows the
 // system. It must be called every frame: caching it freezes the app in the
 // mode it launched in.
-func Current(c *ui.Context) Tokens {
+func Current() Tokens {
+	c := ui.Current()
 	if c.Theme().Dark {
 		return Dark()
 	}
@@ -276,7 +280,8 @@ const (
 // Current reads. Apply alone only recolours widgets, so a painter that asks
 // Current for tokens still got light ones — which is how a dark snapshot ends
 // up with white cards.
-func Use(c *ui.Context, dark bool) Tokens {
+func Use(dark bool) Tokens {
+	c := ui.Current()
 	t := Light()
 	if dark {
 		t = Dark()
@@ -284,12 +289,13 @@ func Use(c *ui.Context, dark bool) Tokens {
 	base := *c.Theme()
 	base.Dark = dark
 	c.SetTheme(&base)
-	Apply(c, t)
+	Apply(t)
 	return t
 }
 
 // Apply sets the widget theme for this frame from t.
-func Apply(c *ui.Context, t Tokens) {
+func Apply(t Tokens) {
+	c := ui.Current()
 	base := *c.Theme()
 	base.Background = t.Page
 	base.Surface = t.Surface
@@ -326,16 +332,16 @@ func Apply(c *ui.Context, t Tokens) {
 
 // Hover is a color nudged ten percent toward its own text color, which is the
 // the --primary/90 hover mix.
-func Hover(base, text ui.Color) ui.Color {
-	return Composite(ui.RGBA(text.R, text.G, text.B, 26), base)
+func Hover(base, text s.Color) s.Color {
+	return Composite(s.RGBA(text.R, text.G, text.B, 26), base)
 }
 
 // Composite blends a over an opaque bg, which is what a translucent highlight
 // looks like on screen and what a pixel test can compare against.
-func Composite(a, bg ui.Color) ui.Color {
+func Composite(a, bg s.Color) s.Color {
 	mix := func(f, b uint8) uint8 {
 		alpha := uint32(a.A)
 		return uint8((uint32(f)*alpha + uint32(b)*(255-alpha)) / 255)
 	}
-	return ui.RGBA(mix(a.R, bg.R), mix(a.G, bg.G), mix(a.B, bg.B), 255)
+	return s.RGBA(mix(a.R, bg.R), mix(a.G, bg.G), mix(a.B, bg.B), 255)
 }

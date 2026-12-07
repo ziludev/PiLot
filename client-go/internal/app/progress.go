@@ -21,6 +21,7 @@ package app
 // track is nearly invisible in dark mode.
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"pilot/internal/api"
@@ -76,7 +77,7 @@ func stageTally(children []api.TaskSubAgent) (done, total, failed int) {
 // alone make the reader estimate and an estimate is not an answer. Nothing is
 // drawn without children: a task that ran in one turn has no planned stages, and
 // a bar that is always full is decoration.
-func taskProgress(c *ui.Context, t theme.Tokens, children []api.TaskSubAgent) {
+func taskProgress(t theme.Tokens, children []api.TaskSubAgent) {
 	done, total, failed := stageTally(children)
 	if total == 0 {
 		return
@@ -88,8 +89,8 @@ func taskProgress(c *ui.Context, t theme.Tokens, children []api.TaskSubAgent) {
 	segment := (barWidth - barGap*float32(total-1)) / float32(total)
 	// Ten, not six: at six the count sat as close to the last segment as the
 	// segments sit to each other, and the bar read as five blocks.
-	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.Row(c).Height(4).Gap(barGap).Label(i18n.T("taskProgress")).Role(ui.RoleProgress).
+	ui.Row().Style(s.Gap(12), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Height(4), s.Gap(barGap)).Label(i18n.T("taskProgress")).Role(ui.RoleProgress).
 			Children(func() {
 				for _, child := range children {
 					// Queued is the track: a wash of the foreground, not a theme border
@@ -106,7 +107,9 @@ func taskProgress(c *ui.Context, t theme.Tokens, children []api.TaskSubAgent) {
 					case stageRunning:
 						color = t.Warning
 					}
-					ui.Box(c).Width(segment).Height(4).Radius(2).Shrink(0).Background(color)
+					// TODO(mygo 1.0): .Style(s.Width(segment)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Width(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					// TODO(mygo 1.0): .Style(s.Background(color)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Box().Style(s.Width(segment), s.Height(4), s.Radius(2), s.NoShrink(true), s.Background(color))
 				}
 			})
 		// A broken stage is said as "✗ 1", not "3/4": three of four advanced is
@@ -119,7 +122,7 @@ func taskProgress(c *ui.Context, t theme.Tokens, children []api.TaskSubAgent) {
 		case done == total:
 			color = t.Success
 		}
-		ui.Text(c, label).Font(monoFont).FontSize(theme.TextFine).
-			TextColor(color).MaxLines(1)
+		// TODO(mygo 1.0): .Style(s.TextColor(color)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(label).Style(s.Font(monoFont), s.FontSize(theme.TextFine), s.TextColor(color), s.MaxLines(1))
 	})
 }

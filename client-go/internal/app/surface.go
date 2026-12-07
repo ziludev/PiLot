@@ -6,6 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"pilot/internal/api"
@@ -226,21 +227,26 @@ func (a *App) undoSurface(undo *surfaceUndo) {
 
 // renameDialog draws the rename dialog while it is up: the title box, and the
 // two answers a dialog has.
-func (a *App) renameDialog(c *ui.Context, t theme.Tokens) {
+func (a *App) renameDialog(t theme.Tokens) {
 	if !a.rename.open {
 		return
 	}
-	ui.Modal(c, &a.rename.open, func() {
-		ui.Column(c).Width(300).Padding(16).Gap(12).Radius(theme.Radius).
-			Background(t.Popover).Border(1, t.Border).Children(func() {
-			ui.Text(c, i18n.T("rename")).FontSize(theme.TextRow).FontWeight(600).TextColor(t.Foreground)
-			ui.TextInputBase(c, &a.rename.text).FontSize(theme.TextRow).Height(30).
-				Padding(0, 8).Radius(theme.RadiusChip).Background(t.SidebarAccent)
-			ui.Row(c).FillWidth().Justify(ui.End).Gap(8).Children(func() {
-				a.dialogButton(c, t, i18n.T("cancel"), false, func() {
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.rename.open in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	ui.Modal(&a.rename.open, func() {
+		// TODO(mygo 1.0): .Style(style.Background(t.Popover)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Style(style.Border(t.Border)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Column().Style(style.Width(300), style.Padding(16), style.Gap(12), style.Radius(theme.Radius), style.Background(t.Popover), style.BorderWidth(1), style.BorderColor(t.Border)).Children(func() {
+			// TODO(mygo 1.0): .Style(style.TextColor(t.Foreground)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.Text(i18n.T("rename")).Style(style.FontSize(theme.TextRow), style.FontWeight(600), style.TextColor(t.Foreground))
+			// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.rename.text in a *ui.Signal and pass it
+			// TODO(mygo 1.0): .Style(style.Background(t.SidebarAccent)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+			ui.TextInputBase(&a.rename.text).Style(style.FontSize(theme.TextRow), style.Height(30), style.Padding(0, 8), style.Radius(theme.RadiusChip), style.Background(t.SidebarAccent))
+			ui.Row().Style(style.Width(style.Fill), style.Justify(style.End), style.Gap(8)).Children(func() {
+				a.dialogButton(t, i18n.T("cancel"), false, func() {
 					a.rename.open = false
 				})
-				a.dialogButton(c, t, i18n.T("save"), true, a.commitRename)
+				a.dialogButton(t, i18n.T("save"), true, a.commitRename)
 			})
 		})
 	})
@@ -248,22 +254,25 @@ func (a *App) renameDialog(c *ui.Context, t theme.Tokens) {
 
 // dialogButton is one answer in the rename dialog: a filled button for the one
 // that commits, a quiet one for the one that does not.
-func (a *App) dialogButton(c *ui.Context, t theme.Tokens, label string, primary bool, onClick func()) {
-	button := ui.ButtonBase(c).Height(28).Radius(theme.RadiusControl).Padding(0, 12).
-		Justify(ui.Center).AlignItems(ui.Center).Cursor(ui.CursorPointer)
+func (a *App) dialogButton(t theme.Tokens, label string, primary bool, onClick func()) {
+	button := ui.ButtonBase().Style(style.Height(28), style.Radius(theme.RadiusControl), style.Padding(0, 12), style.Justify(style.Center), style.Align(style.Center), style.Cursor(style.CursorPointer))
 	if primary {
 		// The one blue thing in a dialog is the answer it wants: ink reads as
 		// another piece of text at button size.
-		button = button.Background(t.Brand)
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button = button.Style(style.Background(t.Brand))
 	} else {
-		button = button.Background(t.Field).Border(1, t.LineSoft)
+		// TODO(mygo 1.0): .Border is an attribute now: put s.Border(…) in the element's Style, given a signal or a function of the state
+		// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+		button = button.Style(style.Background(t.Field)).Style(style.Border(1, t.LineSoft))
 	}
 	button.Children(func() {
 		colour, weight := t.Ink2, 500
 		if primary {
-			colour, weight = ui.RGBA(255, 255, 255, 1), 600
+			colour, weight = style.RGBA(255, 255, 255, 1), 600
 		}
-		ui.Text(c, label).FontSize(theme.TextSmall).FontWeight(weight).TextColor(colour)
+		// TODO(mygo 1.0): .Style(style.TextColor(colour)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		ui.Text(label).Style(style.FontSize(theme.TextSmall), style.FontWeight(style.Weight(weight)), style.TextColor(colour))
 	})
 	button.OnClick(onClick)
 }

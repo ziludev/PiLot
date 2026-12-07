@@ -8,6 +8,7 @@ import (
 	"pilot/internal/icons"
 	"pilot/internal/theme"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -181,7 +182,7 @@ func paletteMatch(query, text string) (int, bool) {
 
 // paletteDialog draws the palette over the window. The rows are recomputed on
 // each draw rather than stored, and the field keeps the focus while it is open.
-func (a *App) paletteDialog(c *ui.Context, t theme.Tokens) {
+func (a *App) paletteDialog(t theme.Tokens) {
 	rows := a.paletteRows()
 	if !a.palette.open {
 		return
@@ -211,10 +212,13 @@ func (a *App) paletteDialog(c *ui.Context, t theme.Tokens) {
 		a.invalidate()
 	}
 
-	ui.Modal(c, &a.palette.open, func() {
-		ui.Column(c).Key("palette-panel").Width(480).Gap(8).Padding(12).Radius(theme.RadiusWindow).
-			Background(t.Surface).Border(1, t.Line).
-			Shadow(0, 12, 40, 0, ui.RGBA(0, 0, 0, 0.22)).
+	// TODO(mygo 1.0): ui.Modal takes a signal in 1.0, not a pointer: keep a.palette.open in a *ui.Signal and pass it
+	// TODO(mygo 1.0): ui.Modal is gone: use ui.Dialog(open, func(panel ui.Element) { … })
+	ui.Modal(&a.palette.open, func() {
+		// TODO(mygo 1.0): .Style(style.Background(t.Surface)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): .Style(style.Border(t.Line)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+		// TODO(mygo 1.0): transitions are the attribute ui.Animate(&ui.Transition{…}), with s.Enter(…) and s.Exit(…), in 1.0
+		ui.Column().Key("palette-panel").Style(style.Width(480), style.Gap(8), style.Padding(12), style.Radius(theme.RadiusWindow), style.Background(t.Surface), style.BorderWidth(1), style.BorderColor(t.Line), style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 40, Spread: 0, Color: style.RGBA(0, 0, 0, 0.22)})).
 			Transition(dialogTransition(150)).
 			Children(func() {
 				placeholder := i18n.T("palettePlaceholder")
@@ -223,13 +227,15 @@ func (a *App) paletteDialog(c *ui.Context, t theme.Tokens) {
 				}
 				// The field is sunk into the panel the way the model search is,
 				// with the icon that says what the box does.
-				ui.Row(c).FillWidth().Height(36).Radius(theme.RadiusControl).
-					Padding(0, 12).Gap(8).Background(t.Field).
-					Border(1, t.LineSoft).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, icons.Search).Size(13, 13).TextColor(t.Ink3)
-					field := ui.TextInputBase(c, &a.palette.query).
-						Height(24).Grow(1).FontSize(theme.TextBody).
-						TextColor(t.Ink).Placeholder(placeholder)
+				// TODO(mygo 1.0): .Style(style.Background(t.Field)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Background(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				// TODO(mygo 1.0): .Style(style.Border(t.LineSoft)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.Border(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Row().Style(style.Width(style.Fill), style.Height(36), style.Radius(theme.RadiusControl), style.Padding(0, 12), style.Gap(8), style.Background(t.Field), style.BorderWidth(1), style.BorderColor(t.LineSoft), style.Align(style.Center)).Children(func() {
+					// TODO(mygo 1.0): .Style(style.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Icon(icons.Search).Style(style.Width(13), style.Height(13)).Style(style.TextColor(t.Ink3))
+					// TODO(mygo 1.0): ui.TextInputBase takes a signal in 1.0, not a pointer: keep a.palette.query in a *ui.Signal and pass it
+					// TODO(mygo 1.0): .Style(style.TextColor(t.Ink)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					field := ui.TextInputBase(&a.palette.query).
+						Placeholder(placeholder).Style(style.Height(24), style.Grow(1), style.FontSize(theme.TextBody), style.TextColor(t.Ink))
 					field.AutoFocus()
 					field.OnTextKey(func(k ui.TextKey) bool {
 						switch k.Key {
@@ -250,43 +256,47 @@ func (a *App) paletteDialog(c *ui.Context, t theme.Tokens) {
 					})
 				})
 
+				// TODO(mygo 1.0): this if runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				if len(rows) == 0 {
 					empty := i18n.T("paletteEmpty")
 					if a.palette.mode == paletteFiles {
 						empty = a.filesEmptyLabel()
 					}
-					ui.Text(c, empty).
-						Padding(12, 4).FontSize(theme.TextSmall).TextColor(t.Ink3)
+					// TODO(mygo 1.0): .Style(style.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+					ui.Text(empty).
+						Style(style.Padding(12, 4), style.FontSize(theme.TextSmall), style.TextColor(t.Ink3))
 					return
 				}
+				// TODO(mygo 1.0): this loop runs once, as the view is made: if it depends on state, use ui.Show, ui.For or ui.Dynamic
 				for i, row := range rows {
 					chosen := i == a.palette.index
 					rowKey := row.slug
 					if rowKey == "" {
 						rowKey = row.label
 					}
-					item := ui.ButtonBase(c).Key("pal:"+rowKey).FillWidth().Height(30).Padding(0, 12).Gap(8).
-						Radius(theme.RadiusControl).AlignItems(ui.Center).Cursor(ui.CursorPointer).
-						Transition(ui.ElementTransition{Animation: animCurve(150), Position: true, Colors: true})
+					item := ui.ButtonBase().Key("pal:"+rowKey).Style(style.Width(style.Fill), style.Height(30), style.Padding(0, 12), style.Gap(8), style.Radius(theme.RadiusControl), style.Align(style.Center), style.Cursor(style.CursorPointer), ui.Animate(&ui.Transition{Animation: *animCurve(150), Position: true, Colors: true}))
 					if chosen {
 						// A filled row, not a tint: the reader has to see where ⏎
 						// will land without hunting for it, and the panel's own
 						// hover shade is too quiet to carry a keyboard cursor.
-						item = item.Background(t.Field)
+						// TODO(mygo 1.0): .Background is an attribute now: put s.Background(…) in the element's Style, given a signal or a function of the state
+						item = item.Style(style.Background(t.Field))
 					}
 					item.Children(func() {
 						labelColor, labelWeight := t.Ink2, 400
 						if chosen {
 							labelColor, labelWeight = t.Ink, 600
 						}
-						ui.Text(c, row.label).FontSize(theme.TextRow).FontWeight(labelWeight).
-							MaxLines(1).TextColor(labelColor)
-						ui.Spacer(c)
+						// TODO(mygo 1.0): .Style(style.TextColor(labelColor)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+						ui.Text(row.label).Style(style.FontSize(theme.TextRow), style.FontWeight(style.Weight(labelWeight)), style.MaxLines(1), style.TextColor(labelColor))
+						ui.Spacer()
 						if row.detail != "" {
-							ui.Text(c, row.detail).FontSize(theme.TextMicro).MaxLines(1).TextColor(t.Ink3)
+							// TODO(mygo 1.0): .Style(style.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							ui.Text(row.detail).Style(style.FontSize(theme.TextMicro), style.MaxLines(1), style.TextColor(t.Ink3))
 						}
 						if row.hint != "" {
-							ui.Text(c, row.hint).FontSize(theme.TextMicro).TextColor(t.Ink3)
+							// TODO(mygo 1.0): .Style(style.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+							ui.Text(row.hint).Style(style.FontSize(theme.TextMicro), style.TextColor(t.Ink3))
 						}
 					})
 					clicked := i
@@ -297,8 +307,9 @@ func (a *App) paletteDialog(c *ui.Context, t theme.Tokens) {
 				if a.palette.mode == paletteFiles {
 					hint = a.filesHintText()
 				}
-				ui.Text(c, hint).
-					Padding(8, 4, 0, 4).FontSize(theme.TextMicro).TextColor(t.Ink3)
+				// TODO(mygo 1.0): .Style(style.TextColor(t.Ink3)) became an attribute of a style made once, as the view runs once: if it changes, give the attribute a signal or a function reading signals, s.TextColor(func() … {…}), or the style s.Dynamic(func() s.Attr {…})
+				ui.Text(hint).
+					Style(style.Padding(8, 4, 0, 4), style.FontSize(theme.TextMicro), style.TextColor(t.Ink3))
 			})
 	})
 }

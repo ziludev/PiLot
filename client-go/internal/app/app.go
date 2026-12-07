@@ -192,6 +192,7 @@ type App struct {
 	stageOpen bool
 }
 
+// TODO(mygo 1.0): ui.ListState is gone: List takes items, a key and a row function; selection is a *ui.Signal[K] or a *ui.Set[K]
 type viewModel struct {
 	// tails is the newest entry time per chat, as probed from the bridge.
 	tails  map[int]time.Time
@@ -313,6 +314,7 @@ func (a *App) Close() {
 
 func (a *App) invalidate() {
 	if a.win != nil {
+		// TODO(mygo 1.0): w.Invalidate() only repaints in 1.0, and runs no view again: keep what the view shows in signals, and set them (from a goroutine, in c.Post or w.Update)
 		a.win.Invalidate()
 	}
 }
@@ -1256,7 +1258,8 @@ func (a *App) fitWindowToDrawer() {
 	a.drawerOverlay = want > grew+0.5
 }
 
-func (a *App) View(c *ui.Context) {
+func (a *App) View() {
+	c := ui.Current()
 	a.fitWindowToDrawer()
 	// The menus the rail opens — the row's ⋯ and the others — are drawn by the
 	// window rather than by the system, so their items take the theme's type and
@@ -1265,9 +1268,10 @@ func (a *App) View(c *ui.Context) {
 	a.drain()
 	a.now = time.Now()
 	a.dark = a.prefs.dark(c.Theme().Dark)
-	t := theme.Use(c, a.dark)
+	t := theme.Use(a.dark)
 	// ⌘K is the way in: the window has more verbs than fit on a rail, and a
 	// reader who knows the name of a chat should not have to hunt for it.
+	// TODO(mygo 1.0): c.OnWindowShortcut is gone: ui.Shortcut(mods, key, fn), for as long as the component is shown
 	c.OnWindowShortcut(ui.Super, ui.KeyK, a.openPalette)
 	c.OnWindowShortcut(ui.Super, ui.KeyP, a.openFiles)
 	c.OnWindowShortcut(ui.Super|ui.Shift, ui.KeyE, a.exportMarkdown)
@@ -1280,17 +1284,17 @@ func (a *App) View(c *ui.Context) {
 	c.OnWindowShortcut(ui.Super|ui.Shift, ui.KeyT, a.toggleTimeline)
 	c.OnWindowShortcut(ui.Super, ui.KeyBackslash, a.toggleRailCollapsed)
 	c.OnWindowShortcut(ui.Super|ui.Shift, ui.KeySlash, a.toggleCheatsheet)
-	a.shell(c, t)
-	a.paletteDialog(c, t)
-	a.modelDialog(c, t)
-	a.cheatsheetDialog(c, t)
-	a.renameDialog(c, t)
-	a.newChatDialog(c, t)
-	a.settingsDialog(c, t)
-	a.taskDetailDialog(c, t)
-	a.zoomDialog(c, t)
-	a.usageDialog(c, t)
-	a.writeDialog(c, t)
+	a.shell(t)
+	a.paletteDialog(t)
+	a.modelDialog(t)
+	a.cheatsheetDialog(t)
+	a.renameDialog(t)
+	a.newChatDialog(t)
+	a.settingsDialog(t)
+	a.taskDetailDialog(t)
+	a.zoomDialog(t)
+	a.usageDialog(t)
+	a.writeDialog(t)
 }
 
 // fingerprint of an entry, for deciding whether a frame carried a new version.
