@@ -29,6 +29,7 @@ import { rulesExtension } from "./rules.ts";
 import { ledgerExtension } from "./ledger.ts";
 import { turnLogExtension } from "./turn-log.ts";
 import { alertReport, reportLine } from "./alerts.ts";
+import { retryPolicy } from "./availability.ts";
 import { notify } from "./channel.ts";
 import { ChatMemory, GlobalMemory, memoryExtension, type Note } from "./memory.ts";
 import { ChatPolicy, memoryOwnerOf } from "./access.ts";
@@ -321,7 +322,10 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
       registry,
       env: ({ cwd }) => new NodeExecutionEnv({ cwd: cwd ?? workspace }),
       settings: {
-        retry: { maxRetries: 3 },
+        // The harness's own three tries are fourteen seconds of patience, which a provider asking for
+        // five minutes outlasts. `retryPolicy()` waits two, four, eight … up to five minutes each, for
+        // about sixteen minutes in all, and `availability.ts` says what the chat hears meanwhile.
+        retry: retryPolicy(),
         // `keepRecentTokens` decides how much of the conversation survives a compaction verbatim,
         // and it is what every round of every turn re-reads: at the 20k default a request carried
         // ~26k tokens and a 40-round turn cost ~1M. 10k keeps the last few turns in full and pushes

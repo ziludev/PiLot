@@ -9,6 +9,7 @@ import { config, requireFeishuCredentials, requireFeishuOwner } from "./config.t
 import { markTree, touchedSince } from "./changes.ts";
 import { drainGateway, gatewayClient, gatewayEndpoint, retryTransient, type FeishuIm, type ImResponse } from "./feishu-gw.ts";
 import { ChatsToken, context, type AgentRuntime } from "./harness.ts";
+import { failureLineOf } from "./outage.ts";
 import { runInFlight, watchLive, type LiveSnapshot } from "./live.ts";
 import { nextLiveNotes, renderLiveNotes, withLiveNotes } from "./live-notes.ts";
 import { advance, renderRunning, skillOf, stepCount, toolIcon, withIcons, type Trail } from "./steps.ts";
@@ -4631,12 +4632,19 @@ const continuing = new Set<string>();
         // words. The enum used to sit in the title (`⚠️ 这次没答出来 · turn_limit`), which read as
         // a stack trace on a phone.
         const reason = settled.reason ?? "unanswered";
+        // `unanswered` covers a quota that ran out, a provider at capacity and a dropped connection;
+        // only one of them is worth clicking 「继续」 for. The provider's own error is still in the last
+        // assistant entry, so say which of the five it was instead of the one word.
+        const why =
+          reason === "unanswered"
+            ? await failureLineOf(runtime.harness, conversation.id as unknown as number, context).catch(() => undefined)
+            : undefined;
         const text = settled.detail === undefined ? "" : `${String(settled.detail)}\n\n`;
         const spent = await runtime.budget(chatId).catch(() => undefined);
         await deliverAnswer(
           chatId,
           cardId,
-          `${text}卡在：${stopReason(reason)}。进度都在，点「继续」接着做。`,
+          `${text}${why ?? `卡在：${stopReason(reason)}。进度都在，点「继续」接着做。`}`,
           "",
           continueButton(message.message_id),
           verdictHeader({ template: "grey", title: "这轮没跑完" }, {
