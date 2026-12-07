@@ -73,3 +73,23 @@ func TestTheColumnSeamDragsTheCountColumn(t *testing.T) {
 		t.Fatalf("the drawer kept %v, want %v", a.changes.countW, float32(changeCountMin))
 	}
 }
+
+// TestTheWindowFollowsTheSystemAppearance: the styles a build makes hold the
+// colors the window had then, so the system turning the appearance over to
+// dark has to reach the next build rather than the next paint.
+func TestTheWindowFollowsTheSystemAppearance(t *testing.T) {
+	a := appWithBridge(t, &recorder{})
+	tt := ui.NewTester(a.View, 1180, 820)
+	frame(a, tt)
+	before := a.rev.Get()
+	tt.SetDark(true)
+	frame(a, tt)
+	if a.rev.Get() == before {
+		t.Fatal("the dark appearance did not ask for a build")
+	}
+	tt.SetDark(false)
+	frame(a, tt)
+	if a.rev.Get() == before+1 {
+		t.Fatal("going back to light did not ask for a build")
+	}
+}

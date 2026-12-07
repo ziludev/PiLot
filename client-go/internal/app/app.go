@@ -48,6 +48,10 @@ type App struct {
 	rev      *ui.Signal[int]
 	revDirty bool
 	building bool
+	// builtDark is the appearance the last build baked into its styles, so a
+	// change of the system's appearance is what asks for the next one.
+	builtDark    bool
+	builtDarkSet bool
 	// Each part of the window builds on its own count, so a frame of a running
 	// turn rebuilds the transcript and leaves the rail, the composer and the
 	// menus holding the elements they have. invalidate() bumps them all.
@@ -1373,6 +1377,16 @@ func (a *App) View() {
 		// What the widgets wrote back. The lists remember where they stood
 		// inside their own regions, so a rebuild of one leaves the other alone.
 		a.syncBinds()
+		// The colors a build bakes into its styles are the ones the window had
+		// then, so a window following the system's appearance asks for a build
+		// when the system turns it over to dark or back.
+		ui.Effect(func() {
+			dark := ui.Current().Theme().Dark
+			if a.builtDarkSet && dark != a.builtDark {
+				a.invalidate()
+			}
+			a.builtDark, a.builtDarkSet = dark, true
+		})
 		c := ui.Current()
 		a.fitWindowToDrawer()
 		// The menus the rail opens — the row's ⋯ and the others — are drawn by the
