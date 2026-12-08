@@ -30,6 +30,7 @@ import { collectDigest } from "./digest.ts";
 import { recordVerdict } from "./verdicts.ts";
 import { note } from "./notes.ts";
 import { createPendingAsks } from "./pending-ask.ts";
+import { firstDelivery } from "./inbound-dedupe.ts";
 import { lastRequestMessages, lastRequestTokens } from "./context-guard.ts";
 import {
   dead as deadLetters,
@@ -2064,7 +2065,6 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
     })
     .catch((error: unknown) => logError("feishu", "could not read bot identity", error));
 
-  const handled = new Set<string>();
 
   async function sendText(chatId: string, text: string): Promise<void> {
     await im.message.create({
@@ -3666,12 +3666,19 @@ const continuing = new Set<string>();
     // First thing: the same message must never start two turns, however often it is delivered.
     // A replay is that one exception — it is the same message on purpose, run because the access
     // it was waiting for has just been granted.
-    if (options.replay !== true && handled.has(message.message_id)) {
-      console.log(`[feishu] duplicate delivery msg=${message.message_id}, ignored`);
-      return;
+    // The id is recorded in a document, not only in memory: the platform redelivers after a
+    // reconnect, and a restart used to empty the in-memory set, so one message could start a
+    // second turn. A guard that cannot be written must not drop a real message, so it fails open.
+    if (options.replay !== true) {
+      const first = await firstDelivery(runtime.harness, context, message.message_id).catch((error: unknown) => {
+        logError("feishu", "could not record inbound message, answering anyway", error);
+        return true;
+      });
+      if (!first) {
+        console.log(`[feishu] duplicate delivery msg=${message.message_id}, ignored`);
+        return;
+      }
     }
-    handled.add(message.message_id);
-    if (handled.size > 1_000) handled.delete(handled.values().next().value as string);
     /** Command answers belong in the topic the command was typed in, not at the group's root. */
     const say = (text: string): Promise<void> =>
       replyText(message.message_id as string, text, { thread: threadFor(message) });
