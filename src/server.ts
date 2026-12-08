@@ -99,6 +99,9 @@ class PayloadTooLargeError extends Error {
 export function allowedCorsOrigin(origin: string | undefined): string | undefined {
   if (origin === undefined || origin === "") return undefined;
   if (origin === "null") return "null";
+  // The packaged desktop client is a mygo WebView: its page comes from mygo's own scheme, so
+  // every call to the loopback bridge is cross-origin. Only a bundled app can claim this origin.
+  if (/^mygo:\/\/localhost(:\d+)?$/i.test(origin)) return origin;
   if (/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(origin)) return origin;
   return undefined;
 }

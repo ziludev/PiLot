@@ -11,6 +11,10 @@ test("allowedCorsOrigin accepts loopback / WebView null origins and rejects exte
   assert.equal(allowedCorsOrigin("http://127.0.0.1:8787"), "http://127.0.0.1:8787");
   assert.equal(allowedCorsOrigin("http://[::1]:5173"), "http://[::1]:5173");
   assert.equal(allowedCorsOrigin("null"), "null");
+  // The packaged desktop client's page is served from mygo's own scheme.
+  assert.equal(allowedCorsOrigin("mygo://localhost"), "mygo://localhost");
+  assert.equal(allowedCorsOrigin("mygo://localhost:5173"), "mygo://localhost:5173");
+  assert.equal(allowedCorsOrigin("mygo://evil.example"), undefined);
   assert.equal(allowedCorsOrigin("https://evil.example"), undefined);
   assert.equal(allowedCorsOrigin(undefined), undefined);
 });
