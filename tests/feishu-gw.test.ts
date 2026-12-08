@@ -303,3 +303,36 @@ test("a transient refusal is sent once more; a withdrawal is not", async () => {
   );
   assert.equal(withdrawn, 1);
 });
+
+test("a refusal that proves nothing was delivered is sent again, an ambiguous one is not", async () => {
+  let attempts = 0;
+  const delivered = await retryTransient(
+    async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        throw new GatewayError(502, {
+          message: 'reply failed: Post "https://open.feishu.cn/open-apis/im/v1/messages/om_1/reply": net/http: TLS handshake timeout',
+        });
+      }
+      return "om_1";
+    },
+    { sleep: async () => {} },
+  );
+  assert.equal(delivered, "om_1", "the handshake never finished, so a second send cannot double-post");
+  assert.equal(attempts, 2);
+
+  // EOF broke an open connection: Feishu may already have it, so this stays final.
+  let ambiguous = 0;
+  await assert.rejects(
+    retryTransient(
+      async () => {
+        ambiguous += 1;
+        throw new GatewayError(502, {
+          message: 'reply failed: Post "https://open.feishu.cn/open-apis/im/v1/messages/om_1/reply": EOF',
+        });
+      },
+      { sleep: async () => {} },
+    ),
+  );
+  assert.equal(ambiguous, 1);
+});

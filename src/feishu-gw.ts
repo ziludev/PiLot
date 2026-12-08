@@ -111,6 +111,17 @@ type Envelope = { code?: number; message?: string; feishuCode?: number; feishuMs
 export const TRANSIENT_GATEWAY_CODES: ReadonlySet<number> = new Set([2200, 99991663]);
 
 /**
+ * Failures that prove Feishu never took the request: the TLS handshake never finished, or TCP never
+ * opened. Those are the only transport errors worth a second send — nothing was delivered, so there
+ * is nothing to double.
+ *
+ * `reply failed: Post "…": net/http: TLS handshake timeout` cost a finished answer on 12-07 20:59
+ * (a final `handler failed`, nothing held). `EOF` in the same shape is deliberately *not* here: the
+ * connection was open when it broke, so Feishu may have the message already.
+ */
+const NEVER_DELIVERED = /TLS handshake timeout|dial tcp|connection refused|no such host/i;
+
+/**
  * Send once more when the gateway refused for a reason that means "nothing was delivered": a
  * restarting gateway answers `2200 Internal Error` or `99991663 Invalid access token` for a few
  * hundred milliseconds. Those three lost answers on 2026-12-03 were all this shape. Any other
@@ -126,7 +137,9 @@ export async function retryTransient<T>(
     return await send();
   } catch (error) {
     const code = (error as { code?: unknown }).code;
-    if (typeof code !== "number" || !TRANSIENT_GATEWAY_CODES.has(code)) throw error;
+    const restarting = typeof code === "number" && TRANSIENT_GATEWAY_CODES.has(code);
+    const neverDelivered = NEVER_DELIVERED.test((error as Error | undefined)?.message ?? "");
+    if (!restarting && !neverDelivered) throw error;
     await sleep(delayMs);
     return await send();
   }
