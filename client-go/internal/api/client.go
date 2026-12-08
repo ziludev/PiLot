@@ -40,10 +40,36 @@ type StatusError struct {
 	Path   string
 	Code   int
 	Status string
+	// Reason is the bridge's own words from the body — "model magpie/x did not
+	// answer: 404 DeepSeek is switched off". A window that shows only
+	// "422 Unprocessable Entity" makes the person guess why.
+	Reason string
 }
 
 func (e *StatusError) Error() string {
-	return fmt.Sprintf("%s %s → %d %s", e.Method, e.Path, e.Code, e.Status)
+	text := fmt.Sprintf("%s %s → %d %s", e.Method, e.Path, e.Code, e.Status)
+	if e.Reason != "" {
+		text += " · " + e.Reason
+	}
+	return text
+}
+
+// refusalReason reads the reason a refusal carries. The bridge answers with
+// {"error":"..."}; an HTML page or an empty body is not worth showing.
+func refusalReason(resp *http.Response) string {
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	// Drain what the limit left behind, so the connection can still be reused.
+	_, _ = io.Copy(io.Discard, resp.Body)
+	if err != nil {
+		return ""
+	}
+	var body struct {
+		Error string `json:"error"`
+	}
+	if json.Unmarshal(raw, &body) != nil {
+		return ""
+	}
+	return strings.TrimSpace(body.Error)
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body, out any) error {
@@ -69,9 +95,7 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		// Drain so the connection can be reused instead of being reset.
-		io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
-		return &StatusError{Method: method, Path: path, Code: resp.StatusCode, Status: statusText(resp)}
+		return &StatusError{Method: method, Path: path, Code: resp.StatusCode, Status: statusText(resp), Reason: refusalReason(resp)}
 	}
 	if out == nil {
 		_, err := io.Copy(io.Discard, resp.Body)

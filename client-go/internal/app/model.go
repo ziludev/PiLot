@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"pilot/internal/api"
 	"pilot/internal/i18n"
 	"pilot/internal/icons"
 	"pilot/internal/protocol"
@@ -649,7 +651,14 @@ func (a *App) applyModelSet(convID int, err error) {
 	if err == nil {
 		return
 	}
-	a.post(event{kind: evNotice, notice: i18n.T("modelFailed")})
+	notice := i18n.T("modelFailed")
+	// The bridge refuses with a reason — "did not answer: 404 DeepSeek is switched
+	// off". That reason is the whole point of asking, so it goes on the notice.
+	var refused *api.StatusError
+	if errors.As(err, &refused) && refused.Reason != "" {
+		notice += " · " + refused.Reason
+	}
+	a.post(event{kind: evNotice, notice: notice})
 	if convID == a.active {
 		a.loadThread(convID)
 	}

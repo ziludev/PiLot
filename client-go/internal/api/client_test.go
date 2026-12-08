@@ -461,3 +461,32 @@ func TestRescheduleTaskPostsTheLine(t *testing.T) {
 		t.Fatalf("the replacement's id is %d", id)
 	}
 }
+
+// A refused write must carry the bridge's reason: "did not answer: 404 DeepSeek
+// is switched off" is what lets a person fix the model; "422 Unprocessable
+// Entity" makes them guess.
+func TestStatusErrorCarriesTheRefusal(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("content-type", "application/json")
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_, _ = w.Write([]byte(`{"error":"model magpie/vendor/model-name did not answer: 404 DeepSeek is switched off","switched":false}`))
+	}))
+	t.Cleanup(server.Close)
+
+	client := New(server.URL, "token")
+	err := client.SetModel(context.Background(), 12, protocol.ModelRef{Provider: "magpie", ModelID: "vendor/model-name"}, "off")
+
+	var refused *StatusError
+	if !errors.As(err, &refused) {
+		t.Fatalf("want a StatusError, got %v", err)
+	}
+	if refused.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("want 422, got %d", refused.Code)
+	}
+	if !strings.Contains(refused.Reason, "switched off") {
+		t.Fatalf("the reason was lost: %q", refused.Reason)
+	}
+	if !strings.Contains(err.Error(), "switched off") {
+		t.Fatalf("a notice built from this would not explain itself: %q", err.Error())
+	}
+}
