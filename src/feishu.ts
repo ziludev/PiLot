@@ -29,6 +29,7 @@ import { collectKetchup, elapsed, formatKetchup } from "./ketchup.ts";
 import { collectDigest } from "./digest.ts";
 import { recordVerdict } from "./verdicts.ts";
 import { note } from "./notes.ts";
+import { createPendingAsks } from "./pending-ask.ts";
 import { lastRequestMessages, lastRequestTokens } from "./context-guard.ts";
 import {
   dead as deadLetters,
@@ -3335,8 +3336,19 @@ const continuing = new Set<string>();
               logError("feishu", "could not keep the note typed on the card", error);
               return undefined;
             });
-      // No message into the chat: the people in it learn nothing from being opened, and the one
-      // who asked sees the answer the next time they ask. Opening is the owner's business.
+      // No message of our own into the chat: the people in it learn nothing from being opened,
+      // and opening is the owner's business. The question that made this card is the exception —
+      // it was dropped when it arrived, so answering it now is the whole point of the button.
+      const ask = pendingAsks.claim(chatId);
+      if (ask !== undefined) {
+        log("feishu", "answering the message that asked for access", {
+          chatId,
+          sentAt: new Date(ask.at).toISOString(),
+        });
+        void handle(ask.event, { replay: true }).catch((error: unknown) =>
+          logError("feishu", "could not answer the pending ask", error),
+        );
+      }
       if (cardMessageId.length > 0) {
         void patchCard(
           cardMessageId,
@@ -3349,7 +3361,9 @@ const continuing = new Set<string>();
           type: "success",
           content:
             memo.length === 0
-              ? "已开通，群里不会收到提示"
+              ? ask === undefined
+                ? "已开通，群里不会收到提示"
+                : "已开通，群里那句我现在答"
               : noted === undefined
                 ? "已开通，但群记忆没写进去（看日志）"
                 : `已开通，群记忆记下了（共 ${noted.total} 条）`,
@@ -3484,6 +3498,15 @@ const continuing = new Set<string>();
   const pendingChatCards = new Map<string, string>();
 
   /**
+   * The message that made us ask the owner for access, kept until the owner answers the card.
+   *
+   * Nothing else remembers it: a message into an unopened chat is dropped, and the person who
+   * sent it used to have to @ us again after the chat was opened — which reads as the bot having
+   * ignored the first ask. One slot per chat; see `src/pending-ask.ts` for the expiry.
+   */
+  const pendingAsks = createPendingAsks<IncomingMessage>();
+
+  /**
    * Every question about access — open this chat, approve this write, someone you never met is
    * asking — goes to the owner's DM and nowhere else. In a group the same card would show its
    * members what is about to be deleted and who may use the bot, and none of them could answer it.
@@ -3586,6 +3609,8 @@ const continuing = new Set<string>();
     ];
     if (!(await sendOwnerCard(cardBody, "对方没有收到回复", buttons))) return;
     log("feishu", "stranger reported to owner", { chat: message.chat_id, chatType: message.chat_type });
+    // Kept from here on: opening the chat answers this instead of waiting for a second @.
+    pendingAsks.remember(message.chat_id ?? "", event, text);
     void record(runtime.harness, context, {
       kind: "report",
       who: senderId.slice(-6),
@@ -3635,11 +3660,13 @@ const continuing = new Set<string>();
     return ours;
   }
 
-  async function handle(event: IncomingMessage): Promise<void> {
+  async function handle(event: IncomingMessage, options: { replay?: boolean } = {}): Promise<void> {
     const message = event.message;
     if (message?.message_id === undefined || message.chat_id === undefined) return;
     // First thing: the same message must never start two turns, however often it is delivered.
-    if (handled.has(message.message_id)) {
+    // A replay is that one exception — it is the same message on purpose, run because the access
+    // it was waiting for has just been granted.
+    if (options.replay !== true && handled.has(message.message_id)) {
       console.log(`[feishu] duplicate delivery msg=${message.message_id}, ignored`);
       return;
     }
@@ -3688,11 +3715,12 @@ const continuing = new Set<string>();
     if (reason === "owner-only") {
       const senderId = event.sender?.sender_id?.open_id ?? "";
       const who = senderLabel(await senderName(senderId).catch(() => undefined), senderId);
-      await sendOwnerCard(
+      const asked = await sendOwnerCard(
         `**有人在你专属的会话里 @ 我**\n- 会话：\`${message.chat_id}\`\n- 发送者：${who}\n- 内容：${text.replace(/[\n`]/g, " ").slice(0, 200) || "（非文字消息）"}\n\n现在这个会话只对你开放，所以我没有回答他。`,
         "对方没有收到回复",
         [{ label: "开放给所有人", value: { kind: "open-chat", chatId: message.chat_id ?? "" }, type: "primary" }, ignoreButton],
       ).catch(() => false);
+      if (asked) pendingAsks.remember(message.chat_id ?? "", event, text);
     }
 
     // Self-service onboarding: the owner authorizes a new group from the group. A group is
@@ -3851,12 +3879,13 @@ const continuing = new Set<string>();
       // The owner asked in a group that is not open yet. Asking back in the same group would show
       // everybody the authorization flow and the internal chat id, so the question goes to the DM.
       const info = await chatInfo(message.chat_id).catch(() => undefined);
-      await sendOwnerCard(
+      const asked = await sendOwnerCard(
         `**这个群还没开通**\n- 群名：${info?.name ?? "（读不到）"}\n- 群号：\`${message.chat_id}\`\n- 你刚才的话：${text.replace(/[\n`]/g, " ").slice(0, 200) || "（非文字消息）"}\n\n点「开通本群」就等于以前在这里发 /allow。`,
         "你这条消息我没有处理",
         [{ label: "开通本群", value: { kind: "open-chat", chatId: message.chat_id }, type: "primary" }, ignoreButton],
         GROUP_MEMO_INPUT,
       ).catch(() => false);
+      if (asked) pendingAsks.remember(message.chat_id, event, text);
       return;
     }
     const summary = `chat=${message.chat_id} chat_type=${message.chat_type ?? "?"} sender=${
