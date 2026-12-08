@@ -409,20 +409,34 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     log("digest", "morning digest scheduled", { at: config.digestAt });
   }
 
-  const storedDefault = await harness.snapshot(DefaultModel, context).catch(() => undefined);
   const builtin = await ensureBuiltinProject(harness, context, workspace);
   // Keep .worktrees out of every project's git status (idempotent).
   for (const project of await listProjects(harness, context)) await prepareProject(project.path);
 
-  const agentChange = {
-    model: {
-      provider: storedDefault?.provider ?? config.model.provider,
-      modelId: storedDefault?.modelId ?? config.model.modelId,
-    },
-    thinkingLevel: (storedDefault?.thinkingLevel ?? config.thinkingLevel) as typeof config.thinkingLevel,
-    cwd: workspace,
-    maxTurns: config.maxTurns,
-  } as const;
+  /**
+   * What a new conversation starts from.
+   *
+   * Read when the chat is created, not when the process started. The default model is a button in
+   * the app; a value captured at boot meant a chat created after the switch still asked for the
+   * old model — and 404'd on a model that had since been renamed away.
+   */
+  async function agentChangeNow(): Promise<{
+    model: { provider: string; modelId: string };
+    thinkingLevel: typeof config.thinkingLevel;
+    cwd: string;
+    maxTurns: number;
+  }> {
+    const stored = await harness.snapshot(DefaultModel, context).catch(() => undefined);
+    return {
+      model: {
+        provider: stored?.provider ?? config.model.provider,
+        modelId: stored?.modelId ?? config.model.modelId,
+      },
+      thinkingLevel: (stored?.thinkingLevel ?? config.thinkingLevel) as typeof config.thinkingLevel,
+      cwd: workspace,
+      maxTurns: config.maxTurns,
+    };
+  }
 
   /**
    * Makes sure a chat has a checkout, and answers where it is. An adopted stray keeps
@@ -464,7 +478,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
       }
     }
     const created = await harness.createConversation(
-      { ownership: { kind: "ownerless" }, agent: agentChange },
+      { ownership: { kind: "ownerless" }, agent: await agentChangeNow() },
       context,
     );
 
@@ -493,7 +507,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     const created = await harness.createConversation(
       {
         ownership: { kind: "ownerless" },
-        agent: { ...agentChange, cwd: project.path },
+        agent: { ...(await agentChangeNow()), cwd: project.path },
       },
       context,
     );
@@ -685,8 +699,9 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     // The new page works where the old one did. A fresh worktree would leave the uncommitted half
     // of the work behind, which is the one thing a handoff must not do.
     const cwd = await cwdOf(conversationId).catch(() => undefined);
+    const base = await agentChangeNow();
     const created = await harness.createConversation(
-      { ownership: { kind: "ownerless" }, agent: cwd === undefined ? agentChange : { ...agentChange, cwd } },
+      { ownership: { kind: "ownerless" }, agent: cwd === undefined ? base : { ...base, cwd } },
       context,
     );
     const next = created.id as unknown as number;
@@ -856,7 +871,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     const target = await adoptTarget(project.path, dir);
     if ("error" in target) return target;
     const created = await harness.createConversation(
-      { ownership: { kind: "ownerless" }, agent: { ...agentChange, cwd: target.dir } },
+      { ownership: { kind: "ownerless" }, agent: { ...(await agentChangeNow()), cwd: target.dir } },
       context,
     );
     await bindProject(harness, context, created.id as unknown as number, project.id);
