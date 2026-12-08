@@ -31,6 +31,8 @@ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { ConversationProjectDoc } from "./projects.ts";
 import { ChatMemory, GlobalMemory, WorkMemory } from "./memory.ts";
 import { healthReport } from "./health.ts";
+import { healthKey, modelVerdicts, recordModelOutcome, type ModelVerdict } from "./model-health.ts";
+import { probeModel } from "./model-probe.ts";
 import { topicTitle, type ThreadInfo } from "./threads.ts";
 import { TaskSpend } from "./spend.ts";
 import { Routine, parseSchedule } from "./routines.ts";
@@ -662,13 +664,46 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
         });
       }
 
+      /**
+       * A switch is only worth making if the model answers. Listing is not serving: magpie lists
+       * backends that are switched off upstream, and that is how a default model was set on
+       * 2026-12-08 that failed every new chat with `model_error`. One token, one request, before
+       * the document changes. `force` skips the check when the model is known good and the gateway
+       * is merely slow.
+       */
+      const checkModel = async (
+        provider: string,
+        modelId: string,
+        force: boolean,
+      ): Promise<string | undefined> => {
+        if (force) return undefined;
+        const probe = await probeModel({ provider, modelId });
+        await recordModelOutcome(runtime.harness, context, {
+          provider,
+          modelId,
+          ok: probe.ok,
+          at: Date.now(),
+          ms: probe.ms,
+          ...(probe.error === undefined ? {} : { error: probe.error }),
+          source: "probe",
+        }).catch((error: unknown) => logError("models", "could not record probe outcome", error));
+        if (probe.ok || probe.skipped === true) return undefined;
+        return probe.error ?? "no answer";
+      };
+
       if (req.method === "GET" && path === "/api/models") {
-        const [models, fallback] = await Promise.all([
+        const [models, fallback, verdicts] = await Promise.all([
           Promise.resolve(runtime.models()),
           runtime.defaultModel().catch(() => undefined),
+          modelVerdicts(runtime.harness, context).catch(() => new Map<string, ModelVerdict>()),
         ]);
         return send(res, 200, {
-          models,
+          // Health travels with the model, so the picker can warn about the one that failed and
+          // stay quiet about the rest: only a recorded failure of that exact id is evidence.
+          models: models.map((model) => {
+            const verdict = verdicts.get(healthKey(model.provider, model.id));
+            return verdict === undefined ? model : { ...model, health: verdict };
+          }),
           default: fallback ?? { provider: config.model.provider, modelId: config.model.modelId },
         });
       }
@@ -679,8 +714,13 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
         const modelId = typeof body["modelId"] === "string" ? body["modelId"] : "";
         if (provider.length === 0 || modelId.length === 0) return send(res, 400, { error: "provider and modelId required" });
         const thinkingLevel = typeof body["thinkingLevel"] === "string" ? body["thinkingLevel"] : undefined;
+        const refused = await checkModel(provider, modelId, body["force"] === true);
+        // 422, not 200: a caller that only reads the status must not believe the switch happened.
+        if (refused !== undefined) {
+          return send(res, 422, { error: `model ${provider}/${modelId} did not answer: ${refused}`, switched: false });
+        }
         await runtime.setDefaultModel({ provider, modelId, thinkingLevel });
-        return send(res, 200, { ok: true });
+        return send(res, 200, { ok: true, switched: true });
       }
 
       if (req.method === "POST" && path === "/api/model") {
@@ -691,9 +731,13 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
         const modelId = typeof body["modelId"] === "string" ? body["modelId"] : "";
         if (provider.length === 0 || modelId.length === 0) return send(res, 400, { error: "provider and modelId required" });
         const thinkingLevel = typeof body["thinkingLevel"] === "string" ? body["thinkingLevel"] : undefined;
+        const refused = await checkModel(provider, modelId, body["force"] === true);
+        if (refused !== undefined) {
+          return send(res, 422, { error: `model ${provider}/${modelId} did not answer: ${refused}`, switched: false });
+        }
         await runtime.setModel(conversation, { provider, modelId, thinkingLevel });
         log("http", "model switched", { conversationId: conversationIdOf(body), provider, modelId, thinkingLevel });
-        return send(res, 200, { ok: true });
+        return send(res, 200, { ok: true, switched: true });
       }
 
       if (req.method === "GET" && path === "/api/usage-calendar") {
