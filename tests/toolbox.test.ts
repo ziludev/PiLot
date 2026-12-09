@@ -75,6 +75,23 @@ test("an abort closes the call", { skip }, async () => {
   await assert.rejects(() => call, { message: "aborted", code: "aborted" });
 });
 
+test("a chunk that lands after the call settled is dropped, not fatal", { skip }, async () => {
+  // 2026-12-09 14:43: the abort path flushed a buffered chunk into `api.output()` after the harness
+  // had settled the call; the throw left through the socket handler and killed the process.
+  const outcome = await toolbox.call(
+    "bash",
+    { command: "echo hi" },
+    {
+      cwd: root,
+      onChunk: () => {
+        throw new Error("Tool call call_test has settled");
+      },
+    },
+  );
+  assert.equal(outcome.failure, undefined);
+  assert.equal((outcome.result as unknown as { exitCode: number }).exitCode, 0);
+});
+
 test("close stops the service and its socket", { skip }, async () => {
   const other = await Toolbox.start({ bin, socketPath: join(dir, "sock2") });
   const pid = other.pid;

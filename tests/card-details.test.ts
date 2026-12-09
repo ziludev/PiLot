@@ -39,6 +39,23 @@ test("no decisions means no heading and no count", () => {
   assert.match(text(card), /（无输出）/, "an empty preview still says something");
 });
 
+test("a table in a step preview is fenced, never a table element", () => {
+  const card = panel({
+    steps: [{ name: "bash", ok: true, preview: "| a | b |\n| --- | --- |\n| 1 | 2 |" }],
+    seconds: 4,
+    costUsd: 0,
+  });
+  // Feishu rejects 230099 / 200621 ("type of element is not supported tag: table, path: ROOT ->
+  // elements -> [n](tag: collapsible_panel) …") and throws the patch away, so a table inside the
+  // panel would freeze the card on its pre-turn content. The pipes stay readable as a fence.
+  assert.equal(
+    card.elements.some((element) => element.tag === "table"),
+    false,
+    "a table element inside a collapsible panel is refused by Feishu",
+  );
+  assert.match(text(card), /\| 1 \| 2 \|/);
+});
+
 /** A turn of `count` steps, each with `size` characters of output. */
 const long = (count: number, size: number) => ({
   steps: Array.from({ length: count }, (_, index) => ({

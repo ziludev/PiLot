@@ -435,7 +435,11 @@ export function detailPanel(details: Omit<TurnDetails, "at">): Record<string, un
   // reader can see it — and printing it here as well made the two messages stutter at each other.
   // Money never belonged in a panel header nobody opens it for.
   const summary = `${details.steps.length} 步${decisionLines.length > 0 ? ` · ${decisionLines.length} 次决策` : ""}`;
-  const elements = bodyElements(body.join("\n\n"));
+  // No `table` elements in here: Feishu answers 230099 / 200621 ("type of element is not supported
+  // tag: table, path: ROOT -> elements -> [n](tag: collapsible_panel) …") and the whole patch is
+  // rejected, so the card keeps whatever it showed before the turn. A table in a panel body falls
+  // back to a fenced block, which the panel does draw.
+  const elements = bodyElements(body.join("\n\n"), { tables: false });
   if (details.seconds > 0 || details.costUsd > 0.00005 || (details.model !== undefined && details.model.length > 0)) {
     const metaParts: string[] = [];
     if (details.seconds > 0) metaParts.push(`耗时 ${spanText(details.seconds * 1000)}`);
@@ -662,15 +666,21 @@ export function demoteImages(markdown: string): string {
     .join("\n");
 }
 
-/** The body of a card: prose as markdown, tables as tables (capped at MAX_CARD_TABLES), rules as rules. */
-export function bodyElements(markdown: string): Array<Record<string, unknown>> {
+/** The body of a card: prose as markdown, tables as tables (capped at MAX_CARD_TABLES), rules as rules.
+ *  `tables: false` keeps every table as a fenced block — for places Feishu will not accept a `table`
+ *  element, such as the body of a `collapsible_panel`. */
+export function bodyElements(
+  markdown: string,
+  options: { tables?: boolean } = {},
+): Array<Record<string, unknown>> {
   const safe = demoteImages(markdown);
   const elements: Array<Record<string, unknown>> = [];
+  const inlineTables = options.tables !== false;
   let tables = 0;
   for (const part of splitTables(safe)) {
     if (typeof part === "string") {
       elements.push(...textBlockElements(part));
-    } else if (tables < MAX_CARD_TABLES) {
+    } else if (inlineTables && tables < MAX_CARD_TABLES) {
       tables += 1;
       elements.push(tableElement(part));
     } else {

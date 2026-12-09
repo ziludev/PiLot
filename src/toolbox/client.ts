@@ -263,9 +263,19 @@ export class Toolbox {
     return await new Promise<ToolboxOutcome>((done, fail) => {
       let buffer = "";
       let pendingSkipped: number | undefined;
-      const chunkStream: MaskedStream | undefined = options.onChunk
+      // A chunk can land after the harness has settled the call — the abort path flushes what was
+      // already buffered, and `api.output()` throws `Tool call … has settled`. That throw used to
+      // leave through the socket's `data`/`finish` handler and take the whole process down
+      // (2026-12-09 14:43: `Error: Tool call call_00_Ibhceg… has settled` + `Node.js v24.22.2`).
+      // Streamed output is cosmetic: the result still arrives, so a late chunk is dropped.
+      const onChunk = options.onChunk;
+      const chunkStream: MaskedStream | undefined = onChunk
         ? knownSecrets.createStream((chunk) => {
-            options.onChunk?.(chunk, pendingSkipped);
+            try {
+              onChunk(chunk, pendingSkipped);
+            } catch {
+              // The call already settled; nothing is listening for this tail any more.
+            }
             pendingSkipped = undefined;
           })
         : undefined;
