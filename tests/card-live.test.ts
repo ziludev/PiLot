@@ -70,3 +70,24 @@ test("a clipped thought starts on a sentence, not mid-markdown", async () => {
   assert.ok(!line.includes("*"), `emphasis markers survived the clip: ${line}`);
   assert.match(line, /💭 …[\s\S]*结论：先删孤儿。_$/);
 });
+
+// Paragraphs said between rounds used to be kept (up to three) and frozen above the answer, so the
+// card showed the reasoning of a minute ago next to the one thing happening now. The card is the
+// present tense: a gap between rounds says the round that just ended, on one line with a tick.
+test("a gap between rounds says the round that ended, on one line", async () => {
+  const { renderLive } = await import("../src/feishu.ts");
+  const trail = {
+    rounds: [
+      { label: "bash", ms: 2_000, hint: "git log --oneline -3" },
+      { label: "read", ms: 900, hint: "src/feishu.ts" },
+      { label: "bash", ms: 3_000, hint: "npm test" },
+    ],
+    since: Date.now(),
+  };
+  const out = renderLive({ text: "", tools: [], thinking: "", at: Date.now() } as never, trail as never);
+  const lines = out.split("\n").filter((line) => /^[▸✓] /.test(line.trim()));
+  assert.equal(lines.length, 1, `one line for one round:\n${out}`);
+  assert.match(lines[0] as string, /^✓ .*npm test/);
+  assert.doesNotMatch(out, /git log --oneline -3/, `older rounds are history:\n${out}`);
+  assert.doesNotMatch(out, /^_· /m, `no stacked paragraphs on the live card:\n${out}`);
+});

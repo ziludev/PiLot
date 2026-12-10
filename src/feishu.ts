@@ -12,7 +12,6 @@ import { ChatsToken, context, type AgentRuntime } from "./harness.ts";
 import { failureLineOf } from "./outage.ts";
 import { forget as forgetWait } from "./retry-notice.ts";
 import { runInFlight, watchLive, type LiveSnapshot } from "./live.ts";
-import { nextLiveNotes, renderLiveNotes, withLiveNotes } from "./live-notes.ts";
 import { advance, renderRunning, skillOf, stepCount, toolIcon, withIcons, type Trail } from "./steps.ts";
 import { composeAnswer, type AnswerBlock } from "./answer.ts";
 import {
@@ -1367,17 +1366,13 @@ function thinkingLine(thinking: string | undefined): string {
  * saying what was happening *now*. The finished rounds are in the panel of the answer card; here
  * only the round that is running earns its line, and the subtitle counts the rest.
  *
- * `notes` are the paragraphs already said between rounds. They sit above the running round because
- * they are history, and they are on the card at all because the body only ever holds the text of
- * the generation that is running: without them, the sentence that explains the next step is gone by
- * the time the step starts.
+ * Nothing finished is drawn: the card is the present tense of a run. Paragraphs said between rounds
+ * used to accumulate here (up to three), and the same sentence then headed the card after its round
+ * had already ended — a reader saw the work of a minute ago stacked above the one thing happening
+ * now and could not tell which was which. The finished steps are in the panel of the answer card;
+ * here only the round that is running earns its line.
  */
-export function renderLive(
-  live: LiveSnapshot,
-  trail?: Trail,
-  stages?: string[],
-  notes?: readonly string[],
-): string {
+export function renderLive(live: LiveSnapshot, trail?: Trail, stages?: string[]): string {
   const body = live.text.trim();
   const steps = trail === undefined ? "" : renderRunning(trail, Date.now());
   const thought = thinkingLine(live.thinking);
@@ -1389,8 +1384,6 @@ export function renderLive(
   const parts: string[] = [];
   // A pipeline's stage is the biggest thing happening, so it goes above the tool round.
   if (stages !== undefined && stages.length > 0) parts.push(stages.join("\n"));
-  const said = renderLiveNotes(notes);
-  if (said.length > 0) parts.push(said);
   if (steps.length > 0) parts.push(steps);
   else if (body.length === 0 && thought.length === 0 && live.tools.length > 0) parts.push(withIcons(live.tools.join(" · ")));
   if (activity.length > 0) parts.push(activity);
@@ -2234,8 +2227,6 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
    * call sites. Bounded because a turn that ends without an answer (a timeout, a crash) never
    * consumes its entry.
    */
-  const settlingNotes = new Map<string, string[]>();
-
   async function deliverAnswer(
     chatId: string,
     cardId: string,
@@ -2247,11 +2238,8 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
     replyContext?: { replyTo?: string; thread?: boolean },
     extras?: CardExtras,
   ): Promise<void> {
-    const body = withLiveNotes(settlingNotes.get(cardId), markdown);
+    const body = markdown;
     const chunks = splitAnswerForCards(body);
-    // Consumed once: the answer is the last thing this card says, and a later card that reuses the
-    // id (a retry) must not inherit notes from the turn before it.
-    settlingNotes.delete(cardId);
     const primary = chunks[0] ?? body;
     const primaryButtons = chunks.length === 1 ? buttons : undefined;
     const primaryDetails = chunks.length === 1 ? details : undefined;
@@ -2989,10 +2977,6 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
     let phase: CardPhase = "live";
     let last: LiveSnapshot | undefined;
     let trail: Trail = { rounds: [], since: Date.now() };
-    // Paragraphs already said between rounds. See `src/live-notes.ts`: the body only holds the
-    // generation that is running, so without this the reasoning vanishes when the next round starts.
-    let notes: string[] = [];
-    let lastText = "";
     // A subtitle someone else is writing: queued, stalled. Empty means "show the working line".
     let status = "";
     let timer: ReturnType<typeof setInterval> | undefined;
@@ -3044,7 +3028,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
         .map((agent) => stageLine(agent, now));
     };
     const body = (): string => {
-      if (last !== undefined) return renderLive(last, trail, stages, notes);
+      if (last !== undefined) return renderLive(last, trail, stages);
       return "🤔 思考中…";
     };
     // How far the turn got, in the header badge: "第 3 步 · 2m18s" beats a bare clock.
@@ -3123,8 +3107,6 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
         activeLiveCards.set(conversationIdNum, controls);
         watcher = await watchLive(conversation, (live) => {
           if (phase !== "live") return;
-          notes = nextLiveNotes(notes, lastText, live.text);
-          lastText = live.text;
           last = live;
           trail = advance(trail, live, Date.now(), hintFor(live));
           for (const tool of live.tools) tools.add(tool);
@@ -3150,17 +3132,6 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
         if (finished) return;
         finished = true;
         phase = "delivering";
-        if (notes.length > 0) {
-          settlingNotes.set(cardId, [...notes]);
-          if (settlingNotes.size > 64) {
-            const oldest = settlingNotes.keys().next().value;
-            if (oldest !== undefined && oldest !== cardId) settlingNotes.delete(oldest);
-          }
-        } else {
-          // A settle with nothing to say must clear the id: this card id may be reused by a retry,
-          // and inheriting the previous turn's paragraphs would put them under a different answer.
-          settlingNotes.delete(cardId);
-        }
         if (activeLiveCards.get(conversationIdNum) === controls) activeLiveCards.delete(conversationIdNum);
         if (timer !== undefined) clearInterval(timer);
         if (watchdog !== undefined) clearTimeout(watchdog);
