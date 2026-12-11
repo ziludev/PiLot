@@ -91,3 +91,18 @@ test("a gap between rounds says the round that ended, on one line", async () => 
   assert.doesNotMatch(out, /git log --oneline -3/, `older rounds are history:\n${out}`);
   assert.doesNotMatch(out, /^_· /m, `no stacked paragraphs on the live card:\n${out}`);
 });
+
+// 2026-12-11 23:34: a long turn kept patching its card through a minute of 230020 and the card
+// froze. The rejection has to buy quiet time; retrying on the next beat feeds the same limiter.
+test("a frequency-limited patch backs the card off, other failures do not", async () => {
+  const { patchBackoffMs, PAINT_BACKOFF_MS } = await import("../src/feishu.ts");
+  assert.equal(patchBackoffMs({ code: 230020 }), PAINT_BACKOFF_MS);
+  assert.equal(
+    patchBackoffMs(new Error("feishu 230020: This operation triggers the frequency limit, ext=Update the single messages too frequently")),
+    PAINT_BACKOFF_MS,
+    "the code also arrives inside the message when the gateway wraps it",
+  );
+  assert.equal(patchBackoffMs({ code: 2200 }), 0, "a stream error is not a rate limit");
+  assert.equal(patchBackoffMs(new Error("reply failed: EOF")), 0);
+  assert.equal(patchBackoffMs(undefined), 0);
+});

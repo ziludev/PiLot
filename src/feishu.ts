@@ -176,6 +176,25 @@ function isWithdrawnError(error: unknown): boolean {
 }
 
 /**
+ * What a rejected patch costs the card: 230020 is Feishu saying "you are patching this one message
+ * too often", and every attempt inside that window is rejected the same way.
+ *
+ * On 2026-12-11 23:34 a long turn patched its card through a whole minute of 230020 (51 rejected
+ * patches, `feishu 230020: This operation triggers the frequency limit, ext=Update the single
+ * messages too frequently`) and the reader watched a card that had stopped moving. A rejection is
+ * the only signal that the pace is wrong, so it buys a quiet period instead of being retried on the
+ * next 300 ms beat.
+ */
+export const PAINT_BACKOFF_MS = 5_000;
+
+export function patchBackoffMs(error: unknown): number {
+  const code = (error as { code?: unknown } | undefined)?.code;
+  if (code === 230020) return PAINT_BACKOFF_MS;
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return /\b230020\b/.test(message) ? PAINT_BACKOFF_MS : 0;
+}
+
+/**
  * Patches to one message run one at a time, in the order they were asked for.
  *
  * The live card repaints on a timer and on every step, and the finished answer is a patch of its
@@ -3055,6 +3074,9 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
     // newest one — the last thing said still ends up on the card.
     const PAINT_MIN_MS = 300;
     let paintedAt = 0;
+    // Raised by a rejected patch (230020): the next paint waits out the window instead of feeding
+    // the rate limiter that is already refusing us.
+    let quietUntil = 0;
     let lastFrame = "";
     let pendingFrame: ReturnType<typeof setTimeout> | undefined;
     const flushFrame = (): void => {
@@ -3070,6 +3092,8 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
       paintedAt = Date.now();
       const liveExtras = prompt.trim().length > 0 ? { prompt } : undefined;
       void patchCard(cardId, text, status, stopButtons(), liveHeader(), undefined, false, liveExtras).catch((error) => {
+        const backoff = patchBackoffMs(error);
+        if (backoff > 0) quietUntil = Date.now() + backoff;
         if (streamErrors < 3) {
           streamErrors += 1;
           logError("feishu", "stream patch failed", error);
@@ -3078,7 +3102,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
     };
     const paint = (): void => {
       if (phase !== "live") return;
-      const wait = PAINT_MIN_MS - (Date.now() - paintedAt);
+      const wait = Math.max(PAINT_MIN_MS - (Date.now() - paintedAt), quietUntil - Date.now());
       if (wait <= 0) {
         flushFrame();
         return;
