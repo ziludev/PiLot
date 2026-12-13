@@ -4,13 +4,15 @@
  * commands delegate to scripts/agentctl.
  */
 import { execFile, execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import WebSocket from "ws";
 import { checkFeishu, type Check } from "./feishu-check.ts";
 import { renderEnv } from "./env-file.ts";
 import { formatEvent, type AuditEvent } from "../audit.ts";
+import { inspectPaths, paths as appPaths } from "../paths.ts";
+import { humanMs, parseSamples, parseWorkload, stat, topTools } from "../bench.ts";
 
 // Resolved from this file so a checkout in any directory works; PI_DURABLE_HOME overrides.
 const PROJECT = process.env.PI_DURABLE_HOME ?? join(import.meta.dirname, "..", "..");
@@ -372,6 +374,9 @@ function usage(): void {
 ${c.bold("开箱")}
   durable setup                引导式安装：依赖、模型网关、飞书凭据、体检、launchd
   durable doctor               本地 + 飞书双侧体检，告诉你控制台还差什么
+  durable paths [--json]       这份安装把东西放在哪：数据库、工作区、日志、备份、缓存
+  durable extensions [--json]  这次启动装了哪些扩展、各自来自哪个文件
+  durable bench [--days N]     回合成本：出卡片/答完的 p50·p95、限流次数、每回合工作量
 
 ${c.bold("对话")}（走本机桥接，agent 在跑也能用）
   durable ask "…"              一次性提问
@@ -447,8 +452,111 @@ async function accessSet(chatId: string | undefined, level: string | undefined):
   console.log(c.green(`已将 …${data.chatId.slice(-8)} 设为 ${data.level}`));
 }
 
-async function audit(limit = 30): Promise<void> {
-  const data = await api<{ events: AuditEvent[] }>(`/api/audit?limit=${limit}`);
+/** `durable paths`: the one list of what this checkout owns, and what it may write. */
+function printPaths(json: boolean): void {
+  const rows = inspectPaths();
+  if (json) {
+    console.log(JSON.stringify({ root: appPaths.root, rows }, null, 2));
+    return;
+  }
+  console.log(`${c.bold(appPaths.root)}`);
+  for (const row of rows) {
+    const state = row.exists ? (row.problems.length === 0 ? c.green("ok") : c.yellow(row.problems.join(","))) : c.dim("new");
+    const source = row.overridden ? c.cyan(row.env ?? "env") : c.dim("default");
+    console.log(`  ${row.name.padEnd(15)} ${row.path}`);
+    console.log(`  ${"".padEnd(15)} ${c.dim(row.role)}  ${source}  ${state}`);
+  }
+  console.log(
+    c.dim("\n想搬走哪一类，就设对应的环境变量（写进 .env）；data 里是数据库，只备份不清理。"),
+  );
+}
+
+/** `durable extensions`: what boot installed, read from the manifest it wrote. */
+function printExtensions(json: boolean): void {
+  const file = join(appPaths.data, "extensions.json");
+  if (!existsSync(file)) {
+    console.log(c.dim("还没有启动过 agent（或启动时还没写成清单）。先 `agentctl start`，再来看。"));
+    return;
+  }
+  const manifest = JSON.parse(readFileSync(file, "utf8")) as {
+    at: string;
+    extensions: Array<{ name: string; file: string; tools: string[]; sections: number; hooks: number; tasks: number }>;
+  };
+  if (json) {
+    console.log(JSON.stringify(manifest, null, 2));
+    return;
+  }
+  const at = new Date(manifest.at);
+  console.log(`${c.bold(String(manifest.extensions.length))} 个扩展，启动时写入 ${c.dim(at.toLocaleString("sv-SE"))}`);
+  for (const row of manifest.extensions) {
+    const extra = [
+      row.tools.length > 0 ? `${row.tools.length} tools` : "",
+      row.hooks > 0 ? `${row.hooks} hooks` : "",
+      row.tasks > 0 ? `${row.tasks} tasks` : "",
+    ]
+      .filter((part) => part !== "")
+      .join(" · ");
+    console.log(`  ${row.name.padEnd(18)} ${c.dim(row.file.padEnd(22))} ${c.dim(extra)}`);
+  }
+}
+
+/** `durable bench`: p50/p95 from what the logs already say, no request sent. */
+function printBench(days: number, json: boolean): void {
+  const since = Date.now() - days * 86_400_000;
+  const logFiles = readdirSync(appPaths.logs)
+    .filter((name) => /^agent\.log(\.\d+)?$/.test(name))
+    .map((name) => join(appPaths.logs, name));
+  const lines = logFiles.flatMap((file) => readFileSync(file, "utf8").split("\n"));
+  const samples = parseSamples(lines, since);
+  const workloadFile = join(appPaths.data, "turns.jsonl");
+  const workload = parseWorkload(
+    existsSync(workloadFile) ? readFileSync(workloadFile, "utf8").split("\n") : [],
+    since,
+  );
+  const toCard = stat(samples.toCard);
+  const toAnswer = stat(samples.toAnswer);
+  const seconds = stat(samples.seconds);
+  const attempts = stat(samples.attempts);
+  const rounds = stat(workload.rounds);
+  const calls = stat(workload.calls);
+
+  if (json) {
+    console.log(
+      JSON.stringify(
+        { days, since: new Date(since).toISOString(), turns: samples.turns, cards: samples.cards, rateLimited: samples.rateLimited, toCard, toAnswer, seconds, attempts, workload: { rows: workload.rows, rounds, calls, tools: workload.tools } },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+
+  const line = (label: string, value: { n: number; p50: number; p95: number } | undefined, format: (n: number) => string) => {
+    if (value === undefined) {
+      console.log(`  ${label.padEnd(18)} ${c.dim("没有样本")}`);
+      return;
+    }
+    console.log(`  ${label.padEnd(18)} p50 ${format(value.p50).padEnd(8)} p95 ${format(value.p95).padEnd(8)} ${c.dim(`n=${value.n}`)}`);
+  };
+
+  console.log(c.bold(`最近 ${days} 天，${samples.turns} 个回合（logs/agent.log）`));
+  line("出卡片", toCard, humanMs);
+  line("卡片→答案", toAnswer, humanMs);
+  line("回合总时长", seconds, (n) => `${n.toFixed(1)}s`);
+  line("patch 尝试次数", attempts, (n) => String(n));
+  console.log(
+    `  ${"限流 230020".padEnd(18)} ${samples.rateLimited === 0 ? c.green("0 次") : c.yellow(`${samples.rateLimited} 次`)}`,
+  );
+  console.log(c.dim(`\n每回合工作量（turns.jsonl，${workload.rows} 行）`));
+  line("rounds", rounds, (n) => String(n));
+  line("tool calls", calls, (n) => String(n));
+  const top = topTools(workload.tools);
+  if (top.length > 0) {
+    console.log(`  ${c.dim("最常用的工具")}  ${top.map((row) => `${row.tool} ${row.calls}`).join(" · ")}`);
+  }
+}
+
+async function audit(limit = 30): Promise<void> {  const data = await api<{ events: AuditEvent[] }>(`/api/audit?limit=${limit}`);
   if (data.events.length === 0) {
     console.log(c.dim("还没记录任何决定。"));
     return;
@@ -642,6 +750,19 @@ try {
     case "doctor":
       await doctor();
       break;
+    case "paths":
+      printPaths(rest.includes("--json"));
+      break;
+    case "extensions":
+      printExtensions(rest.includes("--json"));
+      break;
+    case "bench": {
+      const daysAt = rest.indexOf("--days");
+      const days = daysAt >= 0 ? Number(rest[daysAt + 1]) : 7;
+      if (!Number.isFinite(days) || days <= 0) throw new Error("--days 需要是正数");
+      printBench(days, rest.includes("--json"));
+      break;
+    }
     case "ask":
       if (rest.length === 0) throw new Error('用法: durable ask "你的问题"');
       await ask(rest.join(" "));

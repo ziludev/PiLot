@@ -18,7 +18,7 @@ import { test } from "node:test";
 const SRC = fileURLToPath(new URL("../src", import.meta.url));
 
 /** Modules everything may depend on precisely because they depend on nothing here. */
-const LEAVES = ["log.ts", "config.ts", "card-text.ts", "claims.ts", "alerts.ts", "ledger.ts", "anticheat.ts"];
+const LEAVES = ["log.ts", "paths.ts", "card-text.ts", "claims.ts", "alerts.ts", "ledger.ts", "anticheat.ts"];
 
 /** The assembly layer: importing it loads the runtime, the models and every extension. */
 const ASSEMBLY: Record<string, string[]> = {

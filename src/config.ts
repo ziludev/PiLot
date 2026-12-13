@@ -1,31 +1,8 @@
-import { existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { join } from "node:path";
+// `.env` is loaded by paths.ts, before the first path below is resolved.
+import { expandPath, loadDotEnv, paths } from "./paths.ts";
 
-/**
- * Loads `.env` with precedence over the ambient environment.
- * Node's `--env-file` never overrides an already-exported variable, so a stale
- * `FEISHU_APP_ID` in the shell silently pointed this bridge at another app.
- */
-/** Credentials must follow .env: a stale exported app id silently pointed at another app. */
-const ALWAYS_FROM_FILE = new Set(["FEISHU_APP_ID", "FEISHU_APP_SECRET"]);
-
-function loadDotEnv(file = resolve(process.cwd(), ".env")): void {
-  if (!existsSync(file)) return;
-  for (const rawLine of readFileSync(file, "utf8").split("\n")) {
-    const line = rawLine.trim();
-    if (line === "" || line.startsWith("#")) continue;
-    const eq = line.indexOf("=");
-    if (eq <= 0) continue;
-    const key = line.slice(0, eq).trim();
-    if (key in process.env && !ALWAYS_FROM_FILE.has(key)) continue; // explicit env wins (tests, CI)
-    let value = line.slice(eq + 1).trim();
-    if (value.length >= 2 && /^(".*"|'.*')$/s.test(value)) value = value.slice(1, -1);
-    process.env[key] = value;
-  }
-}
-
-loadDotEnv();
+loadDotEnv(join(paths.root, ".env"));
 
 function list(name: string): string[] {
   return (process.env[name] ?? "")
@@ -51,12 +28,11 @@ function path(name: string, fallback: string): string {
 }
 
 function onePath(raw: string): string {
-  const expanded = raw.startsWith("~") ? `${homedir()}${raw.slice(1)}` : raw;
-  return isAbsolute(expanded) ? expanded : resolve(process.cwd(), expanded);
+  return expandPath(raw);
 }
 
 /** Same expansion for a comma-separated list; order matters (first wins on name clashes). */
-function paths(name: string, fallback: string[]): string[] {
+function pathList(name: string, fallback: string[]): string[] {
   const raw = (process.env[name] ?? "").trim();
   const values = raw.length > 0 ? raw.split(",") : fallback;
   return values.map((value) => value.trim()).filter((value) => value.length > 0).map(onePath);
@@ -106,8 +82,8 @@ export const config = {
     | "high"
     | "xhigh"
     | "max",
-  workspace: path("AGENT_WORKSPACE", "./workspace"),
-  dbPath: path("AGENT_DB", "./.data/agent.sqlite"),
+  workspace: paths.workspace,
+  dbPath: paths.db,
   /**
    * Tool-call turns one submission may take.
    *
@@ -135,7 +111,7 @@ export const config = {
   skills: {
     // Same places pi itself reads, plus Claude Code's directory: a skill installed
     // for one surface should be visible to the other. Project dirs come first.
-    dirs: paths("AGENT_SKILLS_DIRS", [
+    dirs: pathList("AGENT_SKILLS_DIRS", [
       "./.pi/skills",
       "./.agents/skills",
       "~/.pi/agent/skills",
@@ -164,9 +140,9 @@ export const config = {
    * A missing or unbuildable binary fails the boot, since there is nothing to fall back to.
    */
   toolbox: {
-    bin: process.env.AGENT_TOOLBOX_BIN ?? "toolbox-go/bin/toolbox",
+    bin: paths.toolboxBin,
     /** The socket lives beside the database: one data directory per agent. */
-    socketPath: join(dirname(path("AGENT_DB", "./.data/agent.sqlite")), "toolbox.sock"),
+    socketPath: paths.toolboxSocket,
   },
   asr: {
     mode: (process.env.AGENT_ASR ?? "auto") as "auto" | "off",

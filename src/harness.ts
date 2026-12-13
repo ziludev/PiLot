@@ -13,47 +13,22 @@ import {
   type EntryId,
 } from "@earendil-works/pi-durable";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
-import { createToolSearchExtension } from "@earendil-works/pi-durable/tool-search";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { assertModelAvailable, createAgentModels, warnIfRoutingGroup } from "./models.ts";
-import { deferredExtension } from "./deferred.ts";
-import { codemodeExtension } from "./codemode.ts";
 import { openTelemetry } from "./telemetry.ts";
 import { chooseName } from "./identity.ts";
-import { titleExtension } from "./title.ts";
-import { contextGuardExtension } from "./context-guard.ts";
-import { snapshotExtension } from "./turn-snapshot.ts";
-import { stallExtension } from "./stall.ts";
-import { batchingExtension } from "./batching.ts";
-import { rulesExtension } from "./rules.ts";
-import { ledgerExtension } from "./ledger.ts";
-import { HandoffDoc, handoffExtension, takeRequest } from "./handoff.ts";
-import { historyExtension } from "./history.ts";
-import { pagesExtension } from "./pages.ts";
-import { retryNoticeExtension } from "./retry-notice.ts";
-import { turnLogExtension } from "./turn-log.ts";
+import { HandoffDoc, takeRequest } from "./handoff.ts";
 import { alertReport, reportLine } from "./alerts.ts";
 import { retryPolicy } from "./availability.ts";
 import { notify } from "./channel.ts";
-import { ChatMemory, GlobalMemory, memoryExtension, type Note } from "./memory.ts";
+import { ChatMemory, GlobalMemory, type Note } from "./memory.ts";
 import { ChatPolicy, memoryOwnerOf } from "./access.ts";
 import { stepHint, type ToolStep } from "./details.ts";
 import { answerBlocksInTx, answerTextInTx, type AnswerBlock } from "./answer.ts";
-import { reminderExtension } from "./reminders.ts";
-import { routineExtension } from "./routines.ts";
-import { guardExtension } from "./approval.ts";
-import { contractExtension } from "./contract.ts";
-import { diagnosticsExtension } from "./diagnostics.ts";
-import { larkExtension } from "./lark-tools.ts";
-import { skillsExtension } from "./skills.ts";
-import { subagentExtension } from "./subagents.ts";
-import { projectExtension } from "./project-tools.ts";
-import { doneExtension } from "./done.ts";
 import { DailyDigest } from "./digest.ts";
 import { UsageSampler, UsageDays, sampleUsage, usageCalendar } from "./usage-days.ts";
 import { applySuggestions, curateMemory } from "./curator.ts";
 import { connectMcp, type McpRuntime } from "./mcp.ts";
-import { personalExtension } from "./personal.ts";
 import { checkBudget, type BudgetCheck } from "./budget.ts";
 import { rememberSurface } from "./channel.ts";
 import { note } from "./notes.ts";
@@ -62,13 +37,12 @@ import { grantSession, loadGrants } from "./grants.ts";
 import { setRuntimeRef } from "./runtime-ref.ts";
 import { log, logError } from "./log.ts";
 import { acquireStorageLock } from "./storage-lock.ts";
-import { startToolbox, codingToolsFromToolbox } from "./toolbox/index.ts";
-import { instrumentRegistry, traceExtension } from "./tracing.ts";
+import { startToolbox } from "./toolbox/index.ts";
+import { instrumentRegistry } from "./tracing.ts";
 import type { Toolbox } from "./toolbox/client.ts";
 import { ensureRepo } from "./changes.ts";
 import { chatBranchOf, setChatBranch, workflowOf, setWorkflow, type ProjectWorkflow } from "./projects.ts";
 import { listExtensions, setExtension, type ExtensionRow } from "./extensions-admin.ts";
-import { workflowExtension } from "./workflow.ts";
 import { liveConversationIds } from "./conversations.ts";
 import {
   attachBranch,
@@ -108,6 +82,8 @@ import {
   threadIndex,
 } from "./threads.ts";
 import { config } from "./config.ts";
+import { paths } from "./paths.ts";
+import { installExtensions, writeManifest } from "./extensions.ts";
 import { compactionPolicy } from "./compaction.ts";
 
 export const context = BACKGROUND_CONTEXT;
@@ -290,41 +266,10 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
   // Before the first install: every tool, including MCP's, becomes a span of the turn that called it.
   const registry = createRegistry();
   instrumentRegistry(registry);
-  registry.install(traceExtension);
-  registry.install(codingToolsFromToolbox(toolbox));
-  registry.install(personalExtension);
-  registry.install(larkExtension);
-  registry.install(skillsExtension);
-  registry.install(memoryExtension);
-  registry.install(reminderExtension);
-  registry.install(routineExtension);
-  registry.install(guardExtension);
-  // 契约先行：只有设计阶段冻结了文件的子会话才真的会拦，普通会话无感。
-  registry.install(contractExtension);
-  registry.install(diagnosticsExtension);
-  // Deferred tools are installed but not offered; this is how the model finds them again.
-  registry.install(createToolSearchExtension());
-  registry.install(deferredExtension);
-  registry.install(codemodeExtension);
-  registry.install(titleExtension);
-  registry.install(contextGuardExtension);
-  registry.install(snapshotExtension);
-  registry.install(stallExtension);
-  registry.install(batchingExtension);
-  registry.install(rulesExtension);
-  registry.install(ledgerExtension);
-  registry.install(handoffExtension);
-  registry.install(historyExtension);
-  registry.install(pagesExtension);
-  registry.install(retryNoticeExtension);
-  registry.install(turnLogExtension);
-  registry.install(subagentExtension);
-  registry.install(projectExtension);
-  registry.install(doneExtension);
-  registry.install(workflowExtension);
-  registry.install(defineExtension({ name: "usage-sampler", tasks: [UsageSampler] }));
-  registry.install(defineExtension({ name: "digest", tasks: [DailyDigest] }));
-  if (mcp.extension !== undefined) registry.install(mcp.extension);
+  // The boot order lives in extensions.ts; this call also refuses a catalog with a name or tool
+  // claimed twice, and leaves the list on disk for `durable extensions`.
+  const installed = installExtensions(registry, { toolbox, mcp });
+  writeManifest(paths.data, installed);
 
   // Spans into their own file: `durable trace` reads it read-only while the agent runs.
   const telemetry = await openTelemetry(config.dbPath);

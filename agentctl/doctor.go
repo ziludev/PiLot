@@ -147,8 +147,10 @@ func doctor(p project) error {
 		_ = os.WriteFile(statePath, []byte(runs), 0o644)
 	}
 
+	doctorPaths(p)
+
 	fmt.Println("workspace")
-	workspace := filepath.Join(p.root, "workspace")
+	workspace := p.workspaceDir()
 	if info, err := os.Stat(filepath.Join(workspace, ".git")); err == nil && info.IsDir() {
 		okLine("workspace is a git repo (%s)", output("git", "-C", workspace, "rev-parse", "--abbrev-ref", "HEAD"))
 		okLine("%d worktrees (one per conversation)", nonEmptyLines(output("git", "-C", workspace, "worktree", "list")))
@@ -158,6 +160,8 @@ func doctor(p project) error {
 	if free, err := diskFree(p.root); err == nil {
 		fmt.Printf("  · disk free: %s\n", humanFree(free))
 	}
+
+	doctorExtensions(p)
 
 	fmt.Println("recent errors")
 	if errLog := p.logPath("agent.err.log"); fileExists(errLog) {
