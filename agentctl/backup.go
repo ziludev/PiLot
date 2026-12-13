@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 func (p project) keepSnapshots() int {
@@ -53,12 +55,22 @@ func backup(p project) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("%s backup ok: %s (%s)\n", timestamp(), filepath.Base(out), humanBytes(info.Size()))
+	counts, err := tableCounts(out)
+	if err != nil {
+		os.Remove(out)
+		return fmt.Errorf("backup FAILED reading table counts: %w", err)
+	}
+	if err := writeManifest(out, counts, info.Size()); err != nil {
+		os.Remove(out)
+		return fmt.Errorf("backup FAILED writing manifest: %w", err)
+	}
+	fmt.Printf("%s backup ok: %s (%s, %d tables, %d rows)\n", timestamp(), filepath.Base(out), humanBytes(info.Size()), len(counts), totalRows(counts))
 
 	found := snapshots(destination)
 	if keep := p.keepSnapshots(); len(found) > keep {
 		for _, old := range found[keep:] {
 			os.Remove(old)
+			os.Remove(manifestPath(old))
 			fmt.Printf("%s pruned: %s\n", timestamp(), filepath.Base(old))
 		}
 	}
@@ -82,6 +94,103 @@ func sqliteOutput(path, statement string) string {
 		return ""
 	}
 	return strings.TrimSpace(string(out))
+}
+
+// A backup is a file plus what it was supposed to contain. integrity_check says the pages are not
+// corrupt; the counts say it is the database you think it is — a snapshot taken mid-migration can pass
+// the first and still be missing a table. The manifest is the byte-price of that claim (nine integers).
+type backupManifest struct {
+	At        string         `json:"at"`
+	Bytes     int64          `json:"bytes"`
+	Integrity string         `json:"integrity"`
+	Tables    map[string]int `json:"tables"`
+}
+
+func manifestPath(snapshot string) string { return strings.TrimSuffix(snapshot, ".sqlite") + ".json" }
+
+func totalRows(counts map[string]int) int {
+	total := 0
+	for _, count := range counts {
+		total += count
+	}
+	return total
+}
+
+// tableCounts is every user table with its row count, in a stable order.
+func tableCounts(path string) (map[string]int, error) {
+	names := sqliteOutput(path, "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name;")
+	counts := map[string]int{}
+	for _, name := range strings.Split(names, "\n") {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		raw := sqliteOutput(path, fmt.Sprintf("SELECT COUNT(*) FROM %q;", name))
+		value, err := strconv.Atoi(strings.TrimSpace(raw))
+		if err != nil {
+			return nil, fmt.Errorf("count %s: %q", name, raw)
+		}
+		counts[name] = value
+	}
+	if len(counts) == 0 {
+		return nil, fmt.Errorf("no tables in %s", filepath.Base(path))
+	}
+	return counts, nil
+}
+
+func writeManifest(snapshot string, counts map[string]int, bytes int64) error {
+	info, err := os.Stat(snapshot)
+	if err != nil {
+		return err
+	}
+	manifest := backupManifest{
+		At:        info.ModTime().Format(time.RFC3339),
+		Bytes:     bytes,
+		Integrity: "ok",
+		Tables:    counts,
+	}
+	data, err := json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(manifestPath(snapshot), append(data, '\n'), 0o644)
+}
+
+// verifyBackup answers "can this file be restored" before anything is stopped: integrity first, then
+// the counts the manifest recorded when it was written. A snapshot without a manifest (older than this
+// feature) is accepted on integrity alone — refusing it would strand the only backups that exist.
+func verifyBackup(snapshot string) error {
+	if check := sqliteOutput(snapshot, "PRAGMA integrity_check;"); check != "ok" {
+		return fmt.Errorf("%s failed integrity check: %s", filepath.Base(snapshot), check)
+	}
+	data, err := os.ReadFile(manifestPath(snapshot))
+	if err != nil {
+		return nil
+	}
+	var manifest backupManifest
+	if err := json.Unmarshal(data, &manifest); err != nil || len(manifest.Tables) == 0 {
+		return nil
+	}
+	counts, err := tableCounts(snapshot)
+	if err != nil {
+		return err
+	}
+	var diffs []string
+	for name, want := range manifest.Tables {
+		got, present := counts[name]
+		if !present {
+			diffs = append(diffs, name+" missing")
+			continue
+		}
+		if got != want {
+			diffs = append(diffs, fmt.Sprintf("%s %d→%d", name, want, got))
+		}
+	}
+	sort.Strings(diffs)
+	if len(diffs) > 0 {
+		return fmt.Errorf("%s does not match its manifest (%s); the file changed after the backup", filepath.Base(snapshot), strings.Join(diffs, ", "))
+	}
+	return nil
 }
 
 // snapshots lists agent-*.sqlite newest first: the order both the listing and the pruning rely on.
@@ -128,7 +237,14 @@ func listBackups(p project, limit int) error {
 		if err != nil {
 			continue
 		}
-		fmt.Printf("%8s  %s  %s\n", humanBytes(info.Size()), info.ModTime().Format("Jan _2 15:04"), filepath.Base(path))
+		detail := ""
+		if data, err := os.ReadFile(manifestPath(path)); err == nil {
+			var manifest backupManifest
+			if json.Unmarshal(data, &manifest) == nil && len(manifest.Tables) > 0 {
+				detail = fmt.Sprintf("  %d tables, %d rows", len(manifest.Tables), totalRows(manifest.Tables))
+			}
+		}
+		fmt.Printf("%8s  %s  %s%s\n", humanBytes(info.Size()), info.ModTime().Format("Jan _2 15:04"), filepath.Base(path), detail)
 	}
 	return nil
 }
@@ -141,6 +257,10 @@ func restore(p project, source string) error {
 	}
 	if info, err := os.Stat(source); err != nil || info.IsDir() {
 		return exitWith(2, "no such backup: %s", source)
+	}
+	// Before the agent is stopped: a restore that fails verification here costs nothing.
+	if err := verifyBackup(source); err != nil {
+		return fmt.Errorf("refusing to restore: %w", err)
 	}
 	fmt.Println("stopping agent before replacing the database")
 	_ = launchctl("kill", "SIGTERM", domain()+"/"+labelAgent)
