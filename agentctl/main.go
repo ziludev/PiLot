@@ -17,6 +17,7 @@ const usage = `usage: agentctl <command>
   install           render + load the agent job (auto-start, auto-restart)
   install-backup    render + load the daily 04:10 sqlite backup
   install-gateway   build and (re)load the feishu-gw transport job
+  install-watchdog  render + load the 60s heartbeat check alone (no agent restart)
   uninstall         unload both jobs
   start | stop | restart [--force]   restart waits for the running turn to settle
   restart-later     queue the same wait as its own launchd one-shot job
@@ -29,6 +30,7 @@ const usage = `usage: agentctl <command>
   backups [n]       list snapshots
   restore <file>    restore a snapshot (stops the agent first)
   doctor            diagnose why it will not start
+  watchdog          restart the agent if its heartbeat is stale (what the 60s job runs)
 `
 
 func main() {
@@ -75,6 +77,8 @@ func dispatch(command string, args []string) error {
 		return installGateway(p)
 	case "install-backup":
 		return installBackup(p)
+	case "install-watchdog":
+		return installWatchdog(p)
 	case "uninstall":
 		return uninstall(p)
 	case "start":
@@ -105,6 +109,8 @@ func dispatch(command string, args []string) error {
 		return restore(p, arg(args, 0))
 	case "doctor":
 		return doctor(p)
+	case "watchdog":
+		return watchdog(p)
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 		return nil

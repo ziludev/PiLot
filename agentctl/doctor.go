@@ -109,6 +109,16 @@ func doctor(p project) error {
 	default:
 		okLine("agent pid %s", pids[0])
 	}
+	switch beat := readBeat(p, time.Now()); {
+	case !beat.Present:
+		// Older build or never started: absence is not a fault, and the line would be noise.
+	case !beat.Alive:
+		warnLine("heartbeat pid %d is gone", beat.Pid)
+	case beat.Age > heartbeatGrace:
+		badLine("heartbeat stale by %s (the event loop is wedged; the watchdog restarts within a minute)", beat.Age.Round(time.Second))
+	default:
+		okLine("heartbeat %s ago", beat.Age.Round(time.Second))
+	}
 	port := envValue(env, "AGENT_HTTP_PORT")
 	if port == "" {
 		port = "8787"

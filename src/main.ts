@@ -3,6 +3,7 @@ import { openRuntime } from "./harness.ts";
 import { startFeishuBridge } from "./feishu.ts";
 import { startAgentServer } from "./server.ts";
 import { bootNews, clearBoot, hasRestartNote, markBoot } from "./restart.ts";
+import { startHeartbeat } from "./heartbeat.ts";
 import { dirname } from "node:path";
 
 // Next to the database, so a test database and a real one keep their own notes.
@@ -10,6 +11,8 @@ const stateDir = dirname(config.dbPath);
 // Read before marking: the marker we leave behind is what a later boot reads as "died badly".
 const bootMessage = bootNews(stateDir, Date.now(), process.pid);
 markBoot(stateDir, process.pid);
+// First, before anything that can hang: the watchdog reads this file, not the process table.
+startHeartbeat();
 
 const runtime = await openRuntime();
 console.log(

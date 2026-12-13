@@ -18,6 +18,8 @@ const (
 	labelAgent = "com.pilot.agent"
 	labelGW    = labelAgent + ".feishu-gw"
 	labelBack  = labelAgent + ".backup"
+	// Watches the heartbeat; restarts the agent when it goes stale (a live pid with a dead event loop).
+	labelWatchdog = labelAgent + ".watchdog"
 	// A restart asked for from inside a turn cannot do the bootout itself: it would kill the turn
 	// mid-sentence. This one-shot job does the waiting instead, and survives the agent going away.
 	labelLater = labelAgent + ".restart-later"

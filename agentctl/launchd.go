@@ -75,7 +75,24 @@ func install(p project) error {
 		return err
 	}
 	fmt.Printf("agent installed; logs: %s\n", filepath.Join(p.root, "logs", "agent.log"))
+	if err := installWatchdog(p); err != nil {
+		return err
+	}
 	return installGateway(p)
+}
+
+// installWatchdog adds the 60s heartbeat check. It is separate from the agent job on purpose: the
+// thing that has to notice a wedged agent cannot be the agent.
+func installWatchdog(p project) error {
+	plist := p.plistPath(labelWatchdog)
+	if err := p.render("watchdog.plist.tmpl", labelWatchdog, plist); err != nil {
+		return err
+	}
+	if err := p.load(labelWatchdog, plist); err != nil {
+		return err
+	}
+	fmt.Printf("watchdog installed (every 60s); logs: %s\n", filepath.Join(p.root, "logs", "watchdog.log"))
+	return nil
 }
 
 // installGateway builds the transport half. It is not optional: the bridge has no Feishu connection
@@ -118,7 +135,7 @@ func installBackup(p project) error {
 }
 
 func uninstall(p project) error {
-	for _, label := range []string{labelGW, labelAgent, labelBack} {
+	for _, label := range []string{labelGW, labelAgent, labelBack, labelWatchdog} {
 		plist := p.plistPath(label)
 		_ = launchctl("bootout", domain(), plist)
 		os.Remove(plist)
