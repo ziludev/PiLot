@@ -10,7 +10,9 @@ import (
 // `node …/src/main.ts`, which pgrep -f failed to find.
 func TestProcessesMatchingSeesAProcessInItsArgumentList(t *testing.T) {
 	marker := "agentctl-process-test-marker"
-	cmd := exec.Command("/bin/bash", "-c", "sleep 30 # "+marker)
+	// argv[0] is the marker: a shell would exec the last command and drop the comment that carried it.
+	cmd := exec.Command("/bin/sleep", "30")
+	cmd.Args = []string{marker, "30"}
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
