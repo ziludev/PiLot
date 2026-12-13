@@ -3002,6 +3002,11 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
     let watchdog: ReturnType<typeof setTimeout> | undefined;
     let watcher: Awaited<ReturnType<typeof watchLive>> | undefined;
     let streamErrors = 0;
+    // The first three failures are logged in full because each carries a different Feishu code; the
+    // rest only raise the count. On 2026-12-11 that cap made an incident look like "3 rejected
+    // patches" when it was 51 — the summary line at recovery is what keeps the number honest.
+    let streamErrorSuppressed = 0;
+    let quietTotal = 0;
     let finished = false;
     const tools = new Set<string>();
 
@@ -3091,14 +3096,28 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
       lastFrame = frame;
       paintedAt = Date.now();
       const liveExtras = prompt.trim().length > 0 ? { prompt } : undefined;
-      void patchCard(cardId, text, status, stopButtons(), liveHeader(), undefined, false, liveExtras).catch((error) => {
-        const backoff = patchBackoffMs(error);
-        if (backoff > 0) quietUntil = Date.now() + backoff;
-        if (streamErrors < 3) {
+      void patchCard(cardId, text, status, stopButtons(), liveHeader(), undefined, false, liveExtras).then(
+        () => {
+          if (streamErrorSuppressed === 0) return;
+          log("feishu", "stream patch recovered", {
+            failures: streamErrors,
+            suppressed: streamErrorSuppressed,
+            quietSeconds: Math.round(quietTotal / 1000),
+          });
+          streamErrorSuppressed = 0;
+          quietTotal = 0;
+        },
+        (error: unknown) => {
+          const backoff = patchBackoffMs(error);
+          if (backoff > 0) {
+            quietUntil = Date.now() + backoff;
+            quietTotal += backoff;
+          }
           streamErrors += 1;
-          logError("feishu", "stream patch failed", error);
-        }
-      });
+          if (streamErrors <= 3) logError("feishu", "stream patch failed", error);
+          else streamErrorSuppressed += 1;
+        },
+      );
     };
     const paint = (): void => {
       if (phase !== "live") return;
