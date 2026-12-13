@@ -4343,6 +4343,8 @@ const continuing = new Set<string>();
         : parsed.imageKeys.length > 0
           ? "🖼️ 看图…"
           : "🤔 收到，处理中…";
+    // A throw here used to skip the branch below entirely: the turn went to `handler failed` and the
+    // user heard nothing at all. Returning undefined routes it to the notice that says so.
     const cardId = await replyCard(
       message.message_id,
       opening,
@@ -4359,9 +4361,12 @@ const continuing = new Set<string>();
         },
         ...(rawPrompt.length > 0 ? { extras: { prompt: rawPrompt } } : {}),
       },
-    );
+    ).catch((error: unknown) => {
+      logError("feishu", "could not create the reply card", error);
+      return undefined;
+    });
     if (cardId === undefined) {
-      log("feishu", "reply card creation failed, continuing without streaming");
+      log("feishu", "reply card creation failed, asked the user to resend");
       // Silence used to be the answer here. With a burst, silence now covers the other messages
       // folded into this turn as well, and nobody can tell a lost message from a slow one.
       await replyText(
