@@ -1,6 +1,7 @@
 import { config, requireFeishuOwner } from "./config.ts";
 import { openRuntime } from "./harness.ts";
 import { startFeishuBridge } from "./feishu.ts";
+import { drainGateway } from "./feishu-gw.ts";
 import { startAgentServer } from "./server.ts";
 import { bootNews, clearBoot, hasRestartNote, markBoot } from "./restart.ts";
 import { startHeartbeat } from "./heartbeat.ts";
@@ -89,6 +90,13 @@ async function shutdown(signal: string): Promise<void> {
   try {
     // Waits for running task code to return, so in-flight turns settle cleanly.
     await runtime.close();
+    // `runtime.close()` covers the turn, not the HTTP it left behind: a card patch fired while the
+    // answer settled is still on the wire, and `process.exit` cancels it. Every planned restart on
+    // 2026-12-13 22:58 / 23:03 / 23:07 ended with one `Patch …: context canceled` in the gateway log
+    // — the card the turn had just finished writing never got its last frame. Drain is bounded (3 s,
+    // and instant when nothing is open) so a real shutdown stays fast.
+    const drained = await drainGateway({ timeoutMs: 3_000, quietMs: 300 });
+    if (!drained.drained) console.error(`[agent] ${drained.pending} gateway call(s) still open at exit`);
   } finally {
     process.exit(exitCode);
   }
