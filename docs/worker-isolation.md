@@ -38,7 +38,9 @@ p4 一个 session 一个 worker，前提是每个 Pi 有自己的目录分区（
 
 ## 还没解决、也不打算现在解决的
 
-- **codemode 的 QuickJS 仍在主进程内**（`InlineCodemodeSandbox`）。一段死循环的脚本会阻塞事件循环——
-  现在心跳会停、watchdog 会重启，代价是这一轮丢掉。真要做深，下一步是把它挪进子进程、工具调用走 RPC，
-  这是唯一还会同步阻塞主循环的用户代码。
+- ~~codemode 的 QuickJS 在主进程内~~ → 已改（2026-12-13）：`src/codemode.ts` 换成 `CodemodeSandbox`，
+  每次执行一个 worker 线程，`terminate()` 结束失控脚本，主循环照常服务。测试见 `tests/codemode.test.ts`
+  （死循环脚本 300ms 被判定 timeout，期间主线程的定时器照常触发）。
+  剩下的边界：worker 线程与主进程共享内存，无上限分配仍能 OOM 整个 agent，所以设了 512MB VM 上限；
+  要真进程隔离得等存储模型那次重写，收益不成比例。
 - **子 agent 的隔离**要第二写者，和上面的不变式冲突；在换存储模型之前不做。

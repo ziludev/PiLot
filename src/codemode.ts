@@ -2,7 +2,7 @@ import {
   createCodemodeTool,
   type CodemodeToolOptions,
 } from "@earendil-works/pi-durable/codemode";
-import { InlineCodemodeSandbox, loadQuickJSWasm } from "@earendil-works/pi-codemode";
+import { CodemodeSandbox, loadQuickJSWasm } from "@earendil-works/pi-codemode";
 import { defineExtension, section, type ToolRegistration } from "@earendil-works/pi-durable";
 
 /**
@@ -13,8 +13,15 @@ import { defineExtension, section, type ToolRegistration } from "@earendil-works
  * it: `tool_search` loads it, and the section below tells the model it exists and what a script may
  * call. Nested calls are their own tool tasks, so the guard hook still sees them and a script
  * cannot reach `rm -rf` or the owner's Feishu identity without the same checks.
+ *
+ * The VM runs in a worker thread, not on the main thread: a script that computes without awaiting a
+ * tool (`while (true) {}`) would freeze the event loop — no reply, no card, and the heartbeat that
+ * tells watchdog to restart us — until its interrupt budget ran out. In a worker, the deadline fires
+ * on time and `terminate()` ends it; the rest of the agent keeps answering. The memory cap is the one
+ * limit a worker thread does not give us: it shares the process, so a runaway allocation would OOM
+ * the agent itself.
  */
-const sandbox = new InlineCodemodeSandbox({ wasm: loadQuickJSWasm() });
+const sandbox = new CodemodeSandbox({ wasm: loadQuickJSWasm(), memoryLimitBytes: 512 * 1024 * 1024 });
 
 const codemodeTool = createCodemodeTool({
   sandbox,
