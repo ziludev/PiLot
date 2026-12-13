@@ -170,15 +170,34 @@ func pidAlive(pid int) bool {
 	return err == nil || errors.Is(err, syscall.EPERM)
 }
 
-// processesMatching is `pgrep -f`: the shell version leaned on it for "is the agent running".
+// processesMatching answers "is this program running" from `ps`, not `pgrep -f`.
+//
+// pgrep -f on this machine found the toolbox but not the agent itself: the agent is started by launchd
+// as `/Users/…/pi-node/current/bin/node /Users/…/src/main.ts`, and pgrep reported nothing for that
+// command line while matching the same path in shorter ones. doctor then printed "no agent process
+// running" for a live agent, and restore uses the same check to decide the database is free to
+// overwrite. `ps -Ao` lists every process the way the shell sees it, and the match happens here, where
+// the next person can read it.
 func processesMatching(pattern string) []string {
-	out, err := exec.Command("pgrep", "-f", pattern).Output()
+	if pattern == "" {
+		return nil
+	}
+	out, err := exec.Command("ps", "-Ao", "pid=,args=").Output()
 	if err != nil {
 		return nil
 	}
+	self := os.Getpid()
 	var pids []string
-	for _, field := range strings.Fields(string(out)) {
-		pids = append(pids, field)
+	for _, line := range strings.Split(string(out), "\n") {
+		fields := strings.SplitN(strings.TrimSpace(line), " ", 2)
+		if len(fields) != 2 || !strings.Contains(fields[1], pattern) {
+			continue
+		}
+		pid, err := strconv.Atoi(fields[0])
+		if err != nil || pid == self {
+			continue
+		}
+		pids = append(pids, fields[0])
 	}
 	return pids
 }
