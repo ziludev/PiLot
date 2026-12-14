@@ -1,6 +1,6 @@
 import { defineExtension, defineTask, defineTool } from "@earendil-works/pi-durable";
 import { obj, opt, str } from "@earendil-works/pi-schema";
-import { conversationForSurface, startTurn, surfaceForConversation } from "./channel.ts";
+import { conversationForSurface, notify, startTurn, surfaceForConversation } from "./channel.ts";
 import { recordSpend, spentSoFar } from "./spend.ts";
 import { log, logError } from "./log.ts";
 import { getHarness } from "./runtime-ref.ts";
@@ -19,6 +19,9 @@ import { readWatch, summarizeWatch, watchChangeNote } from "./watch.ts";
 
 const DAY = 86_400_000;
 const MIN_EVERY = 5 * 60_000;
+/** A start that throws is retried once, a little later; the key keeps it from running twice. */
+const START_ATTEMPTS = 2;
+const START_RETRY_MS = 10 * 60_000;
 const WEEKDAY_NAMES = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const WEEKDAY_LABELS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 const WEEKDAY_CN: Record<string, number> = { 日: 0, 天: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6 };
@@ -148,6 +151,46 @@ type RoutineInput = {
 
 type RoutineState = { phase: "wait"; seen?: string } | { phase: "fire"; at: number; seen?: string };
 
+/**
+ * Knocks on the chat's door, and does not give up on the first closed door. A fire that cannot even
+ * start is the one failure a routine cannot report on its own — there is no card to fail in — so a
+ * throw gets one more attempt ten minutes later (the key is stable, so a start that did get as far
+ * as submitting dedupes instead of running twice), and after that a plain-text complaint that lands
+ * whether or not a card can be built. Returning false is not retried: the caller above already said
+ * why the chat would not take it (budget, no card), and saying it twice helps nobody.
+ */
+export async function startRoutineTurn(
+  surfaceId: string,
+  instruction: string,
+  key: string,
+  options: { attempts?: number; retryMs?: number; sleep?: (ms: number) => Promise<void> } = {},
+): Promise<boolean> {
+  const attempts = options.attempts ?? START_ATTEMPTS;
+  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      const started = await startTurn(surfaceId, instruction, key);
+      if (!started) log("routines", "routine had nowhere to run", { surface: surfaceId, key });
+      return started;
+    } catch (error) {
+      logError("routines", `could not start the routine turn in ${surfaceId} (attempt ${attempt}/${attempts})`, error);
+      if (attempt < attempts) {
+        await sleep(options.retryMs ?? START_RETRY_MS);
+        continue;
+      }
+      const reason = error instanceof Error ? error.message : String(error);
+      await notify(
+        surfaceId,
+        `⏰ 定时任务这轮没跑起来（连试 ${attempts} 次都失败）：${reason.slice(0, 300)}\n下个周期照常。`,
+      ).catch((reportError) =>
+        logError("routines", `could not report a failed routine start to ${surfaceId}`, reportError),
+      );
+      return false;
+    }
+  }
+  return false;
+}
+
 export const Routine = defineTask<RoutineInput, RoutineState, string>({
   name: "app.routine",
   version: 1,
@@ -188,26 +231,18 @@ export const Routine = defineTask<RoutineInput, RoutineState, string>({
       ]
         .filter((part) => part !== "")
         .join("\n\n");
-      try {
-        const started = await startTurn(surfaceId, instruction, `routine:${task.id}:${task.state.checkpoint.at}`);
-        log("routines", started ? "routine started a turn" : "routine had nowhere to run", {
-          surface: surfaceId,
-          scheduled: formatWhen(task.state.checkpoint.at),
-        });
-        if (started && chatConversation !== undefined && before !== undefined) {
-          const after = await spentSoFar(runtime, context, chatConversation).catch(() => undefined);
-          if (after !== undefined && after.cost > before.cost) {
-            await recordSpend(runtime as never, context, task.id, {
-              cost: after.cost - before.cost,
-              tokens: after.tokens - before.tokens,
-              at: Date.now(),
-            });
-          }
+      const started = await startRoutineTurn(surfaceId, instruction, `routine:${task.id}:${task.state.checkpoint.at}`);
+      if (started) log("routines", "routine started a turn", { surface: surfaceId, scheduled: formatWhen(task.state.checkpoint.at) });
+      if (started && chatConversation !== undefined && before !== undefined) {
+        const after = await spentSoFar(runtime, context, chatConversation).catch(() => undefined);
+        if (after !== undefined && after.cost > before.cost) {
+          // Bookkeeping must not fault the phase: a fault here would fire the routine a second time.
+          await recordSpend(runtime as never, context, task.id, {
+            cost: after.cost - before.cost,
+            tokens: after.tokens - before.tokens,
+            at: Date.now(),
+          }).catch((error: unknown) => logError("routines", `could not record routine spend for ${task.id}`, error));
         }
-      } catch (error) {
-        // A failed start must not fault the phase: the retry would fire the routine again, and a
-        // routine that throws twice a day is worse than one that skips a beat.
-        logError("routines", `could not start the routine turn in ${surfaceId}`, error);
       }
       const at = nextOccurrence(task.input.schedule, Date.now(), task.input.anchor);
       await runtime.sleepUntil(at, { phase: "wait", seen }, context);

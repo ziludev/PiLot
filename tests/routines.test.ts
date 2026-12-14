@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { describe, nextOccurrence, parseSchedule, type Schedule } from "../src/routines.ts";
+import { setNotifier, setTurnStarter } from "../src/channel.ts";
+import { describe, nextOccurrence, parseSchedule, startRoutineTurn, type Schedule } from "../src/routines.ts";
 
 /**
  * A routine is only as good as its calendar. The tests that matter are the edges: the instant a
@@ -102,4 +103,73 @@ test("descriptions read like the sentence the owner would use", () => {
   assert.equal(describe(schedule("every 30m")), "每 30 分钟");
   assert.equal(describe(schedule("every 6h")), "每 6 小时");
   assert.equal(describe(schedule("every 2d")), "每 2 天");
+});
+
+/**
+ * The failure that started this: a Monday routine whose first knock hit a stale token at 10:07, got
+ * logged, and was then skipped until the next Monday without a word to anyone. A knock that throws
+ * is not a run — retry it; a knock that keeps throwing is news — say it in the chat.
+ */
+test("a start that throws gets one more knock before it is called a failure", async () => {
+  const notices: string[] = [];
+  let knocks = 0;
+  setTurnStarter(async () => {
+    knocks += 1;
+    if (knocks === 1) throw new Error("send failed: 99991663");
+    return true;
+  });
+  setNotifier(async (_surface, text) => void notices.push(text));
+  const slept: number[] = [];
+  try {
+    const started = await startRoutineTurn("oc_room", "干活", "routine:1:2", {
+      retryMs: 7,
+      sleep: async (ms) => void slept.push(ms),
+    });
+    assert.equal(started, true);
+    assert.equal(knocks, 2);
+    assert.deepEqual(slept, [7], "the retry waits instead of hammering the same second");
+    assert.deepEqual(notices, [], "a retry that worked says nothing: the turn itself is the answer");
+  } finally {
+    setTurnStarter(undefined);
+    setNotifier(undefined);
+  }
+});
+
+test("a start that never lands is said out loud, in plain text, with the reason", async () => {
+  const notices: string[] = [];
+  let knocks = 0;
+  setTurnStarter(async () => {
+    knocks += 1;
+    throw new Error("send failed: Post \"https://open.feishu.cn/open-apis/im/v1/messages\": EOF");
+  });
+  setNotifier(async (_surface, text) => void notices.push(text));
+  try {
+    const started = await startRoutineTurn("oc_room", "干活", "routine:1:2", { sleep: async () => {} });
+    assert.equal(started, false);
+    assert.equal(knocks, 2, "two attempts, not an endless loop of them");
+    assert.equal(notices.length, 1);
+    assert.match(notices[0] ?? "", /定时任务这轮没跑起来/);
+    assert.match(notices[0] ?? "", /send failed/);
+  } finally {
+    setTurnStarter(undefined);
+    setNotifier(undefined);
+  }
+});
+
+test("a chat that will not take the turn is not retried — the caller already said why", async () => {
+  const notices: string[] = [];
+  let knocks = 0;
+  setTurnStarter(async () => {
+    knocks += 1;
+    return false;
+  });
+  setNotifier(async (_surface, text) => void notices.push(text));
+  try {
+    assert.equal(await startRoutineTurn("oc_room", "干活", "routine:1:3", { sleep: async () => {} }), false);
+    assert.equal(knocks, 1);
+    assert.deepEqual(notices, []);
+  } finally {
+    setTurnStarter(undefined);
+    setNotifier(undefined);
+  }
 });
