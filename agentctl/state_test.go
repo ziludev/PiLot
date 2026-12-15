@@ -91,14 +91,12 @@ func readNote(t *testing.T, p project) restartNote {
 	return note
 }
 
-func TestWaitIdleReturnsAtOnceWithNoDatabase(t *testing.T) {
+func TestWaitIdleReturnsIdleWhenDatabaseIsMissing(t *testing.T) {
+	fakeClock(t, time.Now(), time.Second)
+	t.Setenv("RESTART_IDLE_TIMEOUT", "2")
 	p := tempProject(t, filepath.Join(t.TempDir(), "missing.sqlite"))
-	started := time.Now()
 	if !p.waitIdle() {
-		t.Fatal("a missing database means nothing is in flight")
-	}
-	if elapsed := time.Since(started); elapsed > time.Second {
-		t.Fatalf("waitIdle blocked for %s with nothing in flight", elapsed)
+		t.Fatal("a fresh install without agent.sqlite must be idle immediately")
 	}
 }
 
@@ -124,15 +122,13 @@ func TestWaitIdleSucceedsWhenTheTurnSettles(t *testing.T) {
 	}
 	dir := t.TempDir()
 	// Busy on the first answer, idle afterwards: the window that a single chat opening and closing.
-	answers := "1\n"
+	answers := "1\n0\n"
 	counter := filepath.Join(dir, "count")
 	if err := os.WriteFile(counter, []byte(answers), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	script := "#!/bin/sh\n" +
-		"head -1 " + counter + "\n" +
-		"tail -n +2 " + counter + " > " + counter + ".next\n" +
-		"mv " + counter + ".next " + counter + "\n"
+		"if [ -s " + counter + " ]; then head -1 " + counter + "; tail -n +2 " + counter + " > " + counter + ".next; mv " + counter + ".next " + counter + "; else echo 0; fi\n"
 	if err := os.WriteFile(filepath.Join(dir, "sqlite3"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -247,5 +243,82 @@ func TestRunsCountReadsLaunchdPrint(t *testing.T) {
 	}
 	if got := runsCount("\tstate = not running\n"); got != "" {
 		t.Fatalf("no runs line should be empty, got %q", got)
+	}
+}
+
+func fakeLaunchctl(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "launchctl.log")
+	script := "#!/bin/sh\necho \"$@\" >> \"$LAUNCHCTL_LOG\"\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(dir, "launchctl"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	t.Setenv("LAUNCHCTL_LOG", logPath)
+	return logPath
+}
+
+func TestRestartClearsWatchdogBudget(t *testing.T) {
+	fakeClock(t, time.Now(), time.Second)
+	logPath := fakeLaunchctl(t)
+	p := tempProject(t, filepath.Join(t.TempDir(), "agent.sqlite"))
+	if err := os.MkdirAll(p.dataDir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p.watchdogPath(), []byte(`{"restarts":3}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := restart(p, true); err != nil {
+		t.Fatalf("restart: %v", err)
+	}
+	if _, err := os.Stat(p.watchdogPath()); !os.IsNotExist(err) {
+		t.Fatalf("restart did not clear watchdog.json: %v", err)
+	}
+	_ = logPath
+}
+
+func TestRestartOnceTimeoutClearsPendingAndLaterJob(t *testing.T) {
+	logPath := fakeLaunchctl(t)
+	db := filepath.Join(t.TempDir(), "agent.sqlite")
+	if err := os.WriteFile(db, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fakeSQLite(t, "1")
+	fakeClock(t, time.Now(), 10*time.Second)
+	t.Setenv("RESTART_IDLE_TIMEOUT", "1")
+	t.Setenv("RESTART_ATTEMPTS", "1")
+	p := tempProject(t, db)
+	if err := p.noteRestart("queued", "waiting"); err != nil {
+		t.Fatal(err)
+	}
+	if err := restartOnce(p); err == nil {
+		t.Fatal("restartOnce should fail while a turn never settles")
+	}
+	if _, err := os.Stat(p.notePath()); !os.IsNotExist(err) {
+		t.Fatalf("restartOnce timeout kept restart-pending.json: %v", err)
+	}
+	logged, _ := os.ReadFile(logPath)
+	if !strings.Contains(string(logged), labelLater) {
+		t.Fatalf("restartOnce timeout did not bootout %s: %s", labelLater, logged)
+	}
+}
+
+func TestWaitIdleFailsClosedWhenSQLiteIsBusy(t *testing.T) {
+	db := filepath.Join(t.TempDir(), "agent.sqlite")
+	if err := os.WriteFile(db, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	script := "#!/bin/sh\necho 'database is locked' >&2\nexit 5\n"
+	if err := os.WriteFile(filepath.Join(dir, "sqlite3"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	fakeClock(t, time.Now(), time.Second)
+	t.Setenv("RESTART_IDLE_TIMEOUT", "2")
+	p := tempProject(t, db)
+	if p.waitIdle() {
+		t.Fatal("a locked/busy sqlite read must fail closed as busy, not idle")
 	}
 }

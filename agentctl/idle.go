@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -21,34 +22,49 @@ func sleepSeconds(seconds int) { sleepFn(time.Duration(seconds) * time.Second) }
 
 func timestamp() string { return nowFn().Format("2006-01-02 15:04:05") }
 
-func (p project) sqlite(query string) string {
+func (p project) sqlite(query string) (string, error) {
 	path := p.dbPath()
-	if _, err := os.Stat(path); err != nil || !hasCommand("sqlite3") {
-		return ""
+	if _, err := os.Stat(path); err != nil {
+		return "", err
 	}
-	// Read-only URI: a control command must never be the second writer.
-	out, err := exec.Command("sqlite3", "file:"+path+"?mode=ro", query).Output()
+	if !hasCommand("sqlite3") {
+		return "", fmt.Errorf("sqlite3 not found")
+	}
+	// Read-only URI: a control command must never be the second writer. A short busy timeout avoids
+	// treating a transient lock as an empty queue.
+	out, err := exec.Command("sqlite3", "-cmd", ".timeout 3000", "file:"+path+"?mode=ro", query).Output()
 	if err != nil {
-		return ""
+		return "", err
 	}
-	return strings.TrimSpace(string(out))
+	return strings.TrimSpace(string(out)), nil
 }
 
 // turnsInFlight: a queued or placed submission is a turn that has not settled yet — model call,
 // tool call, delivery. Restarting under it cuts the turn, and the surface then has to recover a
 // half-written card, which is how a "quick restart" turns into a duplicated answer.
-func (p project) turnsInFlight() int {
-	count, err := strconv.Atoi(p.sqlite("select count(*) from submissions where status in ('queued','placed')"))
-	if err != nil {
-		return 0
+func (p project) turnsInFlight() (int, error) {
+	out, err := p.sqlite("select count(*) from submissions where status in ('queued','placed')")
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
 	}
-	return count
+	if err != nil {
+		return -1, err
+	}
+	count, err := strconv.Atoi(strings.TrimSpace(out))
+	if err != nil {
+		return -1, err
+	}
+	return count, nil
 }
 
 // busyChats says which conversation is holding the restart up: a count alone says the agent is busy,
 // not that one chat has been mid-turn for half an hour.
 func (p project) busyChats() string {
-	return p.sqlite("select group_concat(conversation_id, ',') from submissions where status in ('queued','placed')")
+	out, err := p.sqlite("select group_concat(conversation_id, ',') from submissions where status in ('queued','placed')")
+	if err != nil {
+		return ""
+	}
+	return out
 }
 
 // waitIdle blocks until nothing is in flight or the window closes. A single chat's turn can run for
@@ -61,14 +77,19 @@ func (p project) waitIdle() bool {
 			timeout = value
 		}
 	}
-	count := p.turnsInFlight()
-	if count == 0 {
+	count, err := p.turnsInFlight()
+	if err == nil && count == 0 {
 		return true
 	}
-	fmt.Printf("agent has %d turn(s) in flight (%s); waiting up to %ds for them to settle\n", count, p.busyChats(), timeout)
+	if err != nil {
+		fmt.Printf("could not read the turn queue (%v); treating it as busy for up to %ds\n", err, timeout)
+	} else {
+		fmt.Printf("agent has %d turn(s) in flight (%s); waiting up to %ds for them to settle\n", count, p.busyChats(), timeout)
+	}
 	deadline := nowFn().Add(time.Duration(timeout) * time.Second)
 	for {
-		if p.turnsInFlight() == 0 {
+		count, err = p.turnsInFlight()
+		if err == nil && count == 0 {
 			fmt.Println("agent idle; restarting")
 			return true
 		}

@@ -33,7 +33,7 @@ func status(p project) error {
 	if line := feishuLine(health(port, token)); line != "" {
 		fmt.Println(line)
 	}
-	for _, label := range []string{labelAgent, labelGW, labelBack} {
+	for _, label := range []string{labelAgent, labelGW, labelBack, labelWatchdog, labelLater} {
 		out, err := execPrint(label)
 		if err != nil {
 			fmt.Printf("== %s: not loaded\n", label)

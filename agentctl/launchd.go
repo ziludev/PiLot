@@ -135,7 +135,7 @@ func installBackup(p project) error {
 }
 
 func uninstall(p project) error {
-	for _, label := range []string{labelGW, labelAgent, labelBack, labelWatchdog} {
+	for _, label := range []string{labelGW, labelAgent, labelBack, labelWatchdog, labelLater} {
 		plist := p.plistPath(label)
 		_ = launchctl("bootout", domain(), plist)
 		os.Remove(plist)
@@ -191,6 +191,7 @@ func restart(p project, force bool) error {
 	if _, err := os.Stat(p.plistPath(labelGW)); err == nil {
 		_ = launchctl("kickstart", "-k", domain()+"/"+labelGW)
 	}
+	_ = os.Remove(p.watchdogPath())
 	return nil
 }
 
@@ -270,6 +271,8 @@ func restartOnce(p project) error {
 	for attempt := 1; !p.waitIdle(); attempt++ {
 		if attempt >= attempts {
 			fmt.Printf("left the agent alone: still mid-turn after %d attempts\n", attempts)
+			_ = os.Remove(p.notePath())
+			_ = launchctl("bootout", domain(), p.plistPath(labelLater))
 			return exitWith(1, "still mid-turn")
 		}
 		fmt.Printf("attempt %d lost the race; trying again in 60s\n", attempt)
