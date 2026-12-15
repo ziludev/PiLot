@@ -47,7 +47,7 @@ export type OutboxDoc = { entries: OutboxEntry[]; dead?: DeadEntry[] };
 /** A message the fallback chain could not deliver: kept with why, so it can be replayed. */
 export type DeadEntry = OutboxEntry & {
   diedAt: number;
-  reason: "attempts" | "age";
+  reason: "attempts" | "age" | "overflow";
 };
 
 export const Outbox = defineDoc<OutboxDoc>({
@@ -95,7 +95,14 @@ export async function hold(harness: Harness, context: Context, message: HeldMess
   await harness.commit(async (tx) => {
     const doc = await tx.doc(Outbox);
     doc.entries.push(entry);
-    if (doc.entries.length > MAX_ENTRIES) doc.entries.splice(0, doc.entries.length - MAX_ENTRIES);
+    if (doc.entries.length > MAX_ENTRIES) {
+      const overflow = doc.entries.splice(0, doc.entries.length - MAX_ENTRIES);
+      const dead = doc.dead ?? (doc.dead = []);
+      for (const old of overflow) {
+        dead.push({ ...old, diedAt: Date.now(), reason: "overflow" });
+      }
+      if (dead.length > MAX_DEAD) dead.splice(0, dead.length - MAX_DEAD);
+    }
     return entry.id;
   }, context);
 }
@@ -112,11 +119,30 @@ export type OutboxReport = {
  * One attempt per due entry, in arrival order per chat. A chat that fails keeps the rest of its
  * entries behind it — order matters more than throughput when the messages are answers.
  */
-export async function drain(
+const activeDrains = new WeakMap<object, Promise<OutboxReport>>();
+
+export function drain(
   harness: Harness,
   context: Context,
   send: (entry: OutboxEntry) => Promise<void>,
   now = Date.now(),
+): Promise<OutboxReport> {
+  // Single-flight per harness: the timer and `/outbox flush` used to run two drains at once
+  // and send the same entry twice.
+  const running = activeDrains.get(harness);
+  if (running !== undefined) return running;
+  const promise = drainOnce(harness, context, send, now).finally(() => {
+    if (activeDrains.get(harness) === promise) activeDrains.delete(harness);
+  });
+  activeDrains.set(harness, promise);
+  return promise;
+}
+
+async function drainOnce(
+  harness: Harness,
+  context: Context,
+  send: (entry: OutboxEntry) => Promise<void>,
+  now: number,
 ): Promise<OutboxReport> {
   const entries = await harness.commit(
     async (tx) => (await tx.doc(Outbox)).entries.map((entry) => ({ ...entry })),
@@ -146,7 +172,9 @@ export async function drain(
   }
 
   const gaveUp: OutboxEntry[] = [];
-  await harness.commit(async (tx) => {
+  const left = await harness.commit(async (tx) => {
+    // A commit can be retried; reset so gaveUp does not collect the same entry twice.
+    gaveUp.length = 0;
     const doc = await tx.doc(Outbox);
     doc.entries = doc.entries.filter((entry) => {
       if (done.has(entry.id)) return false;
@@ -173,7 +201,7 @@ export async function drain(
     return doc.entries.length;
   }, context);
 
-  return { sent: done.size, left: entries.length - done.size - gaveUp.length, gaveUp };
+  return { sent: done.size, left, gaveUp };
 }
 
 /** Lets everything `observe` held go out now. Returns how many were released. */
@@ -193,7 +221,8 @@ export async function releaseHeld(harness: Harness, context: Context): Promise<n
 
 /** What is waiting, for `/outbox` and for the health line. */
 export async function pending(harness: Harness, context: Context): Promise<OutboxEntry[]> {
-  return harness.commit(async (tx) => (await tx.doc(Outbox)).entries.map((entry) => ({ ...entry })), context);
+  const doc = await harness.snapshot(Outbox, context);
+  return (doc?.entries ?? []).map((entry) => ({ ...entry }));
 }
 
 /**
@@ -201,7 +230,8 @@ export async function pending(harness: Harness, context: Context): Promise<Outbo
  * lost answer had to be reconstructed from the log by hand — or was simply gone.
  */
 export async function dead(harness: Harness, context: Context): Promise<DeadEntry[]> {
-  return harness.commit(async (tx) => ((await tx.doc(Outbox)).dead ?? []).map((entry) => ({ ...entry })), context);
+  const doc = await harness.snapshot(Outbox, context);
+  return (doc?.dead ?? []).map((entry) => ({ ...entry }));
 }
 
 /**

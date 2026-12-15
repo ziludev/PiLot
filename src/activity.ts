@@ -78,7 +78,7 @@ function stageClock(
     .prepare(
       `select min(json_extract(record, '$.startedAt')) as startedAt,
               max(json_extract(record, '$.endedAt')) as endedAt,
-              sum(case when json_extract(record, '$.state.outcome.status') in ('failed', 'faulted')
+              sum(case when json_extract(record, '$.state.outcome.status') in ('failed', 'faulted', 'aborted')
                        then 1 else 0 end) as failures
          from tasks
         where conversation_id = ?`,

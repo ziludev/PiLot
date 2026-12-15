@@ -62,12 +62,14 @@ try {
 // A storage error closes the harness for good; nothing works afterwards. Exit so
 // launchd restarts a clean process instead of leaving a zombie serving errors.
 void runtime.harness.closed.then((end) => {
+  // A planned shutdown runs runtime.close() -> drainGateway() -> process.exit(); don't cut it short.
+  if (closing) return;
   console.error(`[agent] harness closed: ${end.kind}`);
   clearBoot(stateDir);
   bridge.stop();
   void server.close().catch(() => {});
   // A shutdown in progress already decided the code this process owes launchd.
-  process.exit(closing ? exitCode : end.kind === "failed" ? 1 : 0);
+  process.exit(end.kind === "failed" ? 1 : 0);
 });
 
 // A SIGTERM nobody asked for is someone killing us by hand, not a planned switch: every planned

@@ -1,6 +1,7 @@
 import { defineExtension, defineTool, hook, ToolTask } from "@earendil-works/pi-durable";
 import { obj, str } from "@earendil-works/pi-schema";
 import { getHarness, getSessionContext } from "./runtime-ref.ts";
+import { onTurnFinally, onTurnStart } from "./turn-lifecycle.ts";
 import { deriveStages } from "./stages.ts";
 import { baseOf, workflowOf, DEFAULT_WORKFLOW } from "./projects.ts";
 import { projectIdOf } from "./workflow-ctx.ts";
@@ -21,6 +22,13 @@ const ROUND_LIMIT = 3;
 
 /** How many merge requests to object to in one turn, so a block does not loop. */
 const blockedThisTurn = new Map<string, number>();
+
+function clearBlockedTurn(conversationId: number): void {
+  blockedThisTurn.delete(String(conversationId));
+}
+
+onTurnStart(clearBlockedTurn);
+onTurnFinally(clearBlockedTurn);
 
 async function stagesFor(conversationId: number) {
   const harness = getHarness();

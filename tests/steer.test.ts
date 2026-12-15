@@ -29,11 +29,11 @@ test("ordinary messages are not steers", async () => {
 });
 
 test("/steer handler runs independently of /cost in src/feishu.ts", () => {
-  const source = readFileSync(new URL("../src/feishu.ts", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../src/feishu-commands.ts", import.meta.url), "utf8");
   const costIndex = source.indexOf("if (/^\\/(cost|花费|额度)$/i.test(command))");
   const steerIndex = source.indexOf("const steerText = parseSteer(command);");
   assert.ok(costIndex > 0, "expected /cost branch");
   assert.ok(steerIndex > costIndex, "expected /steer branch after /cost");
   const between = source.slice(costIndex, steerIndex);
-  assert.match(between, /return;\s*\}/, "/cost branch must return and close before parseSteer");
+  assert.match(between, /return (?:true;)?\s*\}/, "/cost branch must return and close before parseSteer");
 });

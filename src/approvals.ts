@@ -1,4 +1,5 @@
 import { log } from "./log.ts";
+import type { ApprovalDecision } from "./channel.ts";
 
 type PendingApproval = {
   /** Risk class the caller may grant for the whole conversation. */
@@ -10,13 +11,13 @@ type PendingApproval = {
   surfaceId: string;
   createdAt: number;
   /** Resolves the blocked tool call; wired by whoever owns the channel. */
-  resolve: (approved: boolean, by?: string) => void;
+  resolve: (decision: ApprovalDecision) => void;
   /**
    * What the surface needs to do when the request ends: patch its card, drop its local list.
    * Called once, and for a timeout too — the surface keeps no timer of its own, which is what
    * kept a second copy of "is this still pending" in flight.
    */
-  onSettled?: (outcome: { approved: boolean; by: string; pick?: string }) => void;
+  onSettled?: (outcome: ApprovalDecision) => void;
   /** Deny when nobody answers in time. Armed here so the pending state has one owner. */
   timeoutMs?: number;
 };
@@ -64,7 +65,7 @@ export function registerApproval(
       entry.callId,
       setTimeout(() => {
         // Timeout is a denial like any other: it reads the same path, so the surface is told once.
-        if (!resolveApproval(entry.callId, false, "timeout")) {
+        if (!settleApproval(entry.callId, { kind: "timeout" })) {
           log("approval", "timed out after it was already answered", { callId: entry.callId.slice(-12) });
         }
       }, entry.timeoutMs),
@@ -92,7 +93,7 @@ export function getApproval(callId: string): ReturnType<typeof listApprovals>[nu
  * yes-or-no: a settled card that says 「允许」 when the human chose 「本会话全部允许」 is lying
  * about what is now permitted.
  */
-export function resolveApproval(callId: string, approved: boolean, by = "unknown", pick?: string): boolean {
+export function settleApproval(callId: string, decision: ApprovalDecision): boolean {
   const entry = pending.get(callId);
   if (entry === undefined) return false;
   // Delete first: two clicks, or a click racing the timeout, must not both resolve the waiter.
@@ -100,24 +101,33 @@ export function resolveApproval(callId: string, approved: boolean, by = "unknown
   const conversationId = conversations.get(callId);
   conversations.delete(callId);
   clearTimer(callId);
-  recordWait?.({ conversationId, tool: entry.tool, start: entry.createdAt, end: Date.now() });
-  // Keep the shape unchanged for callers that only told us yes/no: an extra `pick: undefined`
-  // key would break every strict comparison of the settled payload.
-  entry.onSettled?.(pick === undefined ? { approved, by } : { approved, by, pick });
-  entry.resolve(approved, by);
-  log("approval", "resolved", { callId: callId.slice(-12), approved, by });
+  if (decision.kind !== "shutdown") {
+    recordWait?.({ conversationId, tool: entry.tool, start: entry.createdAt, end: Date.now() });
+  }
+  entry.onSettled?.(decision);
+  entry.resolve(decision);
+  log("approval", "resolved", { callId: callId.slice(-12), kind: decision.kind });
   return true;
+}
+
+/** Boolean API used by card and client clicks; timeout and shutdown keep their own decision kinds. */
+export function resolveApproval(callId: string, approved: boolean, by = "unknown", pick?: string): boolean {
+  if (by === "timeout") return settleApproval(callId, { kind: "timeout" });
+  if (by === "shutdown") return settleApproval(callId, { kind: "shutdown" });
+  const decision: ApprovalDecision = approved
+    ? pick === undefined
+      ? { kind: "approved", by }
+      : { kind: "approved", by, pick }
+    : { kind: "denied", by };
+  return settleApproval(callId, decision);
 }
 
 /** Process shutdown: every waiter is told no, no timer survives the process. */
 export function dropAllApprovals(): number {
   let dropped = 0;
-  for (const [callId, entry] of pending) {
+  for (const [callId] of pending) {
     dropped += 1;
-    pending.delete(callId);
-    conversations.delete(callId);
-    clearTimer(callId);
-    entry.resolve(false, "shutdown");
+    settleApproval(callId, { kind: "shutdown" });
   }
   return dropped;
 }

@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 
 import { describeFindings, inspectDiff, type CheatFinding } from "./anticheat.ts";
 import { changedContracts, contractHashes, type ContractHashes } from "./contract.ts";
+import { log } from "./log.ts";
 
 /**
  * A stage's verdict comes from a script, not from the paragraph the stage wrote about itself.
@@ -186,6 +187,12 @@ export async function touchedFiles(
   before: StageSnapshot,
   after: StageSnapshot,
 ): Promise<string[]> {
+  // A transient git failure can make `after` fall back to a full filesystem scan. Diffing a git
+  // snapshot against a files snapshot would mark every file in the repo as touched, so fail closed.
+  if (before.mode !== after.mode) {
+    log("gate", "snapshot mode changed; skipping touched-file diff", { before: before.mode, after: after.mode });
+    return [];
+  }
   const touched = new Set<string>();
   if (before.repo && after.repo && before.head.length > 0 && before.head !== after.head) {
     const names = (await git(cwd, ["diff", "--name-only", before.head, after.head])) ?? "";

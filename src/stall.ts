@@ -1,5 +1,6 @@
 import { defineExtension, hook, ToolTask } from "@earendil-works/pi-durable";
 import { log } from "./log.ts";
+import { onTurnFinally } from "./turn-lifecycle.ts";
 
 /**
  * Calls that change something — a file, the record, someone else's queue — as opposed to calls that
@@ -67,6 +68,8 @@ export function noteCall(
 export function forgetStreak(conversationId: number): void {
   streaks.delete(conversationId);
 }
+
+onTurnFinally((conversationId) => forgetStreak(conversationId));
 
 /**
  * The line appended to a tool result the model is about to read.

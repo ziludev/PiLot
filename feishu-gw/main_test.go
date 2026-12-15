@@ -42,6 +42,8 @@ func TestLoadEnvKeepsWhatTheLauncherSet(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("FEISHU_APP_ID", "from_env")
+	t.Setenv("FEISHU_APP_SECRET", "")
+	_ = os.Unsetenv("FEISHU_APP_SECRET")
 	// t.Setenv registers the key, so the file must not overwrite it; the second key is read.
 	if err := loadEnv(path); err != nil {
 		t.Fatal(err)

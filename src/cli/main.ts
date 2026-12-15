@@ -58,8 +58,6 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
 // ---- commands ---------------------------------------------------------------
 
 async function doctor(): Promise<void> {
@@ -677,7 +675,7 @@ type OutboxRow = {
   nextAt?: number;
   lastError?: string;
   diedAt?: number;
-  reason?: "attempts" | "age";
+  reason?: "attempts" | "age" | "overflow";
 };
 
 function ago(ms: number): string {
@@ -730,7 +728,7 @@ async function outbox(args: string[]): Promise<void> {
     );
   }
   for (const entry of view.dead) {
-    const why = entry.reason === "age" ? "超过 24h" : `失败 ${entry.attempts} 次`;
+    const why = entry.reason === "age" ? "超过 24h" : entry.reason === "overflow" ? "队列已满挤出" : `失败 ${entry.attempts} 次`;
     console.log(
       `  ${c.red(entry.id)}  ${c.dim(`chat=${entry.chatId}`)}  ${c.dim(`${why}，${ago(entry.diedAt ?? entry.createdAt)}前`)}  ${oneLine(entry.text)}`,
     );

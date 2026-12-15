@@ -21,6 +21,7 @@ const SYSTEM = new Set([
   "workflow",
   "usage-sampler",
   "turn-log",
+  "turn-lifecycle",
   "turn-snapshot",
   "context-guard",
   "stall",

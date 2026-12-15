@@ -7,7 +7,9 @@ import { test } from "node:test";
  * path (a turn that finished after the process restarted) used to patch the card and stop there,
  * so the answer landed in a card nobody was told about — measured: "现在补发后没有通知".
  */
-const source = readFileSync(new URL("../src/feishu.ts", import.meta.url), "utf8");
+const source = ["feishu.ts", "feishu-bridge.ts", "feishu-delivery.ts", "feishu-recovery.ts", "feishu-card-actions.ts", "feishu-commands.ts"]
+  .map((name) => readFileSync(new URL(`../src/${name}`, import.meta.url), "utf8"))
+  .join("\n");
 
 /** The recovery loop's body, from the leftover-card log line to the end of the for-loop. */
 function recoveryBody(): string {

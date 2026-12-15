@@ -11,8 +11,8 @@ import { dirname, join } from "node:path";
  * attached to something else, and "alive" then blocks every start while launchd retries
  * forever. So a holder only counts when its process is still this program.
  */
-export function acquireStorageLock(dbPath: string): void {
-  if (process.env.AGENT_ALLOW_CONCURRENT === "1") return;
+export function acquireStorageLock(dbPath: string): () => void {
+  if (process.env.AGENT_ALLOW_CONCURRENT === "1") return () => {};
   const lockPath = join(dirname(dbPath), "agent.owner");
   const holder = takeLock(lockPath);
   if (holder !== undefined) {
@@ -30,10 +30,10 @@ export function acquireStorageLock(dbPath: string): void {
       // best effort: a stale lock is recovered by the same checks on the next start
     }
   };
+  // Only an explicit release (after the harness and SQLite are closed) frees the lock;
+  // early signal cleanup let a second process open storage while we were still flushing.
   process.once("exit", release);
-  for (const signal of ["SIGINT", "SIGTERM"] as const) {
-    process.once(signal, release);
-  }
+  return release;
 }
 
 /** Returns the pid of the agent that holds the lock, or undefined when this process now holds it. */

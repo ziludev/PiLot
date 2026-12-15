@@ -161,9 +161,8 @@ export class GatewayError extends Error {
 export function gatewayClient(endpoint: { url: string; token: string } = gatewayEndpoint()): FeishuIm {
   const call = async (method: string, path: string, body?: unknown, timeout = OPERATION_TIMEOUT_MS): Promise<Response> => {
     inFlight += 1;
-    let response: Response;
     try {
-      response = await fetch(endpoint.url + path, {
+      const response = await fetch(endpoint.url + path, {
         method,
         headers: {
           "content-type": "application/json",
@@ -172,15 +171,23 @@ export function gatewayClient(endpoint: { url: string; token: string } = gateway
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.timeout(timeout),
       });
+      // Read the body before releasing inFlight: shutdown drain must wait for the response body too.
+      const bytes = await response.arrayBuffer();
+      const text = new TextDecoder().decode(bytes);
+      if (!response.ok) {
+        let parsed: { error?: Envelope } = {};
+        try {
+          parsed = JSON.parse(text) as { error?: Envelope };
+        } catch {
+          // non-JSON error body: fall through with an empty envelope
+        }
+        // A 401 means the two sides disagree about FEISHU_GW_TOKEN, which no retry fixes.
+        throw new GatewayError(response.status, parsed.error ?? {});
+      }
+      return new Response(bytes, { status: response.status, statusText: response.statusText, headers: response.headers });
     } finally {
       inFlight -= 1;
     }
-    if (!response.ok) {
-      const envelope = (await response.json().catch(() => ({}))) as { error?: Envelope };
-      // A 401 means the two sides disagree about FEISHU_GW_TOKEN, which no retry fixes.
-      throw new GatewayError(response.status, envelope.error ?? {});
-    }
-    return response;
   };
 
   // The gateway speaks camelCase; the SDK's callers all read `data.message_id`.
@@ -197,20 +204,24 @@ export function gatewayClient(endpoint: { url: string; token: string } = gateway
   return {
     message: {
       async create(input) {
+        const uuid = (input.data as { uuid?: string }).uuid;
         const answer = await call("POST", "/v1/message", {
           chatId: input.data.receive_id,
           receiveIdType: input.params.receive_id_type,
           msgType: input.data.msg_type,
           content: input.data.content,
+          ...(uuid !== undefined && uuid !== "" ? { uuid } : {}),
         });
         return { code: 0, msg: "success", data: messageIdOf(await answer.json()) };
       },
       async reply(input) {
+        const uuid = (input.data as { uuid?: string }).uuid;
         const answer = await call("POST", "/v1/reply", {
           messageId: input.path.message_id,
           msgType: input.data.msg_type,
           content: input.data.content,
           inThread: input.data.reply_in_thread === true,
+          ...(uuid !== undefined && uuid !== "" ? { uuid } : {}),
         });
         return { code: 0, msg: "success", data: messageIdOf(await answer.json()) };
       },

@@ -156,6 +156,36 @@ export async function moveCard(
   return { moved, found };
 }
 
+/**
+ * Claims a card for delivery. A live card moves to delivering; a delivering card left behind by
+ * another boot may be taken over after a crash. Whoever claims it is the only one that posts the
+ * answer. Recovery attempts are counted by noteCardAttempt before the wait, so a crash while a
+ * submission is still running still uses up the budget.
+ */
+export async function claimForDelivery(
+  harness: Harness,
+  context: Context,
+  requestId: string,
+  bootId: string,
+): Promise<{ claimed: boolean; found: CardPhase | "gone"; attempts: number }> {
+  let claimed = false;
+  let found: CardPhase | "gone" = "gone";
+  let attempts = 0;
+  await harness.commit(async (tx) => {
+    const doc = await tx.doc(PendingCards);
+    const current = doc.cards[requestId];
+    if (current === undefined) return;
+    found = phaseOf(current);
+    const stale = found === "live" || (found === "delivering" && current.claimedBy !== bootId);
+    if (!stale) return;
+    current.phase = "delivering";
+    current.claimedBy = bootId;
+    attempts = current.attempts ?? 0;
+    claimed = true;
+  }, context);
+  return { claimed, found, attempts };
+}
+
 /** Cards left over from a previous process, oldest first. Cards created at or after `before` belong
  * to this process: a turn that started while the recovery loop was reading would otherwise be
  * treated as a leftover, and its already-finished submission delivered a second time. */

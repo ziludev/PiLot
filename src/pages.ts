@@ -80,18 +80,25 @@ export function answerPage(
 }
 
 /** Wait for the page to be answered; `undefined` when it never was. */
-export function waitFor(token: string, timeoutMs: number = PAGE_TTL_MS): Promise<string | undefined> {
+export function waitFor(
+  token: string,
+  timeoutMs: number = PAGE_TTL_MS,
+  signal?: AbortSignal,
+): Promise<string | undefined> {
+  if (signal?.aborted) return Promise.resolve(undefined);
   return new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      waiting.delete(token);
-      open.delete(token);
-      resolve(undefined);
-    }, timeoutMs);
-    timer.unref?.();
-    waiting.set(token, (value) => {
+    const finish = (value: string | undefined, cleanupOpen: boolean): void => {
       clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+      waiting.delete(token);
+      if (cleanupOpen) open.delete(token);
       resolve(value);
-    });
+    };
+    const onAbort = (): void => finish(undefined, true);
+    const timer = setTimeout(() => finish(undefined, true), timeoutMs);
+    timer.unref?.();
+    signal?.addEventListener("abort", onAbort, { once: true });
+    waiting.set(token, (value) => finish(value, false));
   });
 }
 
@@ -163,6 +170,9 @@ export async function routePage(
     return { status: 200, type: "text/html; charset=utf-8", body: pageHtml(request) };
   }
   if (method !== "POST") return { status: 405, type: "text/html; charset=utf-8", body: goneHtml("不支持的请求。") };
+  if (request === undefined || request.used || now - request.at > PAGE_TTL_MS) {
+    return { status: 410, type: "text/html; charset=utf-8", body: goneHtml("链接已失效或已用过。") };
+  }
   const answered = answerPage(token, readForm(await read()), now);
   if (answered.status === "ok") {
     return { status: 200, type: "text/html; charset=utf-8", body: goneHtml("已收到，可以关掉这个页面了。") };
@@ -202,8 +212,7 @@ const askPage = defineTool({
       });
     }
     log("pages", "page opened", { kind: request.kind, surface, title: args.title });
-    void context;
-    const value = await waitFor(request.token);
+    const value = await waitFor(request.token, PAGE_TTL_MS, context.abortSignal);
     return {
       output: [
         {

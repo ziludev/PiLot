@@ -30,7 +30,7 @@ import { UsageSampler, UsageDays, sampleUsage, usageCalendar } from "./usage-day
 import { applySuggestions, curateMemory } from "./curator.ts";
 import { connectMcp, type McpRuntime } from "./mcp.ts";
 import { checkBudget, type BudgetCheck } from "./budget.ts";
-import { rememberSurface } from "./channel.ts";
+import { prewarmSurfaces, rememberSurface } from "./channel.ts";
 import { note } from "./notes.ts";
 import { setWaitRecorder } from "./approvals.ts";
 import { grantSession, loadGrants } from "./grants.ts";
@@ -247,7 +247,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
   await mkdir(dirname(config.dbPath), { recursive: true });
 
   // Fail loudly instead of corrupting a running session.
-  acquireStorageLock(config.dbPath);
+  const releaseStorageLock = acquireStorageLock(config.dbPath);
 
   const models = await createAgentModels();
   assertModelAvailable(models);
@@ -1018,16 +1018,26 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     // Budget is session-wide: one owner, one daily allowance.
     budget: (_surfaceId: string) => checkBudget(harness, context, config.dailyBudgetUsd),
     close: async () => {
-      await harness.close(context);
-      // After the harness settles, so no tool call is still waiting on the socket.
-      await toolbox.close();
-      await mcp.close();
-      // Drain and close the span store last: closing the harness settles the final spans.
-      await telemetry?.close().catch(() => {});
+      try {
+        clearInterval(sweepTimer);
+        await harness.close(context);
+        // After the harness settles, so no tool call is still waiting on the socket.
+        await toolbox.close();
+        await mcp.close();
+        // Drain and close the span store last: closing the harness settles the final spans.
+        await telemetry?.close().catch(() => {});
+      } finally {
+        // Release only after storage is closed so a successor cannot open it concurrently.
+        releaseStorageLock();
+      }
     },
     mcp: mcp as McpRuntime,
   };
 
+  const chats = await harness.snapshot(ChatsToken, context).catch(() => undefined);
+  prewarmSurfaces(
+    Object.entries(chats?.chats ?? {}).map(([surfaceId, id]) => [surfaceId, id as unknown as number]),
+  );
   setRuntimeRef(runtime);
   return runtime;
 }

@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"sync"
 
 	lark "github.com/larksuite/oapi-sdk-go/v3"
@@ -27,17 +28,30 @@ type feishuError struct {
 
 func (e *feishuError) Error() string { return fmt.Sprintf("feishu %d: %s", e.code, e.msg) }
 
+// maxFutileRebuilds: a rebuilt client is this process's only repair for a dead tenant token, and on
+// 2026-12-14 it proved to be no repair at all — four rebuilds over three seconds each sent the same
+// token Feishu had already dropped, and only a restart cleared it. Once a run of rebuilds is this
+// long the token lives somewhere a new client does not reach, so the repair becomes exiting: launchd
+// starts a process with an empty cache (ThrottleInterval is 10s, so a restart is cheap).
+const maxFutileRebuilds = 3
+
 type sender struct {
 	clients *clientSet
 	out     *logging
+	// exit is os.Exit in production; tests replace it to watch the decision without dying.
+	exit func(int)
+
+	mu     sync.Mutex
+	futile int
 }
 
 // clientSet owns the SDK client so a dead tenant token can be replaced at the first rejection.
 //
 // The SDK keeps the tenant token in memory until its own expiry and never re-fetches it when Feishu
 // answers "invalid token". One failed refresh — a proxy blip is enough — leaves the process sending
-// a token Feishu has already dropped, and every call fails until someone restarts it. A fresh client
-// starts with an empty cache, so rebuilding it is the whole repair.
+// a token Feishu has already dropped, and every call fails until someone restarts it. A rebuilt
+// client is meant to start with an empty cache; when it does not, sender counts the failures and
+// exits instead (see maxFutileRebuilds).
 type clientSet struct {
 	mu    sync.Mutex
 	build func() *lark.Client
@@ -90,30 +104,74 @@ func isStaleToken(err error) bool {
 func (s *sender) guard(what string, op func(*lark.Client) error) error {
 	client := s.clients.get()
 	err := op(client)
+	if err == nil {
+		s.healed()
+		return nil
+	}
 	if !isStaleToken(err) {
+		// Anything other than a token rejection says nothing about the token, so it neither proves
+		// nor disproves the rebuild; leave the run alone.
 		return err
 	}
 	s.out.emit("stale token", map[string]any{"what": what, "err": err.Error()})
 	s.clients.reset(client)
-	return op(s.clients.get())
+	retried := op(s.clients.get())
+	if retried == nil {
+		s.healed()
+		return nil
+	}
+	if isStaleToken(retried) {
+		s.rebuildFailed(what, retried)
+	}
+	return retried
+}
+
+// healed clears the futile run: a call Feishu accepted is proof that the token in hand works.
+func (s *sender) healed() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.futile = 0
+}
+
+// rebuildFailed records a stale token that survived a client rebuild and exits once the run shows
+// the rebuild cannot heal this process. The failing call still returns its error: the caller has a
+// request to answer, and the exit lands between operations, not inside one.
+func (s *sender) rebuildFailed(what string, err error) {
+	s.mu.Lock()
+	s.futile++
+	futile := s.futile
+	s.mu.Unlock()
+	s.out.emit("stale token survived a rebuild", map[string]any{"what": what, "futile": futile, "err": err.Error()})
+	if futile < maxFutileRebuilds {
+		return
+	}
+	s.out.emit("token cache will not heal, exiting for a fresh process", map[string]any{"futile": futile})
+	exit := s.exit
+	if exit == nil {
+		exit = os.Exit
+	}
+	exit(1)
 }
 
 // create posts one message. receiveIDType is "chat_id" (everybody in that chat) or "open_id"
 // (that person's DM, which is reachable before the bot has ever seen a message from them).
-func (s *sender) create(ctx context.Context, receiveIDType, receiveID, msgType, content string) (string, error) {
+func (s *sender) create(ctx context.Context, receiveIDType, receiveID, msgType, content, uuid string) (string, error) {
 	kind := larkim.CreateMessageV1ReceiveIDTypeChatId
 	if receiveIDType == "open_id" {
 		kind = larkim.CreateMessageV1ReceiveIDTypeOpenId
 	}
 	var messageID string
 	err := s.guard("create", func(client *lark.Client) error {
+		body := larkim.NewCreateMessageReqBodyBuilder().
+			ReceiveId(receiveID).
+			MsgType(msgType).
+			Content(content)
+		if uuid != "" {
+			body = body.Uuid(uuid)
+		}
 		response, err := client.Im.Message.Create(ctx, larkim.NewCreateMessageReqBuilder().
 			ReceiveIdType(kind).
-			Body(larkim.NewCreateMessageReqBodyBuilder().
-				ReceiveId(receiveID).
-				MsgType(msgType).
-				Content(content).
-				Build()).
+			Body(body.Build()).
 			Build())
 		if err != nil {
 			return err
@@ -130,12 +188,15 @@ func (s *sender) create(ctx context.Context, receiveIDType, receiveID, msgType, 
 	return messageID, err
 }
 
-func (s *sender) reply(ctx context.Context, messageID, msgType, content string, inThread bool) (string, error) {
+func (s *sender) reply(ctx context.Context, messageID, msgType, content string, inThread bool, uuid string) (string, error) {
 	body := larkim.NewReplyMessageReqBodyBuilder().
 		MsgType(msgType).
 		Content(content)
 	if inThread {
 		body = body.ReplyInThread(true)
+	}
+	if uuid != "" {
+		body = body.Uuid(uuid)
 	}
 	var replied string
 	err := s.guard("reply", func(client *lark.Client) error {

@@ -235,6 +235,7 @@ export class Toolbox {
    */
   async call(tool: string, args: unknown, options: ToolboxCallOptions): Promise<ToolboxOutcome> {
     if (this.#closed) throw new Error("toolbox: already closed");
+    if (options.signal?.aborted) throw abortedCall();
     const callId = options.callId ?? randomUUID();
     const controller = new AbortController();
     const onParentAbort = () => controller.abort();
@@ -245,6 +246,11 @@ export class Toolbox {
       options.signal?.removeEventListener("abort", onParentAbort);
       throw err;
     });
+    if (controller.signal.aborted) {
+      socket.destroy();
+      options.signal?.removeEventListener("abort", onParentAbort);
+      throw abortedCall();
+    }
     const request = JSON.stringify({ tool, args, cwd: options.cwd, callId });
 
     const entry: InflightEntry | undefined =
@@ -281,11 +287,14 @@ export class Toolbox {
         : undefined;
       const onAbort = () => {
         socket.destroy();
-        fail(abortedCall());
+        finish(abortedCall());
       };
-      controller.signal.addEventListener("abort", onAbort, { once: true });
 
+      let settled = false;
       const finish = (error: Error | undefined, outcome?: ToolboxOutcome) => {
+        // Abort, error and close can all fire for one call; settle it exactly once.
+        if (settled) return;
+        settled = true;
         options.signal?.removeEventListener("abort", onParentAbort);
         controller.signal.removeEventListener("abort", onAbort);
         if (entry) inflightCalls.delete(callId);
@@ -295,6 +304,11 @@ export class Toolbox {
         else if (outcome) done(outcome);
         else fail(new Error("toolbox: call ended without an outcome"));
       };
+      controller.signal.addEventListener("abort", onAbort, { once: true });
+      if (controller.signal.aborted) {
+        onAbort();
+        return;
+      }
 
       socket.setEncoding("utf8");
       socket.on("data", (data: string) => {
@@ -385,6 +399,11 @@ export class Toolbox {
       signal?.addEventListener("abort", onAbort, { once: true });
       socket.once("connect", () => {
         signal?.removeEventListener("abort", onAbort);
+        if (signal?.aborted === true) {
+          socket.destroy();
+          fail(abortedCall());
+          return;
+        }
         done(socket);
       });
       socket.once("error", (error) => {

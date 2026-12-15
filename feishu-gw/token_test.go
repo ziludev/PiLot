@@ -103,6 +103,56 @@ func TestGuardStopsAfterOneRetry(t *testing.T) {
 	}
 }
 
+func TestGuardExitsWhenARebuildDoesNotHeal(t *testing.T) {
+	exits := 0
+	s := &sender{
+		clients: newClientSet(func() *lark.Client { return lark.NewClient("cli_x", "secret") }),
+		out:     quiet(t),
+		exit:    func(int) { exits++ },
+	}
+	stale := func(*lark.Client) error { return &feishuError{code: 99991663, msg: "Invalid access token"} }
+
+	// 2026-12-14: one message produced four of these in three seconds and the process kept serving a
+	// token Feishu had dropped. The run has to end in an exit, once — not once per attempt.
+	for i := 1; i <= maxFutileRebuilds; i++ {
+		if err := s.guard("reply", stale); !isStaleToken(err) {
+			t.Fatalf("attempt %d: err=%v, want the stale-token error surfaced", i, err)
+		}
+		want := 0
+		if i == maxFutileRebuilds {
+			want = 1
+		}
+		if exits != want {
+			t.Fatalf("attempt %d: exits=%d, want %d", i, exits, want)
+		}
+	}
+}
+
+func TestGuardClearsTheFutileRunOnASuccess(t *testing.T) {
+	exits := 0
+	s := &sender{
+		clients: newClientSet(func() *lark.Client { return lark.NewClient("cli_x", "secret") }),
+		out:     quiet(t),
+		exit:    func(int) { exits++ },
+	}
+	stale := func(*lark.Client) error { return &feishuError{code: 99991663, msg: "Invalid access token"} }
+
+	for i := 1; i < maxFutileRebuilds; i++ {
+		_ = s.guard("reply", stale)
+	}
+	// One accepted call proves the token in hand works, so the next failure starts the run again.
+	if err := s.guard("reply", func(*lark.Client) error { return nil }); err != nil {
+		t.Fatalf("guard returned %v, want nil", err)
+	}
+	// Same length again: without the clear, the first of these would have crossed the threshold.
+	for i := 1; i < maxFutileRebuilds; i++ {
+		_ = s.guard("reply", stale)
+	}
+	if exits != 0 {
+		t.Fatalf("exits=%d, want 0: the success must have cleared the run", exits)
+	}
+}
+
 func TestResetRebuildsOncePerRejectedClient(t *testing.T) {
 	builds := 0
 	set := newClientSet(func() *lark.Client { builds++; return lark.NewClient("cli_x", "secret") })

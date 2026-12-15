@@ -37,6 +37,8 @@ export type AgentRecord = {
   role: RoleName;
   conversationId: number;
   status: "working" | "idle" | "failed";
+  /** Latest AgentTurn task id, so stale "working" records can be corrected on read. */
+  taskId?: number;
   /** Tail of the last answer, so `list_agents` needs no transcript read. */
   last?: string;
   /** What it was last asked to do. "在忙" alone does not say whether it is on the right thing. */
@@ -117,6 +119,7 @@ const AgentTurn = defineTask<AgentInput, { phase: "turn" }, string>({
       const { conversationId, name, message, role } = task.input;
       const child = await runtime.conversation(conversationId as never, context);
       if (child === undefined) {
+        await mark(runtime, task, context, { status: "idle", current: null });
         await finish(runtime, task, context, `❌ ${name} 的会话 ${conversationId} 找不到了`);
         return;
       }
@@ -178,10 +181,14 @@ const AgentTurn = defineTask<AgentInput, { phase: "turn" }, string>({
       }
     },
   },
-  abort: (_task, runtime, context) =>
-    settle("app.agent-turn", () =>
+  abort: async (task, runtime, context) => {
+    await mark(runtime, task, context, { status: "idle", current: null }).catch((error) =>
+      logError("agent", "could not mark aborted agent idle", error),
+    );
+    await settle("app.agent-turn", () =>
       runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), context),
-    ),
+    );
+  },
 });
 
 async function mark(
@@ -243,6 +250,25 @@ async function hire(
   message: string,
   interrupt: boolean,
 ): Promise<void> {
+  // Replay of a safe tool must not spawn a second AgentTurn for the same call.
+  const existingTask = await api.memo<number>("agent-turn", context);
+  let taskId = existingTask;
+  if (taskId === undefined) {
+    taskId = (await api.createTask(
+      AgentTurn,
+      {
+        name,
+        role: record.role,
+        conversationId: record.conversationId,
+        parentConversationId: api.conversationId as unknown as number,
+        message,
+        interrupt,
+      },
+      { ownership: { kind: "conversation" }, background: true },
+      context,
+    )) as unknown as number;
+    await api.memo("agent-turn", taskId, context);
+  }
   // The tool returns as soon as the task exists, so the record has to say "working" here: an agent
   // told to do something is not idle until its answer comes back.
   await api.commit(async (tx) => {
@@ -250,23 +276,43 @@ async function hire(
     const live = doc.agents[name];
     if (live === undefined) return undefined;
     live.status = "working";
+    live.taskId = taskId;
     live.current = oneLine(message).slice(0, 160);
     live.updatedAt = Date.now();
     return undefined;
   }, context);
-  await api.createTask(
-    AgentTurn,
-    {
-      name,
-      role: record.role,
-      conversationId: record.conversationId,
-      parentConversationId: api.conversationId as unknown as number,
-      message,
-      interrupt,
-    },
-    { ownership: { kind: "conversation" }, background: true },
-    context,
-  );
+}
+
+/** Whether a durable task record is still live (not terminal/completing). */
+function taskAlive(task: { state: { status: string } } | undefined): boolean {
+  return task !== undefined && ["pending", "running", "waiting", "sleeping"].includes(task.state.status);
+}
+
+/** Correct a stale "working" record using the actual AgentTurn task, when one is known. */
+async function reconciled(
+  api: ToolExecutionApi,
+  name: string,
+  record: AgentRecord,
+  context: Context,
+): Promise<AgentRecord> {
+  if (record.status !== "working" || record.taskId === undefined) return record;
+  const task = await api.getTask(record.taskId as never, context).catch(() => undefined);
+  if (taskAlive(task)) return record;
+  const outcome = task !== undefined && task.state.status === "terminal"
+    ? (task.state as { outcome?: { status?: string } }).outcome?.status
+    : undefined;
+  const failed = outcome === "failed" || outcome === "faulted";
+  const status: AgentRecord["status"] = failed ? "failed" : "idle";
+  await api.commit(async (tx) => {
+    const doc = await tx.doc(Agents, api.conversationId);
+    const live = doc.agents[name];
+    if (live === undefined || live.taskId !== record.taskId) return undefined;
+    live.status = status;
+    delete live.current;
+    live.updatedAt = Date.now();
+    return undefined;
+  }, context).catch(() => {});
+  return { ...record, status, current: undefined };
 }
 
 /** `list_agents` prints one line per agent; a task written over ten lines would break that. */
@@ -395,7 +441,8 @@ const listAgents = defineTool({
     const doc = await api.snapshot(Agents, api.conversationId, context).catch(() => undefined);
     const entries = Object.entries(doc?.agents ?? {});
     if (entries.length === 0) return { output: [{ type: "text" as const, text: "还没有雇过 agent。" }] };
-    const lines = entries.map(([name, record]) => agentLine(name, record));
+    const lines: string[] = [];
+    for (const [name, record] of entries) lines.push(agentLine(name, await reconciled(api, name, record, context)));
     return { output: [{ type: "text" as const, text: lines.join("\n") }] };
   },
 });
@@ -412,6 +459,15 @@ const stopAgent = defineTool({
     const handle = await api.conversation(record.conversationId as never, context);
     if (handle === undefined) return { output: [{ type: "text" as const, text: `${args.name} 的会话不见了。` }] };
     await handle.abort(context);
+    await api.commit(async (tx) => {
+      const doc = await tx.doc(Agents, api.conversationId);
+      const live = doc.agents[args.name];
+      if (live === undefined) return undefined;
+      live.status = "idle";
+      delete live.current;
+      live.updatedAt = Date.now();
+      return undefined;
+    }, context).catch(() => {});
     return { output: [{ type: "text" as const, text: `已经让 ${args.name} 停下，它还在岗。` }] };
   },
 });

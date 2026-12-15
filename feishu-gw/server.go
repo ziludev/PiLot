@@ -99,6 +99,7 @@ func (s *server) create(writer http.ResponseWriter, request *http.Request) {
 		// so the bridge call sites did not have to change.
 		ReceiveIDType string `json:"receiveIdType"`
 		ThreadID      string `json:"threadId"`
+		Uuid          string `json:"uuid,omitempty"`
 	}{}
 	if !decode(writer, request, &body) {
 		return
@@ -113,7 +114,7 @@ func (s *server) create(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 	msgType := firstNonEmpty(body.MsgType, "text")
-	messageID, err := s.send.create(request.Context(), receiveIDType, body.ChatID, msgType, body.Content)
+	messageID, err := s.send.create(request.Context(), receiveIDType, body.ChatID, msgType, body.Content, body.Uuid)
 	if err != nil {
 		s.fail(writer, "send failed", err)
 		return
@@ -127,6 +128,7 @@ func (s *server) reply(writer http.ResponseWriter, request *http.Request) {
 		MsgType   string `json:"msgType"`
 		Content   string `json:"content"`
 		InThread  bool   `json:"inThread"`
+		Uuid      string `json:"uuid,omitempty"`
 	}{}
 	if !decode(writer, request, &body) {
 		return
@@ -135,7 +137,7 @@ func (s *server) reply(writer http.ResponseWriter, request *http.Request) {
 		writeError(writer, http.StatusBadRequest, "bad_request", "messageId and content are required", nil)
 		return
 	}
-	messageID, err := s.send.reply(request.Context(), body.MessageID, firstNonEmpty(body.MsgType, "interactive"), body.Content, body.InThread)
+	messageID, err := s.send.reply(request.Context(), body.MessageID, firstNonEmpty(body.MsgType, "interactive"), body.Content, body.InThread, body.Uuid)
 	if err != nil {
 		s.fail(writer, "reply failed", err)
 		return

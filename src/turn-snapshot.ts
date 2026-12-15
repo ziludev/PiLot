@@ -20,6 +20,7 @@ import { dirname, join } from "node:path";
 import { defineExtension, GenerationTask, hook } from "@earendil-works/pi-durable";
 import { config } from "./config.ts";
 import { log, logError } from "./log.ts";
+import { onTurnFinally, onTurnStart } from "./turn-lifecycle.ts";
 
 const SKIP_DIRS = new Set([
   ".git",
@@ -167,6 +168,8 @@ export async function pruneSnapshots(
  * because a turn should never wait on disk before it can think.
  */
 const activeTurns = new Set<number>();
+onTurnStart((conversationId) => activeTurns.delete(conversationId));
+onTurnFinally((conversationId) => activeTurns.delete(conversationId));
 
 export const snapshotExtension = defineExtension({
   name: "turn-snapshot",
@@ -190,10 +193,6 @@ export const snapshotExtension = defineExtension({
             await pruneSnapshots();
           })
           .catch((error: unknown) => logError("snapshot", "snapshot task failed", { error: String(error) }));
-        return undefined;
-      },
-      afterRun: (_run, api) => {
-        activeTurns.delete(api.conversationId as unknown as number);
         return undefined;
       },
     }),

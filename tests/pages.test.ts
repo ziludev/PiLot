@@ -54,3 +54,27 @@ test("a long paste is cut instead of kept whole", async () => {
   await routePage("POST", `/p/${request.token}`, read(`value=${value}`));
   assert.equal((await pending)?.length, MAX_LENGTH);
 });
+
+test("aborting a wait removes the page token", async () => {
+  const request = openPage({ title: "取消", hint: "", kind: "code" });
+  const controller = new AbortController();
+  const pending = waitFor(request.token, 10_000, controller.signal);
+  controller.abort();
+  assert.equal(await pending, undefined);
+  assert.equal((await routePage("GET", `/p/${request.token}`, read("")))?.status, 404);
+});
+
+test("an invalid, used or expired POST is rejected before the body is read", async () => {
+  let reads = 0;
+  const spy = async () => {
+    reads += 1;
+    return "value=secret";
+  };
+  assert.equal((await routePage("POST", "/p/not-a-token", spy))?.status, 410);
+  const stale = openPage({ title: "过期", hint: "", kind: "code" }, Date.now() - PAGE_TTL_MS - 1);
+  assert.equal((await routePage("POST", `/p/${stale.token}`, spy))?.status, 410);
+  const used = openPage({ title: "已用", hint: "", kind: "code" });
+  answerPage(used.token, "done");
+  assert.equal((await routePage("POST", `/p/${used.token}`, spy))?.status, 410);
+  assert.equal(reads, 0);
+});

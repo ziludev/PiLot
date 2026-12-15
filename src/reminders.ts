@@ -89,13 +89,18 @@ const remind = defineTool({
     }
 
     const surfaceId = surfaceForConversation(api.conversationId) ?? "";
-    const taskId = await api.createTask(
-      Reminder,
-      { text: args.text, at, surfaceId },
-      // Background: it outlives this turn, so the conversation goes idle while it waits.
-      { ownership: { kind: "conversation" }, background: true },
-      context,
-    );
+    const existingTask = await api.memo<number>("reminder-task", context);
+    const taskId =
+      existingTask === undefined
+        ? ((await api.createTask(
+            Reminder,
+            { text: args.text, at, surfaceId },
+            // Background: it outlives this turn, so the conversation goes idle while it waits.
+            { ownership: { kind: "conversation" }, background: true },
+            context,
+          )) as unknown as number)
+        : existingTask;
+    if (existingTask === undefined) await api.memo("reminder-task", taskId, context);
     return {
       output: [
         { type: "text" as const, text: `好的，${formatLocal(at)} 提醒你：${args.text}（task ${taskId}）` },

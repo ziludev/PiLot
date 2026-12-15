@@ -11,6 +11,7 @@ import {
   isTestPath,
   repairMessage,
   touchedFiles,
+  type StageSnapshot,
 } from "../src/gate.ts";
 
 const dirs: string[] = [];
@@ -229,4 +230,16 @@ test("a test stage that adds a real test passes", async () => {
   const gated = await gateStage({ stage: "feature-test", cwd: dir, before, text: "npm test 通过 1 个用例" });
   assert.equal(gated.result.checks.find((check) => check.name === "测试没有被削弱")?.ok, true);
   assert.equal(gated.result.ok, true);
+});
+
+test("a git to files snapshot switch does not report the whole tree as touched", async () => {
+  const before: StageSnapshot = { mode: "git", repo: true, head: "abc123", dirty: [], at: 1 };
+  const after: StageSnapshot = {
+    mode: "files",
+    repo: true,
+    head: "",
+    dirty: Array.from({ length: 100 }, (_, i) => ({ path: `src/f${i}.ts`, hash: String(i) })) as never,
+    at: 2,
+  };
+  assert.deepEqual(await touchedFiles(".", before, after), []);
 });

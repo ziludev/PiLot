@@ -4,6 +4,7 @@ import { conversationForSurface, notify, startTurn, surfaceForConversation } fro
 import { recordSpend, spentSoFar } from "./spend.ts";
 import { log, logError } from "./log.ts";
 import { getHarness } from "./runtime-ref.ts";
+import { settle } from "./settle.ts";
 import { readWatch, summarizeWatch, watchChangeNote } from "./watch.ts";
 
 /**
@@ -159,23 +160,59 @@ type RoutineState = { phase: "wait"; seen?: string } | { phase: "fire"; at: numb
  * whether or not a card can be built. Returning false is not retried: the caller above already said
  * why the chat would not take it (budget, no card), and saying it twice helps nobody.
  */
+function sleepWithSignal(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(finish, ms);
+    function finish(): void {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", finish);
+      resolve();
+    }
+    signal?.addEventListener("abort", finish, { once: true });
+  });
+}
+
+function raceAbort(promise: Promise<void>, signal?: AbortSignal): Promise<void> {
+  if (signal === undefined || signal.aborted) return signal?.aborted ? Promise.resolve() : promise;
+  return new Promise((resolve) => {
+    const done = (): void => {
+      signal.removeEventListener("abort", done);
+      resolve();
+    };
+    signal.addEventListener("abort", done, { once: true });
+    void promise.then(done, done);
+  });
+}
+
 export async function startRoutineTurn(
   surfaceId: string,
   instruction: string,
   key: string,
-  options: { attempts?: number; retryMs?: number; sleep?: (ms: number) => Promise<void> } = {},
+  options: {
+    attempts?: number;
+    retryMs?: number;
+    sleep?: (ms: number) => Promise<void>;
+    signal?: AbortSignal;
+  } = {},
 ): Promise<boolean> {
   const attempts = options.attempts ?? START_ATTEMPTS;
-  const sleep = options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const signal = options.signal;
+  const sleep = options.sleep ?? ((ms: number) => sleepWithSignal(ms, signal));
   for (let attempt = 1; attempt <= attempts; attempt++) {
+    if (signal?.aborted) {
+      log("routines", "routine start cancelled", { surface: surfaceId, key });
+      return false;
+    }
     try {
       const started = await startTurn(surfaceId, instruction, key);
       if (!started) log("routines", "routine had nowhere to run", { surface: surfaceId, key });
       return started;
     } catch (error) {
       logError("routines", `could not start the routine turn in ${surfaceId} (attempt ${attempt}/${attempts})`, error);
+      if (signal?.aborted) break;
       if (attempt < attempts) {
-        await sleep(options.retryMs ?? START_RETRY_MS);
+        await raceAbort(sleep(options.retryMs ?? START_RETRY_MS), signal);
         continue;
       }
       const reason = error instanceof Error ? error.message : String(error);
@@ -231,7 +268,9 @@ export const Routine = defineTask<RoutineInput, RoutineState, string>({
       ]
         .filter((part) => part !== "")
         .join("\n\n");
-      const started = await startRoutineTurn(surfaceId, instruction, `routine:${task.id}:${task.state.checkpoint.at}`);
+      const started = await startRoutineTurn(surfaceId, instruction, `routine:${task.id}:${task.state.checkpoint.at}`, {
+        signal: context.abortSignal,
+      });
       if (started) log("routines", "routine started a turn", { surface: surfaceId, scheduled: formatWhen(task.state.checkpoint.at) });
       if (started && chatConversation !== undefined && before !== undefined) {
         const after = await spentSoFar(runtime, context, chatConversation).catch(() => undefined);
@@ -250,7 +289,9 @@ export const Routine = defineTask<RoutineInput, RoutineState, string>({
   },
   abort: async (task, runtime, context) => {
     log("routines", "routine cancelled", { task: task.id, text: task.input.text.slice(0, 60) });
-    await runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), context);
+    await settle("app.routine", () =>
+      runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), context),
+    );
   },
 });
 
@@ -296,13 +337,18 @@ const routine = defineTool({
       }
       watch = { cmd: rawWatch, baseline: look.reading };
     }
-    const taskId = await api.createTask(
-      Routine,
-      { schedule, text: args.text, surfaceId, anchor, ...(watch === undefined ? {} : { watch }) },
-      // Background: the routine outlives this turn, so the conversation goes idle while it waits.
-      { ownership: { kind: "conversation" }, background: true },
-      context,
-    );
+    const existingTask = await api.memo<number>("routine-task", context);
+    const taskId =
+      existingTask === undefined
+        ? ((await api.createTask(
+            Routine,
+            { schedule, text: args.text, surfaceId, anchor, ...(watch === undefined ? {} : { watch }) },
+            // Background: the routine outlives this turn, so the conversation goes idle while it waits.
+            { ownership: { kind: "conversation" }, background: true },
+            context,
+          )) as unknown as number)
+        : existingTask;
+    if (existingTask === undefined) await api.memo("routine-task", taskId, context);
     const lines = [`建好了：${describe(schedule)}，下次 ${formatWhen(first)} 在聊天里开跑（task ${taskId}）`];
     if (watch !== undefined) {
       lines.push(`盯着：\`${watch.cmd}\``);

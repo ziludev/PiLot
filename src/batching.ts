@@ -1,6 +1,7 @@
 import { defineExtension, hook, GenerationTask, LiveDoc, ToolTask } from "@earendil-works/pi-durable";
 import { PROGRESS_TOOLS } from "./stall.ts";
 import { log } from "./log.ts";
+import { onTurnFinally } from "./turn-lifecycle.ts";
 
 /**
  * Six reads in a row, each in its own request: the file for the config, then the log for the error,
@@ -125,6 +126,8 @@ export function blockSerialRead(conversationId: number, tool: string, now = Date
 export function forgetReads(conversationId: number): void {
   streaks.delete(conversationId);
 }
+
+onTurnFinally((conversationId) => forgetReads(conversationId));
 
 /** The line appended to the result the model is about to read. */
 export function batchingHint(reads = READ_RUN): string {

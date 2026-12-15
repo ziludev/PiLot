@@ -2,6 +2,7 @@ import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import { bool, obj, str } from "@earendil-works/pi-schema";
 import { getHarness, getSessionContext } from "./runtime-ref.ts";
 import { DONE_EVENT, noteTaskEvent } from "./task-events.ts";
+import { onTurnFinally } from "./turn-lifecycle.ts";
 
 /**
  * A turn that ends is not a turn that worked. "✅ 答完了" only means the submission settled; the
@@ -27,6 +28,10 @@ export function takeDone(key: string): DoneClaim | undefined {
   CLAIMS.delete(key);
   return claim;
 }
+
+onTurnFinally((conversationId) => {
+  CLAIMS.delete(String(conversationId));
+});
 
 /** What the card header says for a claim. Undeclared turns keep the plain "答完了". */
 export function doneVerdict(claim: DoneClaim): { template: "green" | "orange"; title: string } {

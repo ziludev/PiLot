@@ -26,7 +26,7 @@ import {
   type GateResult,
   type GateStage,
 } from "./gate.ts";
-import { ContractDoc, contractHashes, contractNotice, parseContractPaths } from "./contract.ts";
+import { ContractDoc, contractHashes, contractNotice, parseContractPaths, type ContractHashes } from "./contract.ts";
 
 const ROLE_NAMES = Object.keys(ROLES) as RoleName[];
 /** How many times a stage is asked for the rest of its work before the pipeline gives up on it. */
@@ -84,14 +84,15 @@ async function stageCwdOf(id: ConversationId, context: Context): Promise<string>
   return config.workspace;
 }
 
-async function ensureChild(
+export async function ensureChild(
   api: ToolExecutionApi,
   context: Context,
   key: string,
   role: RoleName,
 ): Promise<ConversationId> {
-  const map = (await api.memo<Record<string, number>>(CHILD_MAP, context)) ?? {};
-  const known = map[key];
+  // One memo key per child: parallel delegate_parallel calls used to read-modify-write the same
+  // map and overwrite each other's entries, losing children on replay.
+  const known = await api.memo<number>(`${CHILD_MAP}:${key}`, context);
   if (known !== undefined) return known as unknown as ConversationId;
 
   const parentPolicy = await api
@@ -106,11 +107,226 @@ async function ensureChild(
   }, context);
 
   // First write wins: a retry after a crash keeps the child that already exists.
-  await api.memo(CHILD_MAP, { ...map, [key]: created }, context);
+  await api.memo(`${CHILD_MAP}:${key}`, created, context);
   // So the child's spans can be traced back to the conversation that asked for it.
   linkChildSession(created, api.conversationId as unknown as number);
   log("subagent", `spawned ${role}`, { key, conversationId: created });
   return created as unknown as ConversationId;
+}
+
+type StageSettled = {
+  status: string;
+  reason?: string;
+  answer?: unknown;
+  entry?: unknown;
+  detail?: unknown;
+};
+type StageChild = {
+  submit(
+    input: { type: "input"; content: string; requestId: string } | { type: "continue"; requestId: string },
+    context: Context,
+  ): Promise<{ wait(context: Context): Promise<StageSettled> }>;
+};
+type StageOps = {
+  context: Context;
+  logTag: string;
+  ensureChild(key: string, role: RoleName): Promise<number>;
+  child(id: number): Promise<StageChild | undefined>;
+  memo(key: string): Promise<unknown>;
+  remember(key: string, value: unknown): Promise<void>;
+  commit(fn: (tx: Tx) => void | Promise<void>): Promise<void>;
+  requestId(key: string, suffix?: string): string;
+  output(text: string): void;
+  stageStart?(stage: FeatureStage): void;
+};
+
+export type FeatureStageResult = {
+  stage: FeatureStage;
+  ok: boolean;
+  text?: string;
+  error?: string;
+  gate?: GateResult;
+  memoized?: boolean;
+};
+
+export type FeaturePipelineResult = {
+  outputs: Record<string, string>;
+  gates: Record<string, GateResult>;
+  results: FeatureStageResult[];
+  failedAt?: StageKey;
+  failedError?: string;
+};
+
+export type FeaturePipelineHost = StageOps & {
+  spec: string;
+  stages: FeatureStage[];
+  continueOnFailure?: (key: StageKey) => boolean;
+};
+
+async function executeChildStage(
+  ops: StageOps,
+  params: { key: string; role: RoleName; task: string; gate?: GateStage; frozenPaths?: string[] },
+): Promise<SubagentResult> {
+  const frozenPaths = params.frozenPaths ?? [];
+  let spawned: number | undefined;
+  try {
+    const conversationId = await ops.ensureChild(params.key, params.role);
+    spawned = conversationId;
+    const child = await ops.child(conversationId);
+    if (child === undefined) {
+      return { ok: false, error: `子会话 ${conversationId} 丢失`, conversationId };
+    }
+    const stageCwd =
+      params.gate === undefined ? undefined : await stageCwdOf(conversationId as unknown as ConversationId, ops.context);
+    const beforeKey = `stage-before:${params.key}`;
+    let before: Awaited<ReturnType<typeof collectSnapshot>> | undefined;
+    if (stageCwd !== undefined) {
+      before = (await ops.memo(beforeKey)) as Awaited<ReturnType<typeof collectSnapshot>> | undefined;
+      if (before === undefined) {
+        before = await collectSnapshot(stageCwd);
+        await ops.remember(beforeKey, before);
+      }
+    }
+    if (frozenPaths.length > 0) {
+      await ops.commit(async (tx) => {
+        const doc = await tx.doc(ContractDoc, conversationId as never);
+        doc.paths = frozenPaths;
+      });
+    }
+    let contractBase: ContractHashes | undefined;
+    if (stageCwd !== undefined && frozenPaths.length > 0) {
+      const contractKey = `contract-base:${params.key}`;
+      contractBase = (await ops.memo(contractKey)) as ContractHashes | undefined;
+      if (contractBase === undefined) {
+        contractBase = await contractHashes(stageCwd, frozenPaths);
+        await ops.remember(contractKey, contractBase);
+      }
+    }
+    const startedAt = Date.now();
+    ops.output(`→ ${params.role}（${ROLES[params.role].title}）开始…\n`);
+    const submission = await child.submit(
+      { type: "input", content: params.task, requestId: ops.requestId(params.key) },
+      ops.context,
+    );
+    let settled = await submission.wait(ops.context);
+    for (
+      let round = 1;
+      round <= STAGE_ROUNDS && settled.status === "unanswered" && settled.reason === "turn_limit";
+      round += 1
+    ) {
+      log(ops.logTag, `${params.role} hit the step limit, continuing`, { key: params.key, round });
+      const more = await child.submit(
+        { type: "continue", requestId: ops.requestId(params.key, `:c${round}`) },
+        ops.context,
+      );
+      settled = await more.wait(ops.context);
+    }
+    if (settled.status !== "done" || settled.answer === undefined) {
+      if (settled.reason === "turn_limit") {
+        return {
+          ok: false,
+          error: `${params.role} 用完 ${(STAGE_ROUNDS + 1) * ROLES[params.role].maxTurns} 步还没收尾，改动多半已经落盘，去会话 ${conversationId} 看`,
+          conversationId,
+        };
+      }
+      return {
+        ok: false,
+        error: `${params.role} 没答出来：${settled.reason ?? "unanswered"}${settled.detail === undefined ? "" : `（${String(settled.detail)}）`}`,
+        conversationId,
+      };
+    }
+    let text = "";
+    await ops.commit(async (tx) => {
+      text = await answerTextInTx(tx, conversationId as never, settled.answer as never, settled.entry as never);
+    });
+    if (text.length === 0) return { ok: false, error: `${params.role} 产出为空`, conversationId };
+    let gateResult: GateResult | undefined;
+    if (params.gate !== undefined && stageCwd !== undefined && before !== undefined) {
+      const gated = await gateStage({
+        stage: params.gate,
+        cwd: stageCwd,
+        before,
+        text,
+        frozen: contractBase === undefined ? undefined : { cwd: stageCwd, paths: frozenPaths, baseline: contractBase },
+        ask: async (message) => {
+          const again = await child.submit(
+            { type: "input", content: message, requestId: ops.requestId(params.key, ":gate") },
+            ops.context,
+          );
+          const settledAgain = await again.wait(ops.context);
+          if (settledAgain.status !== "done" || settledAgain.answer === undefined) return undefined;
+          let more = "";
+          await ops.commit(async (tx) => {
+            more = await answerTextInTx(tx, conversationId as never, settledAgain.answer as never, settledAgain.entry as never);
+          });
+          return more;
+        },
+      });
+      text = gated.text;
+      gateResult = gated.result;
+      gateResult.ms = Date.now() - startedAt;
+      ops.output(
+        `${gateResult.ok ? "✔" : "❌"} ${params.gate.replace("feature-", "")} 脚本核验${gateResult.ok ? "通过" : "未通过"}\n`,
+      );
+      if (!gateResult.ok) {
+        log(ops.logTag, `${params.role} failed the gate`, { key: params.key, lines: gateResult.lines });
+        return {
+          ok: false,
+          error: `${params.role} 没过脚本核验：\n${gateResult.lines.join("\n")}`,
+          conversationId,
+        };
+      }
+    }
+    log(ops.logTag, `${params.role} answered`, { key: params.key, chars: text.length });
+    ops.output(`✔ ${params.role} 完成（${text.length} 字）\n`);
+    return { ok: true, text, conversationId, gate: gateResult };
+  } catch (error) {
+    logError(ops.logTag, `${params.role} failed`, error);
+    return { ok: false, error: `${params.role}: ${(error as Error).message}`, conversationId: spawned };
+  }
+}
+
+export async function runFeaturePipeline(host: FeaturePipelineHost): Promise<FeaturePipelineResult> {
+  const outputs: Record<string, string> = {};
+  const gates: Record<string, GateResult> = {};
+  const results: FeatureStageResult[] = [];
+  for (const stage of host.stages) {
+    const done = (await host.memo(`stage:${stage.key}`)) as string | undefined;
+    if (done !== undefined) {
+      outputs[stage.key] = done;
+      const remembered = (await host.memo(`gate:${stage.key}`)) as GateResult | undefined;
+      if (remembered !== undefined) gates[stage.key] = remembered;
+      results.push({ stage, ok: true, text: done, gate: remembered, memoized: true });
+      continue;
+    }
+    const scope = stage.key === "feature-review" ? (gates["feature-implement"]?.touched ?? []) : [];
+    const frozenPaths =
+      stage.key === "feature-implement" || stage.key === "feature-test"
+        ? parseContractPaths(outputs["feature-design"] ?? "")
+        : [];
+    const prompt = buildStagePrompt(stage.key, host.spec, outputs, scope, frozenPaths);
+    host.stageStart?.(stage);
+    const result = await executeChildStage(host, {
+      key: stage.key,
+      role: stage.role,
+      task: prompt,
+      gate: stage.key,
+      frozenPaths,
+    });
+    if (!result.ok) {
+      results.push({ stage, ok: false, error: result.error });
+      if (host.continueOnFailure?.(stage.key) === true) continue;
+      return { outputs, gates, results, failedAt: stage.key, failedError: result.error };
+    }
+    outputs[stage.key] = result.text;
+    if (result.gate !== undefined) {
+      gates[stage.key] = result.gate;
+      await host.remember(`gate:${stage.key}`, result.gate);
+    }
+    await host.remember(`stage:${stage.key}`, result.text);
+    results.push({ stage, ok: true, text: result.text, gate: result.gate });
+  }
+  return { outputs, gates, results };
 }
 
 async function runChild(
@@ -124,80 +340,25 @@ async function runChild(
   /** Files the design froze; also stored on the child so the tool guard refuses writes. */
   frozen: string[] = [],
 ): Promise<SubagentResult> {
-  // 记住孩子是谁：后面每条失败路径都要把它报回去。
-  let spawned: ConversationId | undefined;
-  try {
-    const conversationId = await ensureChild(api, context, key, role);
-    spawned = conversationId;
-    const child = await api.conversation(conversationId, context);
-    if (child === undefined) return { ok: false, error: `子会话 ${conversationId} 丢失`, conversationId: conversationId as unknown as number };
-
-    // Snapshot before the stage writes anything: "did it change the tree" is unanswerable later.
-    const gateCwd = gate === undefined ? undefined : await stageCwdOf(conversationId, context);
-    const before = gateCwd === undefined ? undefined : await collectSnapshot(gateCwd);
-    if (frozen.length > 0) {
+  const ops: StageOps = {
+    context,
+    logTag: "subagent",
+    ensureChild: async (childKey, childRole) =>
+      (await ensureChild(api, context, childKey, childRole)) as unknown as number,
+    child: async (id) => (await api.conversation(id as never, context)) as unknown as StageChild | undefined,
+    memo: (name) => api.memo(name, context) as Promise<unknown>,
+    remember: async (name, value) => {
+      await api.memo(name, value as never, context);
+    },
+    commit: async (fn) => {
       await api.commit(async (tx) => {
-        const doc = await tx.doc(ContractDoc, conversationId as never);
-        doc.paths = frozen;
-        return undefined;
+        await fn(tx);
       }, context);
-    }
-    const contractBase = gateCwd === undefined || frozen.length === 0 ? undefined : await contractHashes(gateCwd, frozen);
-    const startedAt = Date.now();
-
-    api.output(`→ ${role}（${ROLES[role].title}）开始…\n`);
-    const submission = await child.submit(
-      { type: "input", content: task, requestId: `subagent:${api.taskId}:${key}` },
-      context,
-    );
-    const settled = await submission.wait(context);
-    if (settled.status !== "done" || settled.answer === undefined) {
-      return { ok: false, error: `${role} 没答出来：${settled.reason ?? "unanswered"}`, conversationId: spawned as unknown as number };
-    }
-    // The stage's own text, not just the last entry: a subagent that finishes with a tool call
-    // would otherwise hand back only the line it wrote after that call.
-    let text = await api.commit((tx) => answerTextInTx(tx, conversationId, settled.answer as never, settled.entry), context);
-    let gateResult: GateResult | undefined;
-    if (gate !== undefined && gateCwd !== undefined && before !== undefined) {
-      const gated = await gateStage({
-        stage: gate,
-        cwd: gateCwd,
-        before,
-        text,
-        frozen: contractBase === undefined ? undefined : { cwd: gateCwd, paths: frozen, baseline: contractBase },
-        ask: async (message) => {
-          const again = await child.submit(
-            { type: "input", content: message, requestId: `subagent:${api.taskId}:${key}:gate` },
-            context,
-          );
-          const settledAgain = await again.wait(context);
-          if (settledAgain.status !== "done" || settledAgain.answer === undefined) return undefined;
-          return api.commit(
-            (tx) => answerTextInTx(tx, conversationId, settledAgain.answer as never, settledAgain.entry),
-            context,
-          );
-        },
-      });
-      text = gated.text;
-      gateResult = gated.result;
-      gateResult.ms = Date.now() - startedAt;
-      api.output(`${gateResult.ok ? "✔" : "❌"} ${gate.replace("feature-", "")} 脚本核验${gateResult.ok ? "通过" : "未通过"}\n`);
-      if (!gateResult.ok) {
-        log("subagent", `${role} failed the gate`, { key, lines: gateResult.lines });
-        return {
-          ok: false,
-          error: `${role} 没过脚本核验：\n${gateResult.lines.join("\n")}`,
-          conversationId: conversationId as unknown as number,
-        };
-      }
-    }
-    log("subagent", `${role} answered`, { key, chars: text.length });
-    api.output(`✔ ${role} 完成（${text.length} 字）\n`);
-    return { ok: true, text, conversationId: conversationId as unknown as number, gate: gateResult };
-  } catch (error) {
-    logError("subagent", `${role} failed`, error);
-    return { ok: false, error: `${role}: ${(error as Error).message}`, conversationId: spawned as unknown as number };
-  }
+    },
+    requestId: (childKey, suffix = "") => `subagent:${api.taskId}:${childKey}${suffix}`,
+    output: (text) => api.output(text),
+  };
+  return executeChildStage(ops, { key, role, task, gate, frozenPaths: frozen });
 }
 
 const delegate = defineTool({
@@ -299,54 +460,82 @@ type StageKey = GateStage;
  * gets one message when it is done. A crash resumes at the first unfinished stage
  * because each stage's output is memoized.
  */
+type FeatureStage = { key: StageKey; role: RoleName; title: string; step: string };
+
+/** One stage order for both background and synchronous feature runs. */
+function featureStages(skipTests: boolean, skipReview: boolean): FeatureStage[] {
+  const stages: FeatureStage[] = [
+    { key: "feature-design", role: "designer", title: "写设计文档", step: "①" },
+    { key: "feature-implement", role: "implementer", title: "实现", step: "②" },
+  ];
+  if (!skipTests) stages.push({ key: "feature-test", role: "tester", title: "写测试", step: "③" });
+  if (!skipReview) stages.push({ key: "feature-review", role: "reviewer", title: "评审改动", step: "④" });
+  return stages;
+}
+
 const FeatureTask = defineTask<FeatureInput, { phase: "run" }, string>({
   name: "app.feature",
   version: 1,
   initial: () => ({ phase: "run" }),
   phases: {
     run: async (task, runtime, context) => {
-      const stages: Array<{ key: StageKey; role: RoleName; title: string }> = [
-        { key: "feature-design", role: "designer", title: "写设计文档" },
-        { key: "feature-implement", role: "implementer", title: "实现" },
-      ];
-      if (!task.input.skipTests) {
-        stages.push({ key: "feature-test", role: "tester", title: "写测试" });
-      }
       // Review last, after the tests exist: a reviewer that cannot see the test a change had to pass
       // reviews half the change. It reads the diff, not the summary.
-      if (!task.input.skipReview) {
-        stages.push({ key: "feature-review", role: "reviewer", title: "评审改动" });
+      const stages = featureStages(task.input.skipTests, task.input.skipReview);
+      const result = await runFeaturePipeline({
+        context,
+        logTag: "feature",
+        spec: task.input.spec,
+        stages,
+        ensureChild: async (key, role) => {
+          const existing = (await runtime.memo(`child:${key}`, context)) as number | undefined;
+          if (existing !== undefined) return existing;
+          const parentPolicy = await runtime
+            .snapshot(ChatPolicy, task.input.parentConversationId as never, context)
+            .catch(() => undefined);
+          let created = 0;
+          await runtime.commit(async (tx) => {
+            const conversation = await tx.createConversation({
+              ownership: { kind: "task", taskId: task.id as never },
+            });
+            await configureChild(tx, conversation.id, role, isIsolatedPolicy(parentPolicy));
+            created = conversation.id as unknown as number;
+            return undefined;
+          }, context);
+          await runtime.memo(`child:${key}`, created, context);
+          log("feature", `spawned ${role}`, { key, conversationId: created });
+          return created;
+        },
+        child: async (id) => (await runtime.conversation(id as never, context)) as unknown as StageChild | undefined,
+        memo: (name) => runtime.memo(name, context) as Promise<unknown>,
+        remember: async (name, value) => {
+          await runtime.memo(name, value as never, context);
+        },
+        commit: async (fn) => {
+          await runtime.commit(async (tx) => {
+            await fn(tx);
+            return undefined;
+          }, context);
+        },
+        requestId: (key, suffix = "") => `feature:${String(task.id)}:${key}${suffix}`,
+        output: () => {},
+      });
+      if (result.failedAt !== undefined) {
+        const failedStage = stages.find((stage) => stage.key === result.failedAt);
+        const role = failedStage?.role ?? "agent";
+        await report(runtime, task, context, `❌ ${role} 失败了：${result.failedError ?? ""}`);
+        await settle("app.feature", () =>
+          runtime.commit(
+            () => ({
+              status: "terminal",
+              outcome: { status: "failed", error: { message: result.failedError ?? "" } },
+            }),
+            context,
+          ),
+        );
+        return;
       }
-
-      const outputs: Record<string, string> = {};
-      const gates: Record<string, GateResult> = {};
-      for (const stage of stages) {
-        const done = await runtime.memo<string>(`stage:${stage.key}`, context);
-        if (done !== undefined) {
-          outputs[stage.key] = done;
-          const remembered = await runtime.memo<GateResult>(`gate:${stage.key}`, context);
-          if (remembered !== undefined) gates[stage.key] = remembered;
-          continue;
-        }
-        const result = await runStage(runtime, task, context, stage.key, stage.role, stage.title, outputs, task.input.spec);
-        if (!result.ok) {
-          await report(runtime, task, context, `❌ ${stage.role} 失败了：${result.error}`);
-          await settle("app.feature", () =>
-            runtime.commit(
-              () => ({ status: "terminal", outcome: { status: "failed", error: { message: result.error } } }),
-              context,
-            ),
-          );
-          return;
-        }
-        outputs[stage.key] = result.text;
-        if (result.gate !== undefined) {
-          gates[stage.key] = result.gate;
-          await runtime.memo(`gate:${stage.key}`, result.gate, context);
-        }
-      }
-
-      const summary = buildSummary(task.input.spec, outputs, stages, gates);
+      const summary = buildSummary(task.input.spec, result.outputs, stages, result.gates);
       await report(runtime, task, context, summary);
       await settle("app.feature", () =>
         runtime.commit(
@@ -361,145 +550,6 @@ const FeatureTask = defineTask<FeatureInput, { phase: "run" }, string>({
       runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), context),
     ),
 });
-
-async function runStage(
-  runtime: TaskRuntime<FeatureInput, { phase: "run" }, string, object>,
-  task: { input: FeatureInput; id: unknown },
-  context: Context,
-  key: StageKey,
-  role: RoleName,
-  title: string,
-  previous: Record<string, string>,
-  spec: string,
-): Promise<{ ok: true; text: string; gate?: GateResult } | { ok: false; error: string }> {
-  try {
-    const existing = await runtime.memo<number>(`child:${key}`, context);
-    let childId = existing;
-    if (childId === undefined) {
-      // Read the hiring conversation's policy here: a stage belongs to the feature task, not to that
-      // conversation, so nothing about it is inherited unless we copy it.
-      const parentPolicy = await runtime
-        .snapshot(ChatPolicy, task.input.parentConversationId as never, context)
-        .catch(() => undefined);
-      let created = 0;
-      await runtime.commit(async (tx) => {
-        const conversation = await tx.createConversation({
-          ownership: { kind: "task", taskId: task.id as never },
-        });
-        await configureChild(tx, conversation.id, role, isIsolatedPolicy(parentPolicy));
-        created = conversation.id as unknown as number;
-        return undefined;
-      }, context);
-      childId = created;
-      await runtime.memo(`child:${key}`, childId, context);
-      log("feature", `spawned ${role}`, { key, conversationId: childId });
-    }
-
-    const child = await runtime.conversation(childId as never, context);
-    if (child === undefined) return { ok: false, error: `子会话 ${childId} 丢失` };
-
-    // The stage's own working directory, and the tree as it stood before the stage ran: the gate
-    // judges the changes this stage made, not everything that happens to be dirty in the repo.
-    const stageCwd = await stageCwdOf(childId as never, context);
-    const before = await collectSnapshot(stageCwd);
-    // 契约先行：设计文档里的 `## 契约文件` 就是边界。实现 / 测试阶段既被工具层挡住（contract
-    // 扩展读的是这个子会话自己的文档），也在结束时被脚本核对一遍（改动只能走设计阶段）。
-    const frozenPaths =
-      key === "feature-implement" || key === "feature-test"
-        ? parseContractPaths(previous["feature-design"] ?? "")
-        : [];
-    if (frozenPaths.length > 0) {
-      await runtime.commit(async (tx) => {
-        const doc = await tx.doc(ContractDoc, childId as never);
-        doc.paths = frozenPaths;
-        return undefined;
-      }, context);
-    }
-    const contractBase = frozenPaths.length === 0 ? undefined : await contractHashes(stageCwd, frozenPaths);
-    const frozen: FrozenContract | undefined =
-      contractBase === undefined ? undefined : { cwd: stageCwd, paths: frozenPaths, baseline: contractBase };
-    const startedAt = Date.now();
-
-    // A reviewer gets the spec and the machine's list of changed files, never the implementer's
-    // account of what it did: a verifier that inherits the producer's view misses what it missed.
-    const scope =
-      key === "feature-review"
-        ? ((await runtime.memo<GateResult>("gate:feature-implement", context))?.touched ?? [])
-        : [];
-    const prompt = buildStagePrompt(key, spec, previous, scope, frozenPaths);
-    const submission = await child.submit(
-      { type: "input", content: prompt, requestId: `feature:${String(task.id)}:${key}` },
-      context,
-    );
-    let settled = await submission.wait(context);
-    // A stage that ran out of steps is not a failed stage: the work is in its transcript, so ask
-    // for the rest the same way the chat does, up to STAGE_ROUNDS times.
-    for (let round = 1; round <= STAGE_ROUNDS && settled.status === "unanswered" && settled.reason === "turn_limit"; round += 1) {
-      log("feature", `${role} hit the step limit, continuing`, { key, round });
-      const more = await child.submit({ type: "continue", requestId: `feature:${String(task.id)}:${key}:c${round}` }, context);
-      settled = await more.wait(context);
-    }
-    if (settled.status !== "done" || settled.answer === undefined) {
-      // Running out of steps is not the same failure as answering badly: the edits are usually on
-      // disk by then, so say where to look instead of reporting an empty stage.
-      if (settled.reason === "turn_limit") {
-        return {
-          ok: false,
-          error: `${role} 用完 ${(STAGE_ROUNDS + 1) * ROLES[role].maxTurns} 步还没收尾，改动多半已经落盘，去会话 ${childId} 看`,
-        };
-      }
-      return {
-        ok: false,
-        error: `${role} 没答出来：${settled.reason ?? "unanswered"}${settled.detail === undefined ? "" : `（${String(settled.detail)}）`}`,
-      };
-    }
-    // Every text block of the stage, read in a transaction: the plain entry record does not carry
-    // the model messages, and the last entry alone drops what was said before the final tool call.
-    let text = "";
-    await runtime.commit(async (tx) => {
-      text = await answerTextInTx(tx, childId as never, settled.answer as never, settled.entry);
-      return undefined;
-    }, context);
-    if (text.length === 0) return { ok: false, error: `${role} 产出为空` };
-    // The report is not the verdict: a script looks at what actually landed, and a stage that
-    // missed an artefact gets one message to add it before the pipeline calls the work failed.
-    let gate: GateResult | undefined;
-    const gated = await gateStage({
-      stage: key,
-      cwd: stageCwd,
-      before,
-      text,
-      frozen,
-      ask: async (message) => {
-        const again = await child.submit(
-          { type: "input", content: message, requestId: `feature:${String(task.id)}:${key}:gate` },
-          context,
-        );
-        const settledAgain = await again.wait(context);
-        if (settledAgain.status !== "done" || settledAgain.answer === undefined) return undefined;
-        let more = "";
-        await runtime.commit(async (tx) => {
-          more = await answerTextInTx(tx, childId as never, settledAgain.answer as never, settledAgain.entry);
-          return undefined;
-        }, context);
-        return more;
-      },
-    });
-    gate = gated.result;
-    gate.ms = Date.now() - startedAt;
-    text = gated.text;
-    if (!gate.ok) {
-      log("feature", `${role} failed the gate`, { key, lines: gate.lines });
-      return { ok: false, error: `${role} 没过脚本核验：\n${gate.lines.join("\n")}` };
-    }
-    await runtime.memo(`stage:${key}`, text, context);
-    log("feature", `${role} done`, { key, chars: text.length, gate: gate.ok });
-    return { ok: true, text, gate };
-  } catch (error) {
-    logError("feature", `${title} failed`, error);
-    return { ok: false, error: `${role}: ${(error as Error).message}` };
-  }
-}
 
 export function buildStagePrompt(
   key: StageKey,
@@ -657,83 +707,50 @@ const buildFeature = defineTool({
       };
     }
 
+    const result = await runFeaturePipeline({
+      context,
+      logTag: "subagent",
+      spec: args.spec,
+      stages: featureStages(args.skipTests === "1", args.skipReview === "1"),
+      continueOnFailure: (key) => key === "feature-test" || key === "feature-review",
+      ensureChild: async (key, role) => (await ensureChild(api, context, key, role)) as unknown as number,
+      child: async (id) => (await api.conversation(id as never, context)) as unknown as StageChild | undefined,
+      memo: (name) => api.memo(name, context) as Promise<unknown>,
+      remember: async (name, value) => {
+        await api.memo(name, value as never, context);
+      },
+      commit: async (fn) => {
+        await api.commit(async (tx) => {
+          await fn(tx);
+        }, context);
+      },
+      requestId: (key, suffix = "") => `subagent:${api.taskId}:${key}${suffix}`,
+      output: (text) => api.output(text),
+      stageStart: (stage) => api.output(`${stage.step} ${stage.role} ${stage.title}…`),
+    });
     const report: string[] = [];
-    api.output("① designer 写设计文档…");
-    const design = await runChild(
-      api,
-      context,
-      "feature-design",
-      "designer",
-      buildStagePrompt("feature-design", args.spec, {}),
-      "feature-design",
-    );
-    if (!design.ok) {
-      return { output: [{ type: "text" as const, text: `设计阶段失败：${design.error}` }], isError: true };
+    for (const entry of result.results) {
+      const { stage } = entry;
+      if (entry.ok) {
+        const text = entry.text ?? "";
+        report.push(`【${stage.role}】\n${text}${entry.gate === undefined ? "" : `\n\n${renderGate(entry.gate)}`}`);
+        continue;
+      }
+      const failed = `【${stage.role}】失败：${entry.error ?? ""}`;
+      if (result.failedAt === stage.key && (stage.key === "feature-design" || stage.key === "feature-implement")) {
+        const prefix = report.length === 0 ? "" : `${report.join("\n\n")}\n\n`;
+        return {
+          output: [
+            {
+              type: "text" as const,
+              text: `${prefix}${stage.key === "feature-design" ? "设计阶段" : "实现阶段"}失败：${entry.error ?? ""}`,
+            },
+          ],
+          isError: true,
+        };
+      }
+      report.push(failed);
     }
-    report.push(`【designer】\n${design.text}${design.gate === undefined ? "" : `\n\n${renderGate(design.gate)}`}`);
-
-    api.output("② implementer 实现…");
-    // 契约先行：设计写了 `## 契约文件`，实现和测试就只能在契约内工作。
-    const frozen = parseContractPaths(design.text);
-    const implementation = await runChild(
-      api,
-      context,
-      "feature-implement",
-      "implementer",
-      buildStagePrompt("feature-implement", args.spec, { "feature-design": design.text }, [], frozen),
-      "feature-implement",
-      frozen,
-    );
-    if (!implementation.ok) {
-      return {
-        output: [{ type: "text" as const, text: `${report.join("\n\n")}\n\n实现阶段失败：${implementation.error}` }],
-        isError: true,
-      };
-    }
-    report.push(`【implementer】\n${implementation.text}${implementation.gate === undefined ? "" : `\n\n${renderGate(implementation.gate)}`}`);
-
-    let testText = "";
-    if (args.skipTests !== "1") {
-      api.output("③ tester 写测试并运行…");
-      const tests = await runChild(
-        api,
-        context,
-        "feature-test",
-        "tester",
-        buildStagePrompt(
-          "feature-test",
-          args.spec,
-          {
-            "feature-design": design.text,
-            "feature-implement": implementation.text,
-          },
-          [],
-          frozen,
-        ),
-        "feature-test",
-        frozen,
-      );
-      testText = tests.ok ? tests.text : `失败：${tests.error}`;
-      report.push(`【tester】\n${testText}${tests.ok && tests.gate !== undefined ? `\n\n${renderGate(tests.gate)}` : ""}`);
-    }
-
-    if (args.skipReview !== "1") {
-      api.output("④ reviewer 读改动评审…");
-      const review = await runChild(
-        api,
-        context,
-        "feature-review",
-        "reviewer",
-        buildStagePrompt("feature-review", args.spec, { "feature-design": design.text }, implementation.gate?.touched ?? []),
-        "feature-review",
-      );
-      report.push(
-        review.ok
-          ? `【reviewer】\n${review.text}${review.gate === undefined ? "" : `\n\n${renderGate(review.gate)}`}`
-          : `【reviewer】失败：${review.error}`,
-      );
-    }
-
     return {
       output: [{ type: "text" as const, text: report.join("\n\n---\n\n") }],
       details: { stages: report.length } as never,

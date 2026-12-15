@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Harness } from "@earendil-works/pi-durable";
-import { dead as deadLetters, discard, drain, redrive, releaseHeld, retryDelay, sendKey, type DeadEntry, type OutboxEntry } from "../src/outbox.ts";
+import { dead as deadLetters, discard, drain, hold, pending, redrive, releaseHeld, retryDelay, sendKey, type DeadEntry, type OutboxEntry } from "../src/outbox.ts";
 
 function entry(text: string, chatId: string, at = 0): OutboxEntry {
   return { id: text, chatId, text, plain: false, createdAt: at, attempts: 0, nextAt: 0 };
@@ -12,6 +12,7 @@ function fakeHarness(entries: OutboxEntry[]) {
   const state: { entries: OutboxEntry[]; dead?: DeadEntry[] } = { entries, dead: [] };
   const harness = {
     commit: async (fn: (tx: unknown) => Promise<unknown>) => fn({ doc: async () => state }),
+    snapshot: async () => structuredClone(state),
   } as unknown as Harness;
   return { harness, state };
 }
@@ -71,6 +72,19 @@ test("a message that keeps failing is handed back instead of retried forever", a
   assert.equal(state.entries.length, 0);
   assert.equal(report.gaveUp.length, 1);
   assert.equal(report.gaveUp[0]!.attempts, 8);
+});
+
+test("outbox overflow moves the oldest entries to dead letters instead of dropping them", async () => {
+  const { harness } = fakeHarness(Array.from({ length: 50 }, (_, i) => entry(`old-${i}`, "c1", i)));
+  await hold(harness, context, { chatId: "c1", text: "new", plain: false });
+  const waiting = await pending(harness, context);
+  const dead = await deadLetters(harness, context);
+  assert.equal(waiting.length, 50);
+  assert.equal(waiting.some((item) => item.text === "new"), true);
+  assert.equal(waiting.some((item) => item.text === "old-0"), false);
+  const overflow = dead.find((item) => item.text === "old-0");
+  assert.ok(overflow);
+  assert.equal(overflow.reason, "overflow");
 });
 
 // A lost answer used to end at one log line; these four pin the record that replaces it.

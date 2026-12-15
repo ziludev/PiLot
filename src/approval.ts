@@ -452,7 +452,7 @@ export const guardExtension = defineExtension({
         const surfaceId = surfaceForConversation(api.conversationId) ?? "";
         console.log(`[guard] asking approval for ${call.name}: ${reason}`);
         const summary = summarize(call.name, args);
-        const approved = await requestApproval({
+        const decision = await requestApproval({
           callId: call.id,
           conversationId: api.conversationId as unknown as number,
           grantKey: key,
@@ -462,9 +462,23 @@ export const guardExtension = defineExtension({
           surfaceId,
           timeoutMs: APPROVAL_TIMEOUT_MS,
         });
-        await api.memo(memoKey, approved, context);
-        if (!approved) recordRefusal(call.name, key);
-        console.log(`[guard] ${call.name} ${approved ? "approved" : "denied"}`);
+        // Only a real human answer is durable and counts as a refusal; a timeout or shutdown must
+        // ask again next time instead of pinning the call as denied forever.
+        if (decision.kind === "approved" || decision.kind === "denied") {
+          const approved = decision.kind === "approved";
+          await api.memo(memoKey, approved, context);
+          if (!approved) recordRefusal(call.name, key);
+        }
+        const approved = decision.kind === "approved";
+        const verdict =
+          decision.kind === "timeout"
+            ? "等待确认超时"
+            : decision.kind === "shutdown"
+              ? "服务关闭，审批未完成"
+              : approved
+                ? "已批准"
+                : "被拒绝";
+        console.log(`[guard] ${call.name} ${decision.kind}`);
         // The card is gone in a day; the task dialog should still say it waited for a yes.
         void noteTaskEvent(
           getHarness(),
@@ -472,9 +486,9 @@ export const guardExtension = defineExtension({
           api.conversationId as unknown as number,
           api.taskId as unknown as number,
           APPROVAL_EVENT,
-          `${call.name}${summary === "" ? "" : `：${summary}`} → ${approved ? "已批准" : "被拒绝"}`,
+          `${call.name}${summary === "" ? "" : `：${summary}`} → ${verdict}`,
         );
-        return approved ? undefined : { block: `未获批准（${reason}）` };
+        return approved ? undefined : { block: `未获批准（${reason}）：${verdict}` };
       },
     }),
   ],

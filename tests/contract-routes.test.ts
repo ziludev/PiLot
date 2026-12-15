@@ -20,15 +20,19 @@ type Endpoint = { path: string; where: string };
 
 /** `path === "/api/x"` and `path.startsWith("/api/x/")`, with the line they sit on. */
 function bridgeRoutes(): Endpoint[] {
-  const file = join(root, "src", "server.ts");
   const routes: Endpoint[] = [];
-  readFileSync(file, "utf8")
-    .split("\n")
-    .forEach((line, index) => {
-      for (const match of line.matchAll(/path\s*(?:===|\.startsWith\()\s*"(\/api\/[^"]*)"/g)) {
-        routes.push({ path: match[1] ?? "", where: `src/server.ts:${index + 1}` });
-      }
-    });
+  const serverFiles = readdirSync(join(root, "src"))
+    .filter((name) => name.startsWith("server") && name.endsWith(".ts"))
+    .sort();
+  for (const name of serverFiles) {
+    readFileSync(join(root, "src", name), "utf8")
+      .split("\n")
+      .forEach((line, index) => {
+        for (const match of line.matchAll(/path\s*(?:===|\.startsWith\()\s*"(\/api\/[^"]*)"/g)) {
+          routes.push({ path: match[1] ?? "", where: `src/${name}:${index + 1}` });
+        }
+      });
+  }
   return routes;
 }
 

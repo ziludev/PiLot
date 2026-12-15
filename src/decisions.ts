@@ -15,6 +15,8 @@ export type DecisionNote = {
   text: string;
 };
 
+import { onTurnFinally } from "./turn-lifecycle.ts";
+
 const TRAILS = new Map<string, DecisionNote[]>();
 const MAX_NOTES = 12;
 
@@ -33,6 +35,12 @@ export function takeDecisions(key: string): DecisionNote[] {
 }
 
 /** `14:07 你允许了 write · 等了 2 分钟` — the card side wants a clock, not an epoch. */
+export function forgetDecisions(key: string): void {
+  TRAILS.delete(key);
+}
+
+onTurnFinally((conversationId) => forgetDecisions(String(conversationId)));
+
 export function formatDecision(note: DecisionNote): string {
   const at = new Date(note.at);
   const clock = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;

@@ -7,13 +7,14 @@ import {
   resolveApproval,
   setWaitRecorder,
 } from "../src/approvals.ts";
+import type { ApprovalDecision } from "../src/channel.ts";
 
 /**
  * The approval registry is the fail-closed gate in front of dangerous tool calls. Two
  * incidents lived here: a second click reporting "already handled" after a slow card
  * callback, and a wait that belonged to no turn.
  */
-async function register(callId: string, approved: (value: boolean) => void, conversationId?: number): Promise<void> {
+async function register(callId: string, approved: (value: unknown) => void, conversationId?: number): Promise<void> {
   registerApproval({
     callId,
     conversationId,
@@ -31,20 +32,20 @@ beforeEach(() => {
 });
 
 test("a decision reaches the waiting call exactly once", async () => {
-  const seen: boolean[] = [];
+  const seen: unknown[] = [];
   await register("call-1", (approved) => seen.push(approved));
   assert.equal(pendingCount(), 1);
   assert.equal(resolveApproval("call-1", true, "test"), true);
-  assert.deepEqual(seen, [true]);
+  assert.deepEqual(seen, [{ kind: "approved", by: "test" }]);
   assert.equal(pendingCount(), 0);
 });
 
 test("the second click is a no-op instead of a second resolve", async () => {
-  const seen: boolean[] = [];
+  const seen: unknown[] = [];
   await register("call-2", (approved) => seen.push(approved));
   assert.equal(resolveApproval("call-2", false, "test"), true);
   assert.equal(resolveApproval("call-2", true, "test"), false);
-  assert.deepEqual(seen, [false]);
+  assert.deepEqual(seen, [{ kind: "denied", by: "test" }]);
 });
 
 test("resolving an unknown call reports nothing was waiting", () => {
@@ -77,8 +78,8 @@ test("dropping every pending call records no wait", async () => {
  * the card reported had nothing to do with what the waiting call was told.
  */
 test("a timeout denies through the same path, and the surface hears it once", async () => {
-  const settled: Array<{ approved: boolean; by: string }> = [];
-  const seen: boolean[] = [];
+  const settled: ApprovalDecision[] = [];
+  const seen: unknown[] = [];
   registerApproval({
     callId: "call-5",
     tool: "bash",
@@ -90,13 +91,13 @@ test("a timeout denies through the same path, and the surface hears it once", as
     resolve: (approved) => seen.push(approved),
   });
   await new Promise((done) => setTimeout(done, 60));
-  assert.deepEqual(settled, [{ approved: false, by: "timeout" }]);
-  assert.deepEqual(seen, [false]);
+  assert.deepEqual(settled, [{ kind: "timeout" }]);
+  assert.deepEqual(seen, [{ kind: "timeout" }]);
   assert.equal(pendingCount(), 0);
 });
 
 test("a request answered before its timeout leaves no timer behind", async () => {
-  const settled: Array<{ approved: boolean; by: string }> = [];
+  const settled: unknown[] = [];
   registerApproval({
     callId: "call-6",
     tool: "bash",
@@ -109,13 +110,13 @@ test("a request answered before its timeout leaves no timer behind", async () =>
   });
   assert.equal(resolveApproval("call-6", true, "client"), true);
   await new Promise((done) => setTimeout(done, 60));
-  assert.deepEqual(settled, [{ approved: true, by: "client" }]);
+  assert.deepEqual(settled, [{ kind: "approved", by: "client" }]);
   assert.equal(pendingCount(), 0);
 });
 
-test("shutdown unblocks every waiter without patching a surface", async () => {
-  const settled: unknown[] = [];
-  const seen: boolean[] = [];
+test("shutdown unblocks every waiter and tells each surface once", async () => {
+  const settled: ApprovalDecision[] = [];
+  const seen: ApprovalDecision[] = [];
   registerApproval({
     callId: "call-7",
     tool: "bash",
@@ -126,7 +127,7 @@ test("shutdown unblocks every waiter without patching a surface", async () => {
     resolve: (approved) => seen.push(approved),
   });
   assert.equal(dropAllApprovals(), 1);
-  assert.deepEqual(seen, [false]);
-  assert.deepEqual(settled, []);
+  assert.deepEqual(seen, [{ kind: "shutdown" }]);
+  assert.deepEqual(settled, [{ kind: "shutdown" }]);
   assert.equal(pendingCount(), 0);
 });

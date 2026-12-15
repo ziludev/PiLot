@@ -1,0 +1,298 @@
+
+import { type EntryId } from "@earendil-works/pi-durable";
+import { ChatsToken } from "./harness.ts";
+import { getFeishuStatus, stopConversation } from "./feishu.ts";
+import { startTurn } from "./channel.ts";
+import { log, logError } from "./log.ts";
+import { config } from "./config.ts";
+
+import { lastStops } from "./turn-status.ts";
+
+
+
+import { surfaceMeta } from "./surface-meta.ts";
+import { ownerChatId } from "./access.ts";
+
+
+
+
+
+
+
+
+import { ConversationProjectDoc } from "./projects.ts";
+
+
+import { topicTitle, type ThreadInfo } from "./threads.ts";
+
+import { buildEntry, buildSurface, cacheSummary } from "./wire.ts";
+import { taskTitle } from "./task-title.ts";
+import { turnEnded } from "./turn-lifecycle.ts";
+import { conversationIdOf, entryText, readJson, reply } from "./http-util.ts";
+import type { ServerRouteContext } from "./server-context.ts";
+
+
+export async function handleChatRoutes(c: ServerRouteContext): Promise<boolean> {
+  const { runtime, context, req, res, url, path, resolveConversation, countTurns, usageOf, latestAsk } = c;
+if (req.method === "GET" && path === "/api/state") {
+  const [inspection, usage, projects, chatsDoc, metaDoc, threadsDoc, projectDoc] = await Promise.all([
+    runtime.harness.inspect(context),
+    runtime.harness.usage(context),
+    runtime.projects(),
+    runtime.harness.snapshot(ChatsToken, context).catch(() => undefined),
+    surfaceMeta(runtime.harness, context).catch(() => ({})),
+    runtime.threads().catch((error: unknown) => {
+      logError("server", "could not read thread index", error);
+      return {} as Record<string, ThreadInfo>;
+    }),
+    runtime.harness.snapshot(ConversationProjectDoc, context).catch(() => undefined),
+  ]);
+  const chats = chatsDoc as { chats: Record<string, number> } | undefined;
+  const meta: Record<
+    string,
+    { title?: string; archived?: boolean; topic?: boolean; chatType?: "p2p" | "group" }
+  > = metaDoc;
+  const threads: Record<string, ThreadInfo> = threadsDoc;
+  const projectByConv = projectDoc?.byConversation ?? {};
+  const entries = Object.entries(chats?.chats ?? {});
+  // Read before the surfaces are built: one query serves all of them.
+  const stops = lastStops(config.dbPath, [
+    ...entries.map(([, conversationId]) => Number(conversationId)),
+    ...Object.entries(threads)
+      .filter(([, info]) => info.surfaceId !== undefined)
+      .map(([conversationId]) => Number(conversationId)),
+  ]);
+  const surfaces = await Promise.all(
+    entries.map(async ([surfaceId, conversationId]) => {
+      const kind = surfaceId.startsWith("oc_") ? "feishu" : surfaceId.startsWith("client:") ? "client" : "other";
+      const conversation = await runtime.harness
+        .conversation(conversationId as never, context)
+        .catch(() => undefined);
+      const title =
+        conversation === undefined
+          ? ""
+          : await conversation
+              .entries({ order: "ascending" }, 12, undefined, context)
+              .then((page) => {
+                const first = page.items.find((entry) => entry.kind === "pi.user");
+                return first === undefined ? "" : topicTitle(entryText(first.model));
+              })
+              .catch(() => "");
+      const own = meta[surfaceId];
+      const spend = await usageOf(conversationId).catch(() => ({ cost: 0, tokens: 0 }));
+      const thread = threads[String(conversationId)];
+      return buildSurface({
+        surfaceId,
+        conversationId,
+        kind,
+        // A forked topic: the client nests it under the chat it branched from.
+        threadKey: thread?.key,
+        threadParent: thread?.parent,
+        cost: spend.cost,
+        tokens: spend.tokens,
+        title: own?.title ?? title,
+        archived: own?.archived === true,
+        // What the rail files this chat under: 群聊, 话题, 私聊, or 其他 when the
+        // bridge has never heard from the chat and so never asked Feishu what it is.
+        chatType: own?.chatType,
+        topic: own?.topic === true,
+        projectId: projectByConv[String(conversationId)],
+        lastStop: stops.get(conversationId as unknown as number),
+      });
+    }),
+  );
+  // A topic fork shares its parent's surface, so the chat map only ever names the
+  // parent. List the forks too, or the client cannot read what the bot said in a
+  // topic at all.
+  const listed = new Set(surfaces.map((surface) => surface.conversationId));
+  for (const [id, info] of Object.entries(threads)) {
+    const conversationId = Number(id);
+    if (listed.has(conversationId) || info.surfaceId === undefined) continue;
+    const conversation = await runtime.harness
+      .conversation(conversationId as never, context)
+      .catch(() => undefined);
+    if (conversation === undefined) continue;
+    // A topic is named by the message that opened it, recorded when it forked. Forks made
+    // before that fall back to their latest ask: a topic inherits its chat's history, so
+    // its first user message would be the parent's question, not this topic's.
+    const title = info.title ?? (await latestAsk(conversationId, conversation));
+    const spend = await usageOf(conversationId).catch(() => ({ cost: 0, tokens: 0 }));
+    const own = meta[info.surfaceId];
+    surfaces.push(
+      buildSurface({
+        surfaceId: info.surfaceId,
+        conversationId,
+        kind: "feishu",
+        threadKey: info.key,
+        threadParent: info.parent,
+        cost: spend.cost,
+        tokens: spend.tokens,
+        title: title.length > 0 ? title : `话题 ${info.key.slice(-6)}`,
+        archived: own?.archived === true,
+        chatType: own?.chatType,
+        topic: true,
+        projectId: projectByConv[String(conversationId)],
+        lastStop: stops.get(conversationId),
+      }),
+    );
+  }
+
+  return reply(res, 200, {
+    feishu: getFeishuStatus(),
+    projects,
+    surfaces,
+    tasks: inspection.tasks.map((task) => ({
+      id: task.record.id,
+      kind: task.record.kind,
+      conversationId: task.record.conversationId,
+      background: task.record.background === true,
+      state: (task.state as unknown as { kind?: string }).kind ?? "?",
+      // Sleeping tasks know when they wake; reminders carry their own text.
+      until: (task.state as unknown as { until?: number }).until,
+      title: taskTitle(task.record.kind, task.record.input),
+    })),
+    // Derived, because the ledger keeps uncached and cached prompt tokens apart.
+    cache: cacheSummary(usage as unknown as { models?: Record<string, { input?: number; cacheRead?: number }> }),
+    usage,
+  });
+}
+if (req.method === "POST" && path === "/api/conversations") {
+  const body = await readJson(req);
+  const requested = typeof body["surfaceId"] === "string" ? (body["surfaceId"] as string) : "";
+  // Client chats get their own namespace so they never collide with Feishu ids.
+  const surfaceId = requested.startsWith("client:") ? requested : `client:${Date.now().toString(36)}`;
+  const projectId = typeof body["projectId"] === "string" ? (body["projectId"] as string) : undefined;
+  // A named branch is how one requirement spans several projects: every project's
+  // worktree then checks out the same name.
+  const branch = typeof body["branch"] === "string" ? (body["branch"] as string).trim() : "";
+  const conversation = await runtime.newConversation(surfaceId, projectId, undefined, branch.length > 0 ? branch : undefined);
+  return reply(res, 200, { conversationId: conversation.id as unknown as number, surfaceId });
+}
+if (req.method === "GET" && path === "/api/conversation") {
+  const id = Number(url.searchParams.get("id"));
+  const conversation = await resolveConversation(Number.isFinite(id) ? id : undefined);
+  if (conversation === undefined) return reply(res, 404, { error: "no such conversation" });
+  // Newest N, then flipped: `limit` must cut the tail, not the head.
+  const limit = Math.min(Number(url.searchParams.get("limit") ?? 100) || 100, 500);
+  // `before` pages backwards: the client reads a chat in pages of entries,
+  // oldest page last, instead of a chat always ending at its 200th entry.
+  const before = Number(url.searchParams.get("before") ?? 0);
+  // One entry past the page says whether another page waits behind it;
+  // the extra entry is dropped below, so `limit` still means `limit`.
+  const page = await conversation.entries(
+    before > 0
+      ? { order: "descending", maxEntryId: (before - 1) as unknown as EntryId }
+      : { order: "descending" },
+    limit + 1,
+    undefined,
+    context,
+  );
+  const hasMore = page.items.length > limit;
+  const newestFirst = [...page.items.slice(0, limit)].reverse();
+  const agent = await conversation.agent(context).catch(() => undefined);
+  const waits = await runtime.approvalWaits(conversation.id as unknown as number).catch(() => []);
+  const spend = await usageOf(conversation.id as unknown as number).catch(() => ({ cost: 0, tokens: 0 }));
+  return reply(res, 200, {
+    conversationId: conversation.id as unknown as number,
+    // Another page waits behind this one: the client offers to read it.
+    hasMore,
+    approvalWaits: waits,
+    usage: { ...spend, turns: await countTurns(conversation.id as unknown as number) },
+    model: agent?.model ?? null,
+    thinkingLevel: agent?.thinkingLevel ?? null,
+    entries: newestFirst.map((entry) =>
+      buildEntry({
+        id: entry.id as unknown as number,
+        kind: entry.kind,
+        model: entry.model,
+        data: entry.data,
+      }),
+    ),
+  });
+}
+if (req.method === "POST" && path === "/api/submit") {
+  const body = await readJson(req);
+  const conversation = await resolveConversation(conversationIdOf(body));
+  if (conversation === undefined) return reply(res, 404, { error: "no such conversation" });
+  const text = typeof body["text"] === "string" ? body["text"] : "";
+  const images = Array.isArray(body["images"])
+    ? (body["images"] as Array<{ data?: string; mimeType?: string }>)
+        .filter((image) => typeof image?.data === "string")
+        .slice(0, 3)
+        .map((image) => ({
+          type: "image" as const,
+          data: image.data as string,
+          mimeType: typeof image.mimeType === "string" ? image.mimeType : "image/png",
+        }))
+    : [];
+  if (text.trim().length === 0 && images.length === 0) return reply(res, 400, { error: "empty text" });
+  const mode = body["mode"];
+  const whenBusy = mode === "steer" ? "steer" : mode === "reject" ? "reject" : "followUp";
+  const content =
+    images.length === 0
+      ? text
+      : [{ type: "text" as const, text: text.length > 0 ? text : "看看这几张图。" }, ...images];
+  // The client sends one id per user action: a retried POST then returns the submission it
+  // already created instead of writing a second one (pi-durable dedupes on requestId).
+  const requestId = typeof body["requestId"] === "string" ? body["requestId"].trim().slice(0, 64) : "";
+  const submission = await conversation.submit(
+    { type: "input", content, whenBusy, ...(requestId.length > 0 ? { requestId } : {}) },
+    context,
+  );
+  // The CLI has no reliable way to know when a run ended otherwise; let it wait
+  // here rather than poll the view for a busy/idle transition it can miss.
+  if (body["wait"] === true) {
+    try {
+      const settled = await submission.wait(context);
+      const answer =
+        settled.status === "done" && settled.answer !== undefined
+          ? await runtime.answerText(conversation, settled.answer, settled.entry)
+          : "";
+      return reply(res, 200, {
+        submissionId: submission.id as unknown as number,
+        status: settled.status,
+        reason: settled.reason ?? null,
+        answer,
+      });
+    } finally {
+      turnEnded(conversation.id as unknown as number);
+    }
+  }
+  return reply(res, 200, { submissionId: submission.id as unknown as number });
+}
+if (req.method === "POST" && (path === "/api/hook" || path.startsWith("/api/hook/"))) {
+  const body = await readJson(req);
+  const name = path === "/api/hook" ? "hook" : path.slice("/api/hook/".length).slice(0, 40) || "hook";
+  const text = typeof body["text"] === "string" ? body["text"].trim() : "";
+  if (text.length === 0) return reply(res, 400, { error: "text required" });
+  const chatId =
+    typeof body["chatId"] === "string" && body["chatId"].length > 0
+      ? body["chatId"]
+      : await ownerChatId(runtime.harness, context);
+  if (chatId === undefined) return reply(res, 503, { error: "no owner chat yet: say something to the bot once" });
+  // A caller that retries sends its own key; a keyless hook is one-shot by design.
+  const key = `hook:${name}:${typeof body["key"] === "string" ? body["key"].slice(0, 60) : Date.now()}`;
+  log("http", "hook received", { name, chatId, key });
+  // 202, not 200: the turn runs for minutes, the hook must not hold a caller's socket open.
+  void startTurn(chatId, text, key).catch((error) => logError("http", "hook could not start a turn", error));
+  return reply(res, 202, { ok: true, chatId, key });
+}
+if (req.method === "POST" && path === "/api/abort") {
+  const body = await readJson(req);
+  const conversationId = conversationIdOf(body);
+  const conversation = await resolveConversation(conversationId);
+  if (conversation === undefined) return reply(res, 404, { error: "no such conversation" });
+  // A waiting message is what the stop is for; nothing waiting, the run gets it. `all` is
+  // the client's panic button: the run and the line behind it both go.
+  const outcome = await stopConversation(runtime, conversationId as number, { all: body["all"] === true });
+  return reply(res, 200, { ok: true, ...outcome });
+}
+if (req.method === "POST" && path === "/api/reset") {
+  const body = await readJson(req);
+  const conversation = await resolveConversation(conversationIdOf(body));
+  if (conversation === undefined) return reply(res, 404, { error: "no such conversation" });
+  await conversation.reset(typeof body["handoff"] === "string" ? (body["handoff"] as string) : undefined, context);
+  return reply(res, 200, { ok: true });
+}
+  return false;
+}

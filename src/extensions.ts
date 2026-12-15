@@ -29,6 +29,7 @@ import { deferredExtension } from "./deferred.ts";
 import { codemodeExtension } from "./codemode.ts";
 import { titleExtension } from "./title.ts";
 import { contextGuardExtension } from "./context-guard.ts";
+import { turnLifecycleExtension } from "./turn-lifecycle.ts";
 import { snapshotExtension } from "./turn-snapshot.ts";
 import { stallExtension } from "./stall.ts";
 import { batchingExtension } from "./batching.ts";
@@ -90,6 +91,7 @@ export function catalog(deps: InstallDeps): CatalogItem[] {
     { file: "codemode.ts", extension: codemodeExtension },
     { file: "title.ts", extension: titleExtension },
     { file: "context-guard.ts", extension: contextGuardExtension },
+    { file: "turn-lifecycle.ts", extension: turnLifecycleExtension },
     { file: "turn-snapshot.ts", extension: snapshotExtension },
     { file: "stall.ts", extension: stallExtension },
     { file: "batching.ts", extension: batchingExtension },

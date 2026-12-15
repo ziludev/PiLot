@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { markCardPending, moveCard, phaseOf, type PendingCard } from "../src/cards.ts";
+import {
+  claimForDelivery,
+  markCardPending,
+  moveCard,
+  noteCardAttempt,
+  phaseOf,
+  type PendingCard,
+} from "../src/cards.ts";
 
 /**
  * The card phase is the guard that stands between a finished turn and a second delivery of the same
@@ -71,4 +78,35 @@ test("an unrelated transition leaves the card where it was", async () => {
   assert.deepEqual(wrong, { moved: false, found: "live" });
   assert.equal(phaseOf(state.cards["req-5"] as PendingCard), "live");
   assert.equal(state.cards["req-5"]?.claimedBy, undefined);
+});
+
+test("a claim is exclusive to the boot that took it, so a second delivery stops", async () => {
+  const { harness, state } = fake();
+  await seed(harness, "req-6");
+  const first = await claimForDelivery(harness, context, "req-6", "boot-a");
+  assert.deepEqual(first, { claimed: true, found: "live", attempts: 0 });
+  const second = await claimForDelivery(harness, context, "req-6", "boot-a");
+  assert.equal(second.claimed, false, "a second claim from the same boot must not deliver again");
+  assert.equal(state.cards["req-6"]?.claimedBy, "boot-a");
+  assert.equal(state.cards["req-6"]?.attempts, undefined);
+});
+
+test("a later boot takes over a delivering card left behind by a crash", async () => {
+  const { harness, state } = fake();
+  await seed(harness, "req-7");
+  await noteCardAttempt(harness, context, "req-7");
+  await claimForDelivery(harness, context, "req-7", "boot-a");
+  const taken = await claimForDelivery(harness, context, "req-7", "boot-b");
+  assert.deepEqual(taken, { claimed: true, found: "delivering", attempts: 1 });
+  assert.equal(state.cards["req-7"]?.claimedBy, "boot-b");
+});
+
+test("recovery attempts keep counting and cross the abandon limit", async () => {
+  const { harness } = fake();
+  await seed(harness, "req-8");
+  assert.equal(await noteCardAttempt(harness, context, "req-8"), 1);
+  assert.equal(await noteCardAttempt(harness, context, "req-8"), 2);
+  assert.equal(await noteCardAttempt(harness, context, "req-8"), 3);
+  const fourth = await noteCardAttempt(harness, context, "req-8");
+  assert.ok(fourth > 3, `fourth attempt (${fourth}) must cross the abandon limit`);
 });

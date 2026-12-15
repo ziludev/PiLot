@@ -25,7 +25,9 @@ if (process.stdin.isTTY) {
       const answer = await rl.question(
         `\n⚠️  需要确认：${request.tool} — ${request.reason}\n${request.summary.slice(0, 800)}\n允许? (y/N) `,
       );
-      return /^y(es)?$/i.test(answer.trim());
+      return /^y(es)?$/i.test(answer.trim())
+        ? { kind: "approved" as const, by: "cli" }
+        : { kind: "denied" as const, by: "cli" };
     } finally {
       rl.close();
     }

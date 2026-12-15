@@ -62,7 +62,13 @@ export type ApprovalRequest = {
   timeoutMs: number;
 };
 
-type ApprovalDecider = (request: ApprovalRequest) => Promise<boolean>;
+export type ApprovalDecision =
+  | { kind: "approved"; by: string; pick?: string }
+  | { kind: "denied"; by: string }
+  | { kind: "timeout" }
+  | { kind: "shutdown" };
+
+type ApprovalDecider = (request: ApprovalRequest) => Promise<ApprovalDecision>;
 
 let decider: ApprovalDecider | undefined;
 
@@ -70,11 +76,11 @@ export function setApprovalDecider(next: ApprovalDecider | undefined): void {
   decider = next;
 }
 
-export async function requestApproval(request: ApprovalRequest): Promise<boolean> {
+export async function requestApproval(request: ApprovalRequest): Promise<ApprovalDecision> {
   if (decider === undefined) {
     // No decider means no human to ask: deny rather than silently run a risky call.
     console.warn(`[approval] no decider configured, denying ${request.tool}`);
-    return false;
+    return { kind: "denied", by: "no-decider" };
   }
   return decider(request);
 }
@@ -84,18 +90,31 @@ export async function requestApproval(request: ApprovalRequest): Promise<boolean
  * session document `app.chats`; this is the fast lookup the extensions use to answer
  * "where do I send this?" without touching storage in a hot path.
  */
-const surfaces = new Map<number, string>();
+const convToSurface = new Map<number, string>();
+const surfaceToLatestConv = new Map<string, number>();
 
 export function rememberSurface(conversationId: number, surfaceId: string): void {
-  surfaces.set(conversationId, surfaceId);
+  const previousSurface = convToSurface.get(conversationId);
+  if (previousSurface !== undefined && previousSurface !== surfaceId && surfaceToLatestConv.get(previousSurface) === conversationId) {
+    surfaceToLatestConv.delete(previousSurface);
+  }
+  convToSurface.set(conversationId, surfaceId);
+  const current = surfaceToLatestConv.get(surfaceId);
+  // Conversation ids are monotonic; never regress a surface to an older conversation.
+  if (current === undefined || conversationId >= current) surfaceToLatestConv.set(surfaceId, conversationId);
 }
 
 export function surfaceForConversation(conversationId: number): string | undefined {
-  return surfaces.get(conversationId);
+  return convToSurface.get(conversationId);
 }
 
 /** The conversation a surface last ran in, for callers that hold a chat id and need its ledger. */
 export function conversationForSurface(surfaceId: string): number | undefined {
-  for (const [conversationId, surface] of surfaces) if (surface === surfaceId) return conversationId;
-  return undefined;
+  return surfaceToLatestConv.get(surfaceId);
+}
+
+/** Seed the in-memory indexes from the durable app.chats mapping at boot. */
+export function prewarmSurfaces(entries: Iterable<[surfaceId: string, conversationId: number]>): void {
+  const sorted = [...entries].sort((a, b) => a[1] - b[1]);
+  for (const [surfaceId, conversationId] of sorted) rememberSurface(conversationId, surfaceId);
 }
