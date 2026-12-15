@@ -26,8 +26,6 @@ const timelineCap = 400
 // timelineState is the drawer's flag and the events derived for the chat it was
 // opened on, remembered so the projection runs once per change, not per frame.
 type timelineState struct {
-	open bool
-
 	conv    int
 	version uint64
 	events  []timelineEvent
@@ -59,12 +57,12 @@ type timelineEvent struct {
 
 // toggleTimeline opens the drawer on the active chat, or closes it.
 func (a *App) toggleTimeline() {
-	a.tl.open = !a.tl.open
-	if a.tl.open {
+	a.toggleDrawerKind(drawerTimeline)
+	if a.drawer == drawerTimeline {
 		// One right edge, one drawer.
-		a.mem.open = false
-		a.changes.open = false
-		a.projects.open = false
+		a.closeDrawer(drawerMemory)
+		a.closeDrawer(drawerChanges)
+		a.closeDrawer(drawerProjects)
 	}
 	a.invalidate()
 }
@@ -82,7 +80,7 @@ func (a *App) timelineEvents() []timelineEvent {
 		return a.tl.events
 	}
 	events := projectTimeline(th.entries)
-	a.tl = timelineState{open: a.tl.open, conv: a.active, version: th.version, events: events, fresh: true}
+	a.tl = timelineState{conv: a.active, version: th.version, events: events, fresh: true}
 	return events
 }
 
@@ -182,7 +180,7 @@ func (a *App) timelineHeader(t theme.Tokens) {
 		closeBtn.Children(func() {
 			ui.Icon(icons.X).Style(s.Width(12), s.Height(12)).Style(s.TextColor(t.Ink3))
 		})
-		closeBtn.OnClick(func() { a.tl.open = false })
+		closeBtn.OnClick(func() { a.closeDrawer(drawerTimeline) })
 	})
 }
 
@@ -236,7 +234,9 @@ func (a *App) jumpToEntry(entry int) {
 	if target < 0 {
 		return
 	}
-	a.vm.threadList.ScrollTo(target, s.Center)
+	if a.vm.threadList != nil {
+		a.vm.threadList.ScrollTo(target, s.Center)
+	}
 }
 
 // entryRowIndex is the pure half of jumpToEntry: the last row at or before the

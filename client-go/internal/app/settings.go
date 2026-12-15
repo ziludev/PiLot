@@ -17,20 +17,19 @@ import (
 // settingsPanel is only a latch: every switch it shows reads and writes prefs
 // directly, so the panel never holds a copy that could drift.
 type settingsPanel struct {
-	open bool
 }
 
 // toggleSettings is the settings sheet, from the rail button or from ⌘K.
 func (a *App) toggleSettings() {
-	a.settings.open = !a.settings.open
+	a.toggleModal(modalSettings)
 	a.invalidate()
 }
 
 func (a *App) settingsDialog(t theme.Tokens) {
-	if !a.settings.open {
+	if !(a.modal == modalSettings) {
 		return
 	}
-	ui.Dialog(a.bindBool(&a.settings.open), func(panel ui.Element) {
+	ui.Dialog(a.modalSignal(), func(panel ui.Element) {
 		ui.Column().Style(s.Width(340), s.Padding(16), s.Gap(12), s.Radius(theme.RadiusWindow), s.Background(t.Surface), s.BorderWidth(1), s.BorderColor(t.Line), s.Shadow(s.BoxShadow{X: 0, Y: 12, Blur: 40, Spread: 0, Color: s.RGBA(0, 0, 0, 0.22)})).Children(func() {
 			ui.Text(i18n.T("settings")).Style(s.FontSize(theme.TextTitle), s.FontWeight(600), s.TextColor(t.Ink))
 			a.settingsChoice(t, i18n.T("language"),
@@ -140,7 +139,7 @@ func (a *App) settingsButton(t theme.Tokens) {
 		ui.Icon(icons.Sliders).Style(s.Width(12), s.Height(12)).Style(s.TextColor(t.Ink3))
 	})
 	btn.OnClick(func() {
-		a.settings.open = true
+		a.openModal(modalSettings)
 		a.invalidate()
 	})
 }

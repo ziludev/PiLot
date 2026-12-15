@@ -18,6 +18,7 @@ import (
 )
 
 func (a *App) submit() {
+	a.syncBinds()
 	text := strings.TrimSpace(a.draft)
 	images := a.draftImage
 	convID := a.active

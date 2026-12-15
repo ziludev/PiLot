@@ -38,9 +38,9 @@ const (
 // suggesting is set once a pass has answered, and the drawer then shows the
 // proposal instead of the notes until the user saves or cancels it.
 type memoryPanel struct {
-	open     bool
 	tab      int
 	chatID   int
+	gen      int
 	notes    [3][]protocol.Note
 	loading  bool
 	failed   string
@@ -63,12 +63,12 @@ var memTabKeys = [3]string{"memGlobal", "memWork", "memChat"}
 // change while the window is up (the agent writes them mid-turn), so a stale
 // copy from last time would be a small lie.
 func (a *App) toggleMemory() {
-	a.mem.open = !a.mem.open
-	if a.mem.open {
+	a.toggleDrawerKind(drawerMemory)
+	if a.drawer == drawerMemory {
 		// One right edge, one drawer.
-		a.changes.open = false
-		a.projects.open = false
-		a.tl.open = false
+		a.closeDrawer(drawerChanges)
+		a.closeDrawer(drawerProjects)
+		a.closeDrawer(drawerTimeline)
 		a.mem.saved = ""
 		a.loadMemory()
 	}
@@ -78,21 +78,26 @@ func (a *App) toggleMemory() {
 // one conversation, so the request carries the id and the reply is dropped if
 // the user moved on before it landed.
 func (a *App) loadMemory() {
-	if a.mem.loading {
+	if a.mem.loading && a.mem.chatID == a.active {
 		return
 	}
 	conv := a.active
 	a.mem.chatID = conv
 	a.mem.loading = true
+	a.mem.gen++
+	gen := a.mem.gen
 	go func() {
 		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
 		defer cancel()
 		memory, err := a.api.Memory(ctx, conv)
-		a.post(event{kind: evMemory, convID: conv, memory: memory, err: err})
+		a.post(event{kind: evMemory, convID: conv, seq: gen, memory: memory, err: err})
 	}()
 }
 
-func (a *App) applyMemory(convID int, memory *protocol.Memory, err error) {
+func (a *App) applyMemory(convID, gen int, memory *protocol.Memory, err error) {
+	if gen != a.mem.gen {
+		return
+	}
 	a.mem.loading = false
 	if err != nil {
 		a.mem.failed = err.Error()
@@ -235,7 +240,7 @@ func (a *App) memoryHeader(t theme.Tokens) {
 		close.Children(func() {
 			ui.Text("×").Style(s.FontSize(theme.TextTitle), s.TextColor(t.MutedFg))
 		})
-		close.OnClick(func() { a.mem.open = false })
+		close.OnClick(func() { a.closeDrawer(drawerMemory) })
 	})
 }
 
@@ -316,7 +321,7 @@ func (a *App) memoryReceipt(t theme.Tokens, source string) {
 		ui.Text("· "+label).Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg), s.MaxLines(1))
 	})
 	btn.OnClick(func() {
-		a.mem.open = false
+		a.closeDrawer(drawerMemory)
 		a.selectConversation(conv)
 	})
 }

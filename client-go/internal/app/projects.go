@@ -18,7 +18,6 @@ import (
 // where the bridge's own catalogue is visible, because a chat's worktree is
 // under one of these and no chat can say which without asking.
 type projectsPanel struct {
-	open   bool
 	loaded bool
 	seq    int
 	failed string
@@ -43,17 +42,17 @@ type projectsPanel struct {
 }
 
 func (a *App) toggleProjects() {
-	if a.projects.open {
-		a.projects.open = false
+	if a.drawer == drawerProjects {
+		a.closeDrawer(drawerProjects)
 		a.invalidate()
 		return
 	}
-	a.projects.open = true
+	a.openDrawer(drawerProjects)
 	// One drawer on the right at a time: 460 points does not hold two columns
 	// of detail.
-	a.changes.open = false
-	a.mem.open = false
-	a.tl.open = false
+	a.closeDrawer(drawerChanges)
+	a.closeDrawer(drawerMemory)
+	a.closeDrawer(drawerTimeline)
 	a.loadProjects()
 	a.loadStrays()
 	a.invalidate()
@@ -90,6 +89,7 @@ func (a *App) applyProjects(seq int, items []protocol.Project, err error) {
 // kind it was — not a repo, no such folder, already there — because those need
 // different things from the person reading them.
 func (a *App) addProject() {
+	a.syncBinds()
 	path := strings.TrimSpace(a.projects.path)
 	if path == "" || a.projects.adding {
 		return
@@ -187,7 +187,7 @@ func (a *App) applyProjectRemove(text string, bad bool) {
 // openProjectChat starts a chat in a project's worktree: the whole reason the
 // drawer lists them.
 func (a *App) openProjectChat(p protocol.Project) {
-	a.projects.open = false
+	a.closeDrawer(drawerProjects)
 	a.newChatIn(p.ID)
 }
 
@@ -219,7 +219,7 @@ func (a *App) projectsHeader(t theme.Tokens) {
 		close.Children(func() {
 			ui.Text("×").Style(s.FontSize(theme.TextTitle), s.TextColor(t.MutedFg))
 		})
-		close.OnClick(func() { a.projects.open = false; a.invalidate() })
+		close.OnClick(func() { a.closeDrawer(drawerProjects); a.invalidate() })
 	})
 }
 

@@ -17,7 +17,7 @@ import (
 func memoryFixture(t *testing.T) *App {
 	t.Helper()
 	a := fixtureApp(t, false)
-	a.mem.open = true
+	a.openDrawer(drawerMemory)
 	a.mem.chatID = a.active
 	a.mem.notes[0] = []protocol.Note{
 		{At: time.Now().Add(-26 * time.Hour).Format(time.RFC3339), Text: "Alex 说中文，结论先行"},
@@ -76,7 +76,7 @@ func TestMemoryDrawerShowsEachScope(t *testing.T) {
 func TestMemoryDrawerSaysWhenItIsEmpty(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
-	a.mem.open = true
+	a.openDrawer(drawerMemory)
 
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
@@ -166,7 +166,7 @@ func TestMemoryReplyForAnOldChatIsDropped(t *testing.T) {
 	a.active = 12
 	a.mem.chatID = 12
 
-	a.applyMemory(11, &protocol.Memory{
+	a.applyMemory(11, a.mem.gen, &protocol.Memory{
 		Global: []protocol.Note{{Text: "still fine"}},
 		Chat:   []protocol.Note{{Text: "a sentence from the chat left behind"}},
 	}, nil)
@@ -240,7 +240,7 @@ func TestMemoryReceiptOpensTheChatItCameFrom(t *testing.T) {
 	if a.active != 8 {
 		t.Fatalf("receipt left the window on chat %d, want 8", a.active)
 	}
-	if a.mem.open {
+	if a.drawer == drawerMemory {
 		t.Fatalf("drawer stayed open over the chat it opened")
 	}
 }

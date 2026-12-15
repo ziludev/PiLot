@@ -14,7 +14,7 @@ import (
 func TestSettingsDialogPicksThemeAndLanguage(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
-	a.settings.open = true
+	a.openModal(modalSettings)
 
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
@@ -53,7 +53,7 @@ func TestSettingsDialogReadsPrefsWhenItOpens(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
 	a.prefs.Theme = "light"
-	a.settings.open = true
+	a.openModal(modalSettings)
 
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
@@ -77,7 +77,7 @@ func TestSettingsTurnDeliveryDown(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
 	a.delivery = deliveryFor(a.prefs, nil)
-	a.settings.open = true
+	a.openModal(modalSettings)
 
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)

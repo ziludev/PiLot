@@ -27,7 +27,7 @@ const (
 
 type writePanel struct {
 	// open is the dialog that asks first, kind is the write it asks about.
-	open    bool
+
 	kind    writeKind
 	message string
 	// running is the write in flight, "" when the worktree is idle.
@@ -62,13 +62,14 @@ func (a *App) openWrite(kind writeKind) {
 	if !a.canWrite(kind) {
 		return
 	}
-	a.write.open, a.write.kind = true, kind
+	a.openModal(modalWrite)
+	a.write.kind = kind
 	a.write.message = ""
 	a.invalidate()
 }
 
 func (a *App) closeWrite() {
-	a.write.open = false
+	a.closeModal(modalWrite)
 	a.invalidate()
 }
 
@@ -76,6 +77,7 @@ func (a *App) closeWrite() {
 // the spot: a commit takes a second, and a spinner sitting where the files were
 // hides the thing being committed.
 func (a *App) confirmWrite() {
+	a.syncBinds()
 	kind, message := a.write.kind, strings.TrimSpace(a.write.message)
 	if kind == "" || !a.canWrite(kind) {
 		return
@@ -84,7 +86,7 @@ func (a *App) confirmWrite() {
 		return
 	}
 	conv := a.active
-	a.write.open = false
+	a.closeModal(modalWrite)
 	a.write.message = ""
 	a.write.running = kind
 	a.write.result, a.write.bad = "", false
@@ -261,11 +263,11 @@ func (a *App) writeButton(t theme.Tokens, kind writeKind, label string, primary 
 
 // writeDialog asks the one question each write has.
 func (a *App) writeDialog(t theme.Tokens) {
-	if !a.write.open {
+	if !(a.modal == modalWrite) {
 		return
 	}
 	kind := a.write.kind
-	ui.Dialog(a.bindBool(&a.write.open), func(panel ui.Element) {
+	ui.Dialog(a.modalSignal(), func(panel ui.Element) {
 		ui.Column().Style(s.Width(360), s.Padding(16), s.Gap(12), s.Radius(theme.Radius), s.Background(t.Popover), s.BorderWidth(1), s.BorderColor(t.Border)).Children(func() {
 			ui.Text(a.writeTitle(kind)).
 				Style(s.FontSize(theme.TextRow), s.FontWeight(600), s.TextColor(t.Foreground))

@@ -99,8 +99,8 @@ func TestCommitAsksForAMessageThenCommits(t *testing.T) {
 	frame(a, tt)
 	tt.Click(i18n.T("commitAction"))
 	frame(a, tt)
-	if !a.write.open || a.write.kind != writeCommit {
-		t.Fatalf("提交 did not ask anything: open=%v kind=%q", a.write.open, a.write.kind)
+	if !(a.modal == modalWrite) || a.write.kind != writeCommit {
+		t.Fatalf("提交 did not ask anything: open=%v kind=%q", (a.modal == modalWrite), a.write.kind)
 	}
 	if !tt.HasText(i18n.T("commitTitle")) {
 		t.Fatalf("the dialog drew %v", tt.Texts())
@@ -138,7 +138,8 @@ func TestCommitWithoutAMessageDoesNothing(t *testing.T) {
 	span, server := newWriteBridge(t, `{"head":"9f2c1ab34d5e"}`)
 	a := writeFixture(t)
 	a.api = api.New(server.URL, "")
-	a.write.open, a.write.kind, a.write.message = true, writeCommit, "   "
+	a.openModal(modalWrite)
+	a.write.kind, a.write.message = writeCommit, "   "
 	a.confirmWrite()
 	time.Sleep(80 * time.Millisecond)
 	if path, _ := span.asked(); path != "" {
@@ -153,7 +154,8 @@ func TestMergeConflictNamesTheFilesAndStays(t *testing.T) {
 		`{"status":"conflict","branch":"app/right-panel","base":"main","conflicts":["app.go","notes.md"],"message":"merge conflict"}`)
 	a := writeFixture(t)
 	a.api = api.New(server.URL, "")
-	a.write.open, a.write.kind = true, writeMerge
+	a.openModal(modalWrite)
+	a.write.kind = writeMerge
 	a.confirmWrite()
 	drainWrites(t, a)
 
@@ -181,7 +183,8 @@ func TestMergedReportsHowMany(t *testing.T) {
 		`{"status":"merged","branch":"app/right-panel","base":"main","commits":3}`)
 	a := writeFixture(t)
 	a.api = api.New(server.URL, "")
-	a.write.open, a.write.kind = true, writeMerge
+	a.openModal(modalWrite)
+	a.write.kind = writeMerge
 	a.confirmWrite()
 	drainWrites(t, a)
 	if a.write.bad || !strings.Contains(a.write.result, "3") || !strings.Contains(a.write.result, "main") {
@@ -196,7 +199,8 @@ func TestPushRefusalIsReadable(t *testing.T) {
 	a := writeFixture(t)
 	a.changes.remoteKind = "github"
 	a.api = api.New(server.URL, "")
-	a.write.open, a.write.kind = true, writePush
+	a.openModal(modalWrite)
+	a.write.kind = writePush
 	a.confirmWrite()
 	drainWrites(t, a)
 	if !a.write.bad || !strings.Contains(a.write.result, "non-fast-forward") {
@@ -216,7 +220,7 @@ func TestAVerbWithNothingToDoIsQuiet(t *testing.T) {
 			t.Errorf("%s was offered with nothing to act on", kind)
 		}
 		a.openWrite(kind)
-		if a.write.open {
+		if a.modal == modalWrite {
 			t.Errorf("%s asked anyway", kind)
 		}
 	}

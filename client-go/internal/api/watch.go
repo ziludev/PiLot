@@ -29,12 +29,18 @@ const (
 // after a connection succeeds; frames are read one connection at a time, so a
 // reconnected socket never interleaves with the old one.
 func (c *Client) Watch(ctx context.Context, conversationID int) <-chan protocol.Frame {
+	return c.WatchStatus(ctx, conversationID, nil)
+}
+
+// WatchStatus is Watch with a callback when a live socket drops, so a caller
+// can fall back to polling without mistaking the sentinel for a view frame.
+func (c *Client) WatchStatus(ctx context.Context, conversationID int, onDisconnect func()) <-chan protocol.Frame {
 	frames := make(chan protocol.Frame)
-	go c.watch(ctx, conversationID, frames)
+	go c.watch(ctx, conversationID, frames, onDisconnect)
 	return frames
 }
 
-func (c *Client) watch(ctx context.Context, conversationID int, frames chan<- protocol.Frame) {
+func (c *Client) watch(ctx context.Context, conversationID int, frames chan<- protocol.Frame, onDisconnect func()) {
 	defer close(frames)
 	target := c.watchURL(conversationID)
 	delay := firstRetryDelay
@@ -57,6 +63,9 @@ func (c *Client) watch(ctx context.Context, conversationID int, frames chan<- pr
 		conn.CloseNow()
 		if ctx.Err() != nil {
 			return
+		}
+		if onDisconnect != nil {
+			onDisconnect()
 		}
 		if !wait(ctx, delay) {
 			return

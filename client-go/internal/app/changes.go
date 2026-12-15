@@ -43,8 +43,8 @@ const (
 const monoFont = "SF Mono, Menlo, monospace"
 
 type changesPanel struct {
-	open   bool
 	conv   int
+	gen    uint64
 	busy   bool
 	failed string
 
@@ -143,12 +143,12 @@ type changesPanel struct {
 // right edge, so opening one shuts the other: two columns of 460 in a 1180-point
 // window would leave the transcript a stripe.
 func (a *App) toggleChanges() {
-	a.changes.open = !a.changes.open
-	if a.changes.open {
+	a.toggleDrawerKind(drawerChanges)
+	if a.drawer == drawerChanges {
 		// One right edge, one drawer.
-		a.mem.open = false
-		a.projects.open = false
-		a.tl.open = false
+		a.closeDrawer(drawerMemory)
+		a.closeDrawer(drawerProjects)
+		a.closeDrawer(drawerTimeline)
 		a.refreshChanges()
 		if a.changes.tab == tabBranches {
 			a.refreshBranches()
@@ -166,13 +166,15 @@ func (a *App) refreshChanges() {
 	}
 	conv := a.active
 	a.changes.conv = conv
+	a.changes.gen++
+	gen := a.changes.gen
 	a.changes.failed = ""
 	a.changes.busy = true
 	go func() {
 		ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
 		defer cancel()
 		changes, err := a.api.Changes(ctx, conv)
-		a.post(event{kind: evChanges, convID: conv, changes: changes, err: err})
+		a.post(event{kind: evChanges, convID: conv, gen: gen, changes: changes, err: err})
 	}()
 	if a.changes.gitConv != conv {
 		a.changes.gitConv = conv
@@ -197,7 +199,11 @@ func (a *App) changesClear(reason string) {
 }
 
 func (a *App) applyChanges(convID int, changes *protocol.Changes, err error) {
-	if convID != a.active {
+	a.applyChangesAt(convID, a.changes.gen, changes, err)
+}
+
+func (a *App) applyChangesAt(convID int, gen uint64, changes *protocol.Changes, err error) {
+	if convID != a.active || gen != a.changes.gen {
 		return
 	}
 	a.changes.busy = false
@@ -239,6 +245,63 @@ func (a *App) applyGit(convID int, git *protocol.Git, err error) {
 	}
 	a.changes.base = git.Base
 	a.changes.remoteKind = git.Remote.Kind
+}
+
+// resetChangesForConversation drops every async drawer result from the previous chat.
+func (a *App) resetChangesForConversation(convID int) {
+	a.changes.gen++
+	a.changes.conv = convID
+	a.changes.busy = false
+	a.changes.failed = ""
+	a.changes.files = nil
+	a.changes.patch = ""
+	a.changes.openFile = ""
+	a.changes.lines = nil
+	a.changes.truncated = false
+	a.changes.whole = false
+	a.changes.text = nil
+	a.changes.textPath = ""
+	a.changes.textCut = false
+	a.changes.textBusy = false
+	a.changes.branch = ""
+	a.changes.base = ""
+	a.changes.remoteKind = ""
+	a.changes.workspace = ""
+	a.changes.branches = nil
+	a.changes.branchBase = ""
+	a.changes.branchCur = ""
+	a.changes.branchBusy = false
+	a.changes.branchFailed = ""
+	a.changes.branchNaming = false
+	a.changes.branchDraft = ""
+	a.changes.branchRenaming = false
+	a.changes.branchNameDraft = ""
+	a.changes.branchConv = 0
+	a.changes.toast = ""
+	a.changes.mr = protocol.MRStatus{}
+	a.changes.mrConv = 0
+	a.changes.mrBusy = false
+	a.changes.mrFailed = ""
+	a.changes.mrTitle = ""
+	a.changes.mrDraftTitle = false
+	a.changes.mrSquash = false
+	a.changes.pipeline = nil
+	a.changes.ciConv = 0
+	a.changes.ciBusy = false
+	a.changes.ciFailed = ""
+	a.changes.ciWriteBusy = false
+	a.changes.openJob = 0
+	a.changes.ciLog = ""
+	a.changes.ciLogCut = false
+	a.changes.ciLogBusy = false
+	a.changes.ciLogFailed = ""
+	a.changes.gitConv = 0
+	a.changes.flow = protocol.Workflow{}
+	a.changes.flowConv = 0
+	a.changes.flowProject = ""
+	a.changes.flowBusy = false
+	a.changes.flowEdit = ""
+	a.changes.flowDraft = ""
 }
 
 // openChangeFile shows one file's patch.
@@ -369,7 +432,7 @@ func (a *App) changesHeader(t theme.Tokens) {
 		close.Children(func() {
 			ui.Text("×").Style(s.FontSize(theme.TextTitle), s.TextColor(t.MutedFg))
 		})
-		close.OnClick(func() { a.changes.open = false })
+		close.OnClick(func() { a.closeDrawer(drawerChanges) })
 	})
 }
 

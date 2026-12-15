@@ -383,9 +383,9 @@ func TestSnapshotToolOutput(t *testing.T) {
 func TestSnapshotModelPanel(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
-	a.model = &protocol.ModelRef{Provider: "anthropic", ModelID: "claude-sonnet-4.5"}
-	a.thinking = "high"
-	a.pick.open = true
+	a.setModelRef(&protocol.ModelRef{Provider: "anthropic", ModelID: "claude-sonnet-4.5"})
+	a.setThinking("high")
+	a.openModal(modalModelPick)
 	a.pick.fetched = true
 	a.pick.catalog = []protocol.ModelEntry{
 		{Provider: "anthropic", ProviderName: "Anthropic", ID: "claude-sonnet-4.5", Name: "Claude Sonnet 4.5",
@@ -421,9 +421,9 @@ func TestSnapshotModelPanelWide(t *testing.T) {
 		return protocol.ModelEntry{Provider: "magpie", ProviderName: "Magpie (local proxy)", ID: id, Name: name,
 			ContextWindow: ctx, Cost: protocol.ModelCost{Input: in, Output: out}}
 	}
-	a.model = &protocol.ModelRef{Provider: "magpie", ModelID: "glm-5.3"}
-	a.thinking = "high"
-	a.pick.open = true
+	a.setModelRef(&protocol.ModelRef{Provider: "magpie", ModelID: "glm-5.3"})
+	a.setThinking("high")
+	a.openModal(modalModelPick)
 	a.pick.fetched = true
 	a.pick.catalog = []protocol.ModelEntry{
 		mk("deepseek-v4.1-flash", "DeepSeek-V4.1-Flash", 1048000, 0.15, 0.42),
@@ -484,7 +484,7 @@ func TestSnapshotUsage(t *testing.T) {
 			Tokens: int64(cost * 900000),
 		})
 	}
-	a.usage.open = true
+	a.openModal(modalUsage)
 	a.applyUsage(0, days, nil)
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
@@ -562,7 +562,7 @@ func TestSnapshotCodeBlock(t *testing.T) {
 func TestSnapshotTimeline(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
-	a.tl.open = true
+	a.openDrawer(drawerTimeline)
 
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)

@@ -129,7 +129,9 @@ func (a *App) syncFindRows(rows []threadRow) {
 	shown := strconv.Itoa(row) + "|" + key
 	if shown != a.find.shown {
 		a.find.shown = shown
-		a.vm.threadList.ScrollTo(row, s.Center)
+		if a.vm.threadList != nil {
+			a.vm.threadList.ScrollTo(row, s.Center)
+		}
 	}
 }
 

@@ -36,19 +36,19 @@ func (a *App) shortcuts() []shortcut {
 // toggleCheatsheet shows or hides the sheet. It is a dialog like any other, so
 // opening it closes the palette behind it.
 func (a *App) toggleCheatsheet() {
-	a.cheatsheet = !a.cheatsheet
-	if a.cheatsheet {
-		a.palette.open = false
+	a.toggleModal(modalCheatsheet)
+	if a.modal == modalCheatsheet {
+		a.closeModal(modalPalette)
 	}
 	a.invalidate()
 }
 
 // cheatsheetDialog draws the sheet: keys in one column, what they do in the other.
 func (a *App) cheatsheetDialog(t theme.Tokens) {
-	if !a.cheatsheet {
+	if !(a.modal == modalCheatsheet) {
 		return
 	}
-	ui.Dialog(a.bindBool(&a.cheatsheet), func(panel ui.Element) {
+	ui.Dialog(a.modalSignal(), func(panel ui.Element) {
 		// The card covers the modal's own frame, the way the palette's does; a
 		// narrower card inside it would read as two nested panels.
 		ui.Column().Style(style.Width(480), style.Gap(4), style.Padding(16), style.Radius(theme.RadiusWindow), style.Background(t.Surface), style.BorderWidth(1), style.BorderColor(t.Line), style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 40, Spread: 0, Color: style.RGBA(0, 0, 0, 0.22)})).

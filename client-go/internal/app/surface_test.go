@@ -191,13 +191,13 @@ func TestRenameWritesTitle(t *testing.T) {
 	a := railApp(t, bridge.srv.URL)
 
 	a.openRename(12)
-	if !a.rename.open || a.rename.conv != 12 || a.rename.text != "sky" {
+	if !(a.modal == modalRename) || a.rename.conv != 12 || a.rename.text != "sky" {
 		t.Fatalf("dialog = %+v, want it seeded with the title", a.rename)
 	}
 	a.rename.text = "  the sky, renamed  "
 	a.commitRename()
 
-	if a.rename.open {
+	if a.modal == modalRename {
 		t.Fatal("the dialog stayed open after saving")
 	}
 	if title := a.chatTitle(12); title != "the sky, renamed" {
@@ -301,7 +301,7 @@ func TestRenameThroughTheMenu(t *testing.T) {
 	}
 	frame(a, tt)
 	frame(a, tt)
-	if !a.rename.open || a.rename.conv != 12 || a.rename.text != "sky" {
+	if !(a.modal == modalRename) || a.rename.conv != 12 || a.rename.text != "sky" {
 		t.Fatalf("dialog = %+v, want it open on chat 12 with its title", a.rename)
 	}
 
@@ -316,7 +316,7 @@ func TestRenameThroughTheMenu(t *testing.T) {
 	frame(a, tt)
 	frame(a, tt)
 
-	if a.rename.open {
+	if a.modal == modalRename {
 		t.Fatal("the dialog stayed open after saving")
 	}
 	if title := a.chatTitle(12); title != "sky!" {

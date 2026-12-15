@@ -29,7 +29,6 @@ import (
 
 // modelPick is the panel's state between frames.
 type modelPick struct {
-	open   bool
 	focus  bool
 	filter string
 	seen   string
@@ -93,7 +92,7 @@ func (a *App) modelOrdered() []protocol.ModelEntry {
 		seen[key] = true
 		out = append(out, entry)
 	}
-	if entry := a.modelEntry(a.model); entry != nil {
+	if entry := a.modelEntry(a.modelRef()); entry != nil {
 		add(*entry)
 	}
 	for _, key := range a.prefs.Recent {
@@ -105,8 +104,8 @@ func (a *App) modelOrdered() []protocol.ModelEntry {
 	if a.defaultModel != nil {
 		provider = a.defaultModel.Provider
 	}
-	if provider == "" && a.model != nil {
-		provider = a.model.Provider
+	if provider == "" && a.modelRef() != nil {
+		provider = a.modelRef().Provider
 	}
 	for _, entry := range a.pick.catalog {
 		if entry.Provider == provider {
@@ -127,6 +126,7 @@ type pickRow struct {
 	label string
 	count int
 	open  bool
+
 	entry protocol.ModelEntry
 }
 
@@ -196,7 +196,7 @@ func (a *App) pickOpen(key string) bool {
 	if key == pickGroupKey {
 		return true
 	}
-	if a.model != nil && a.model.Provider == key {
+	if a.modelRef() != nil && a.modelRef().Provider == key {
 		return true
 	}
 	return a.defaultModel != nil && a.defaultModel.Provider == key
@@ -271,7 +271,7 @@ func (a *App) modelEntry(ref *protocol.ModelRef) *protocol.ModelEntry {
 // modelName is what the chip says: the catalog's name when it has one, the id's
 // last segment when the catalog has not caught up.
 func (a *App) modelName() string {
-	ref := a.model
+	ref := a.modelRef()
 	if ref == nil {
 		ref = a.defaultModel
 	}
@@ -289,18 +289,18 @@ func (a *App) modelName() string {
 
 // openModelPicker shows the panel and asks for the catalog the first time.
 func (a *App) openModelPicker() {
-	if a.pick.open {
-		a.pick.open = false
+	if a.modal == modalModelPick {
+		a.closeModal(modalModelPick)
 		return
 	}
-	a.pick.open = true
+	a.openModal(modalModelPick)
 	a.pick.focus = true
 	a.pick.filter = ""
 	a.pick.seen = ""
 	a.pick.sel = 0
 	a.pick.closed = map[string]bool{}
 	for i, entry := range a.modelMatches() {
-		if a.model != nil && entry.Provider == a.model.Provider && entry.ID == a.model.ModelID {
+		if a.modelRef() != nil && entry.Provider == a.modelRef().Provider && entry.ID == a.modelRef().ModelID {
 			a.pick.sel = i
 		}
 	}
@@ -321,28 +321,28 @@ func (a *App) openModelPicker() {
 func (a *App) chooseModel(entry protocol.ModelEntry) {
 	level := ""
 	for _, l := range entry.ThinkingLevels {
-		if l == a.thinking {
+		if l == a.thinkingLevel() {
 			level = l
 		}
 	}
 	a.rememberModel(entry)
-	a.model = &protocol.ModelRef{Provider: entry.Provider, ModelID: entry.ID}
-	a.thinking = level
-	a.pick.open = false
+	a.setModelRef(&protocol.ModelRef{Provider: entry.Provider, ModelID: entry.ID})
+	a.setThinking(level)
+	a.closeModal(modalModelPick)
 	a.pick.filter = ""
 	a.setModel(entry.Provider, entry.ID, level)
 }
 
 // setLevel changes the thinking level of the chat's current model.
 func (a *App) setLevel(level string) {
-	if a.model == nil {
+	if a.modelRef() == nil {
 		return
 	}
-	if level == a.thinking {
+	if level == a.thinkingLevel() {
 		return
 	}
-	a.thinking = level
-	a.setModel(a.model.Provider, a.model.ModelID, level)
+	a.setThinking(level)
+	a.setModel(a.modelRef().Provider, a.modelRef().ModelID, level)
 }
 
 // setModel writes the choice. What is on screen moves first; a bridge that
@@ -405,14 +405,14 @@ func (a *App) choosePick() {
 // only way into the panel.
 func (a *App) modelChip(t theme.Tokens) {
 	label := a.modelName()
-	if a.thinking != "" {
-		label += " · " + a.thinking
+	if a.thinkingLevel() != "" {
+		label += " · " + a.thinkingLevel()
 	}
 	// The prompt bar's model control: the name at 12 medium, a small chevron,
 	// no chip around it — hover is what says it is pressable.
 	button := ui.ButtonBase().Style(s.Height(28), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Gap(4), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("model"))
 	button = button.Style(s.Hover(s.Background(t.Hover)))
-	if a.pick.open {
+	if a.modal == modalModelPick {
 		button = button.Style(s.Background(t.Hover))
 	}
 	button.Children(func() {
@@ -428,7 +428,7 @@ func (a *App) modelChip(t theme.Tokens) {
 // click-anywhere-else dismissal and Escape, the filter keeps the keys, and ⌘K
 // already proves the shape works with a text field inside it.
 func (a *App) modelDialog(t theme.Tokens) {
-	if !a.pick.open {
+	if !(a.modal == modalModelPick) {
 		return
 	}
 	// A new filter starts at the top of its own results.
@@ -439,7 +439,7 @@ func (a *App) modelDialog(t theme.Tokens) {
 		// every one of them is open.
 		a.pick.closed = map[string]bool{}
 	}
-	ui.DialogBase(a.bindBool(&a.pick.open), func(backdrop, panel ui.Element) {
+	ui.DialogBase(a.modalSignal(), func(backdrop, panel ui.Element) {
 		// A quarter-dark window rather than the modal's 40%: the list is small and the
 		// message behind it is often what the choice is about.
 		backdrop.Style(s.Background(s.RGBA(0, 0, 0, 0.28)))
@@ -574,14 +574,14 @@ func unitPrice(v float64) string {
 // per level the model takes, because the levels are ordered (off is less than
 // low is less than high) and a slider says so where a row of chips does not.
 func (a *App) levelSlider(t theme.Tokens) {
-	entry := a.modelEntry(a.model)
+	entry := a.modelEntry(a.modelRef())
 	if entry == nil || len(entry.ThinkingLevels) < 2 {
 		return
 	}
 	levels := entry.ThinkingLevels
 	at := 0
 	for i, level := range levels {
-		if level == a.thinking {
+		if level == a.thinkingLevel() {
 			at = i
 		}
 	}
@@ -617,7 +617,7 @@ func (a *App) levelSlider(t theme.Tokens) {
 func (a *App) modelKey(k ui.TextKey) bool {
 	switch {
 	case k.Key == ui.KeyEscape && k.Mods == 0:
-		a.pick.open = false
+		a.closeModal(modalModelPick)
 		return true
 	case k.Key == ui.KeyEnter && k.Mods == 0:
 		a.choosePick()

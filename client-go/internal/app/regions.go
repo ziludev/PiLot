@@ -45,7 +45,7 @@ func (a *App) invalidateThread() {
 		return
 	}
 	// A test has no window: the frame it draws next is a full build anyway.
-	a.revDirty = true
+	a.revDirty.Store(true)
 }
 
 // bumpOne is bump for a single counter, with the same rule about building.
@@ -54,7 +54,7 @@ func (a *App) bumpOne(sig *ui.Signal[int]) {
 		return
 	}
 	if a.building {
-		a.revDirty = true
+		a.revDirty.Store(true)
 		return
 	}
 	sig.Set(sig.Get() + 1)

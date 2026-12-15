@@ -87,7 +87,7 @@ func mergeFixture(t *testing.T, read, write string) (*App, *mergeBridge) {
 	a.active, a.changes.conv = 12, 12
 	a.changes.workspace = "dora-service"
 	a.api = api.New(server.URL, "")
-	a.changes.open = true
+	a.openDrawer(drawerChanges)
 	// The inbox holds one frame's worth of events: a refresh whose answer is not
 	// drained first would push the merge tab's own answer out of it.
 	a.drain()

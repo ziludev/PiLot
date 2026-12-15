@@ -104,7 +104,7 @@ func TestPaletteOpensFromTheKeyboard(t *testing.T) {
 
 	tt.Key(ui.Super, ui.KeyK)
 	frame(a, tt)
-	if !a.palette.open {
+	if !(a.modal == modalPalette) {
 		t.Fatal("⌘K did not open the palette")
 	}
 	if !tt.HasText(i18n.T("paletteHint")) {
@@ -119,7 +119,7 @@ func TestPaletteOpensFromTheKeyboard(t *testing.T) {
 
 	tt.Key(0, ui.KeyEnter)
 	frame(a, tt)
-	if a.palette.open {
+	if a.modal == modalPalette {
 		t.Fatal("⏎ left the palette open")
 	}
 	if a.active != 12 {
@@ -155,7 +155,7 @@ func TestPaletteArrowKeysWalkTheRows(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 	frame(a, tt)
-	if a.palette.open {
+	if a.modal == modalPalette {
 		t.Fatal("esc left the palette open")
 	}
 }

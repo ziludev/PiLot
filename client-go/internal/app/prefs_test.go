@@ -163,7 +163,7 @@ func TestPickingEnglishSticks(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	t.Cleanup(func() { i18n.Set(i18n.ZH) })
 	a := newApp(Config{})
-	a.settings.open = true
+	a.openModal(modalSettings)
 
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)

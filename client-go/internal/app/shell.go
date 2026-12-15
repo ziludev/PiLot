@@ -59,25 +59,25 @@ func (a *App) shell(t theme.Tokens) {
 
 // drawersInRow draws the open drawer as a sibling of the conversation card.
 func (a *App) drawersInRow(t theme.Tokens) {
-	if !a.mem.open && !a.changes.open && !a.projects.open && !a.tl.open {
+	if !(a.drawer == drawerMemory) && !(a.drawer == drawerChanges) && !(a.drawer == drawerProjects) && !(a.drawer == drawerTimeline) {
 		return
 	}
 	ui.Row().Key("drawer-in-row").Style(s.Height(s.Fill)).Style(s.Of(ui.Animate(&ui.Transition{Animation: animCurve(220)}))).Children(func() {
-		if a.mem.open {
+		if a.drawer == drawerMemory {
 			a.drawerSlot(t)
 			a.memoryView(t)
 		}
 		// One right edge, one drawer: two columns of detail do not fit, and a stale
 		// flag must not be able to draw one over the other.
-		if a.changes.open && !a.projects.open {
+		if (a.drawer == drawerChanges) && !(a.drawer == drawerProjects) {
 			a.drawerSlot(t)
 			a.changesView(t)
 		}
-		if a.projects.open && !a.mem.open {
+		if (a.drawer == drawerProjects) && !(a.drawer == drawerMemory) {
 			a.drawerSlot(t)
 			a.projectsView(t)
 		}
-		if a.tl.open {
+		if a.drawer == drawerTimeline {
 			a.drawerSlot(t)
 			a.timelineView(t)
 		}
@@ -93,13 +93,13 @@ func (a *App) drawerOverlayView(t theme.Tokens) {
 	sheet := ui.Column().Key("drawer-overlay").Style(s.Position(s.Absolute), s.Top(paneInset), s.Right(paneInset), s.Bottom(paneInset), s.Radius(theme.RadiusWindow), s.BorderWidth(1), s.BorderColor(t.Line), s.Background(t.Surface), s.Overflow(s.Clip), s.Shadow(s.BoxShadow{X: 0, Y: 14, Blur: 34, Spread: 0, Color: s.RGBA(0, 0, 0, 0.20)})).Style(s.Of(ui.Animate(&ui.Transition{Animation: animCurve(220)})))
 	sheet.Children(func() {
 		switch {
-		case a.changes.open:
+		case (a.drawer == drawerChanges):
 			a.changesView(t)
-		case a.tl.open:
+		case (a.drawer == drawerTimeline):
 			a.timelineView(t)
-		case a.mem.open:
+		case (a.drawer == drawerMemory):
 			a.memoryView(t)
-		case a.projects.open:
+		case (a.drawer == drawerProjects):
 			a.projectsView(t)
 		}
 	})
@@ -120,6 +120,10 @@ func (a *App) paneView(t theme.Tokens) {
 		a.syncFind()
 		a.findBar(t)
 		a.region(a.threadRev, func() {
+			// Streaming frames land here: drain them before drawing so a patch does not
+			// wait for the next full rebuild or heartbeat tick. Always drain: the first
+			// frame of an idle -> running transition is what makes running() true.
+			a.drain()
 			a.rememberThreadScroll()
 			a.transcriptView(t)
 			a.restoreThreadScroll()
@@ -164,11 +168,11 @@ func (a *App) paneHeader(t theme.Tokens) {
 // warning because a warning pushes it aside when it matters.
 func (a *App) memoryToggle(t theme.Tokens) {
 	color := t.MutedFg
-	if a.mem.open {
+	if a.drawer == drawerMemory {
 		color = t.Foreground
 	}
 	btn := ui.ButtonBase().Style(s.Width(22), s.Height(22)).Style(s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("memory"))
-	if a.mem.open {
+	if a.drawer == drawerMemory {
 		btn.Style(s.Background(t.Secondary))
 	}
 	btn.Children(func() {
@@ -181,11 +185,11 @@ func (a *App) memoryToggle(t theme.Tokens) {
 // because both read the chat rather than act on it.
 func (a *App) changesToggle(t theme.Tokens) {
 	color := t.MutedFg
-	if a.changes.open {
+	if a.drawer == drawerChanges {
 		color = t.Foreground
 	}
 	btn := ui.ButtonBase().Style(s.Width(22), s.Height(22)).Style(s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("changesTab"))
-	if a.changes.open {
+	if a.drawer == drawerChanges {
 		btn.Style(s.Background(t.Secondary))
 	}
 	btn.Children(func() {
@@ -198,11 +202,11 @@ func (a *App) changesToggle(t theme.Tokens) {
 // reads a chat rather than acting on it.
 func (a *App) timelineToggle(t theme.Tokens) {
 	color := t.Ink3
-	if a.tl.open {
+	if a.drawer == drawerTimeline {
 		color = t.Ink
 	}
 	btn := ui.ButtonBase().Style(s.Width(22), s.Height(22)).Style(s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("timeline"))
-	if a.tl.open {
+	if a.drawer == drawerTimeline {
 		btn.Style(s.Background(t.Field))
 	}
 	btn.Children(func() {

@@ -89,7 +89,7 @@ func pipelineFixture(t *testing.T, run, jobs, trace string) (*App, *pipelineBrid
 	a.active, a.changes.conv = 12, 12
 	a.changes.workspace = "dora-service"
 	a.api = api.New(server.URL, "")
-	a.changes.open = true
+	a.openDrawer(drawerChanges)
 	// The inbox holds one frame's worth of events: draining first keeps the
 	// fixture's own changes answer from pushing the pipeline answer out.
 	a.drain()

@@ -67,6 +67,7 @@ func (a *App) applyMerge(conv int, out *protocol.MRStatus, err error) {
 // createMR opens a request for the branch. The title starts as the branch name,
 // which is at least honest, and the drawer lets it be edited first.
 func (a *App) createMR() {
+	a.syncBinds()
 	if a.changes.conv == 0 || a.changes.mrBusy {
 		return
 	}

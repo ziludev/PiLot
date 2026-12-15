@@ -38,6 +38,7 @@ const (
 // nameBranch names or renames the chat's own branch: an unpushed one is renamed
 // in place, an existing one is attached, and either answer is said in the footer.
 func (a *App) nameBranch() {
+	a.syncBinds()
 	conv := a.changes.conv
 	name := strings.TrimSpace(a.changes.branchNameDraft)
 	if a.api == nil || conv == 0 || name == "" {
@@ -48,7 +49,9 @@ func (a *App) nameBranch() {
 	a.changes.branchBusy = true
 	a.invalidate()
 	go func() {
-		got, err := client.SetBranchName(ctx, conv, name)
+		reqCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		got, err := client.SetBranchName(reqCtx, conv, name)
 		a.post(event{kind: evBranchName, convID: conv, branchName: got, err: err})
 	}()
 }
@@ -163,6 +166,7 @@ func (a *App) applyWorkflow(conv int, got *protocol.Workflow, err error) {
 // saveWorkflow writes one edited branch back. The field stays open until the
 // bridge answers, so a refusal can say so under it.
 func (a *App) saveWorkflow(key string) {
+	a.syncBinds()
 	project := a.changes.flowProject
 	value := strings.TrimSpace(a.changes.flowDraft)
 	if a.api == nil || project == "" || value == "" {
@@ -175,7 +179,9 @@ func (a *App) saveWorkflow(key string) {
 	a.changes.flowBusy = true
 	a.invalidate()
 	go func() {
-		got, err := client.SetWorkflow(ctx, project, map[string]any{key: value})
+		reqCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		got, err := client.SetWorkflow(reqCtx, project, map[string]any{key: value})
 		a.post(event{kind: evWorkflowSet, text: project, workflow: &got, err: err})
 	}()
 }
@@ -249,6 +255,7 @@ func (a *App) setBaseTo(name string) {
 // createBranch makes a ref without moving this worktree: switching beneath a
 // running agent is exactly the surprise a drawer should not spring.
 func (a *App) createBranch() {
+	a.syncBinds()
 	name := strings.TrimSpace(a.changes.branchDraft)
 	if a.active == 0 || name == "" {
 		return

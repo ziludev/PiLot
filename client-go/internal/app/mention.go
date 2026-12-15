@@ -39,6 +39,9 @@ type mentionState struct {
 	query string
 	index int
 	hits  []mentionHit
+	// dismissedAtDraft remembers the exact draft the reader escaped; syncMentions
+	// stays closed until they change the text again.
+	dismissedAtDraft string
 }
 
 // syncMentions reads the composer for an unfinished @word and rebuilds the
@@ -48,6 +51,13 @@ func (a *App) syncMentions() {
 	// A mention is the @ that starts the last word, if any: once a space
 	// follows it the sentence has moved on.
 	draft := a.draft
+	if a.mention.dismissedAtDraft != "" {
+		if draft == a.mention.dismissedAtDraft {
+			a.mention.open = false
+			return
+		}
+		a.mention.dismissedAtDraft = ""
+	}
 	at := strings.LastIndexByte(draft, '@')
 	if at < 0 || strings.ContainsAny(draft[at:], " \n\t") {
 		a.mention.open = false
@@ -149,7 +159,9 @@ func (a *App) mentionKey(k ui.TextKey) bool {
 		a.pickMention(a.mention.index)
 		return true
 	case ui.KeyEscape:
+		a.syncBinds()
 		a.mention.open = false
+		a.mention.dismissedAtDraft = a.draft
 		a.invalidate()
 		return true
 	}

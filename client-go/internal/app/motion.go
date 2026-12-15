@@ -79,6 +79,9 @@ func (a *App) syncBinds() {
 	for _, v := range a.binds {
 		v.(interface{ syncDown() }).syncDown()
 	}
+	if a.modalSig != nil && !a.modalSig.Peek() && a.modal != modalNone {
+		a.modal = modalNone
+	}
 }
 
 func bindGen[T comparable](a *App, p *T) *ui.Signal[T] {

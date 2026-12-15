@@ -28,9 +28,8 @@ import (
 // taskDetailPanel is the dialog's state. seq retires a reply from a task the
 // user already closed and opened something else on.
 type taskDetailPanel struct {
-	open bool
-	id   int
-	seq  int
+	id  int
+	seq int
 
 	busy   bool
 	failed string
@@ -71,13 +70,17 @@ type taskDetailPanel struct {
 
 // openTaskDetail shows the dialog for id and asks the bridge about it.
 func (a *App) openTaskDetail(id int) {
-	a.detail = taskDetailPanel{open: true, id: id, busy: true, scroll: ui.NewScrollState()}
+	a.detail = taskDetailPanel{id: id, busy: true, scroll: ui.NewScrollState()}
+	a.openModal(modalTaskDetail)
 	a.loadTaskDetail(id)
 	a.invalidate()
 }
 
 // loadTaskDetail reads one task; the reply lands on the frame that can draw it.
 func (a *App) loadTaskDetail(id int) {
+	if a.api == nil {
+		return
+	}
 	seq := a.detail.seq
 	go func() {
 		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
@@ -98,7 +101,7 @@ func (a *App) loadTaskDetail(id int) {
 // applyTaskDetail fills the dialog, unless the dialog moved on: a slow reply for
 // a task nobody is looking at any more must not overwrite the one that is up.
 func (a *App) applyTaskDetail(id, seq int, task *api.TaskDetail, err error) {
-	if !a.detail.open || a.detail.seq != seq || a.detail.id != id {
+	if !(a.modal == modalTaskDetail) || a.detail.seq != seq || a.detail.id != id {
 		return
 	}
 	a.detail.busy = false
@@ -119,7 +122,7 @@ func (a *App) applyTaskDetail(id, seq int, task *api.TaskDetail, err error) {
 // asked except "what did it do", and a red line for a missing bonus row would
 // read as the task itself being broken.
 func (a *App) applyTaskLog(id, seq int, stages []api.TaskLogStage, err error) {
-	if !a.detail.open || a.detail.seq != seq || a.detail.id != id || err != nil {
+	if !(a.modal == modalTaskDetail) || a.detail.seq != seq || a.detail.id != id || err != nil {
 		return
 	}
 	a.detail.log = stages
@@ -342,17 +345,18 @@ func (a *App) applyTaskReschedule(id, seq, newID int, err error) {
 		return
 	}
 	a.post(event{kind: evNotice, notice: i18n.T("taskRescheduled")})
-	a.detail = taskDetailPanel{open: true, id: newID, seq: seq + 1, busy: true}
+	a.detail = taskDetailPanel{id: newID, seq: seq + 1, busy: true, scroll: ui.NewScrollState()}
+	a.openModal(modalTaskDetail)
 	a.loadTaskDetail(newID)
 	a.invalidate()
 }
 
 // taskDetailDialog draws the task the rail's list opened.
 func (a *App) taskDetailDialog(t theme.Tokens) {
-	if !a.detail.open {
+	if !(a.modal == modalTaskDetail) {
 		return
 	}
-	ui.Dialog(a.bindBool(&a.detail.open), func(panel ui.Element) {
+	ui.Dialog(a.modalSignal(), func(panel ui.Element) {
 		ui.Column().Key("task-detail-panel").Style(style.Width(460), style.Padding(16), style.Gap(12), style.Radius(theme.RadiusWindow), style.MaxHeight(taskDialogMaxHeight), style.Background(t.Surface), style.BorderWidth(1), style.BorderColor(t.Line), style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 40, Spread: 0, Color: style.RGBA(0, 0, 0, 0.22)})).Children(func() {
 			title := a.detailTitle()
 			ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
@@ -440,7 +444,7 @@ func (a *App) taskDetailDialog(t theme.Tokens) {
 					}
 					// Dismiss, not close: 关闭任务 now means what it says.
 					a.dialogButton(t, i18n.T("taskDismiss"), true, func() {
-						a.detail.open = false
+						a.closeModal(modalTaskDetail)
 					})
 				})
 			}
@@ -667,6 +671,7 @@ type taskStageRow struct {
 	steps  []api.TaskLogStep
 	more   int
 	open   bool
+
 	// inline rows have nowhere to open to: they are one step, and hiding it
 	// behind a click would cost the answer more than it saves the dialog.
 	inline bool

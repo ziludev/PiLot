@@ -69,7 +69,7 @@ func straysFixture(t *testing.T, adopt string) (*App, *strayBridge) {
 	bridge, server := newStrayBridge(t, strayList, adopt)
 	a := changesFixture(t)
 	a.api = api.New(server.URL, "")
-	a.projects.open = true
+	a.openDrawer(drawerProjects)
 	a.loadProjects()
 	a.loadStrays()
 	deadline := time.Now().Add(2 * time.Second)

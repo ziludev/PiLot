@@ -51,7 +51,7 @@ func TestTaskRowOpensItsDetail(t *testing.T) {
 	if err := tt.Click("Follow up on the review thread"); err != nil {
 		t.Fatalf("the task row was not clickable: %v", err)
 	}
-	if !a.detail.open || a.detail.id != id {
+	if !(a.modal == modalTaskDetail) || a.detail.id != id {
 		t.Fatalf("clicking the row opened %+v", a.detail)
 	}
 
@@ -104,6 +104,7 @@ func TestTaskDetailRetiresAStaleReply(t *testing.T) {
 func TestTaskDetailShowsTheBridgesRefusal(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
+	a.api = nil
 	tt := ui.NewTester(a.View, 1180, 820)
 	a.openTaskDetail(9)
 	a.applyTaskDetail(9, 0, nil, errors.New("no such task"))
@@ -177,7 +178,7 @@ func TestUsageGridReadsTheDays(t *testing.T) {
 		{Date: today.AddDate(0, 0, -1).Format("2006-01-02"), Cost: 3.5, Tokens: 4000000},
 		{Date: today.Format("2006-01-02"), Cost: 1.0, Tokens: 900000},
 	}
-	a.usage.open = true
+	a.openModal(modalUsage)
 	a.applyUsage(0, days, nil)
 	frame(a, tt)
 
@@ -200,7 +201,7 @@ func TestUsagePanelDropsAClosedReply(t *testing.T) {
 	a.toggleUsage()
 	open := a.usage.seq
 	a.toggleUsage()
-	if a.usage.open {
+	if a.modal == modalUsage {
 		t.Fatal("the second toggle did not close the calendar")
 	}
 	a.applyUsage(open, []api.UsageDay{{Date: "2026-11-01", Cost: 9}}, nil)
@@ -488,7 +489,7 @@ func TestRescheduleReplacesTheRoutine(t *testing.T) {
 	}
 
 	a.applyTaskReschedule(7, a.detail.seq, 12, nil)
-	if !a.detail.open || a.detail.id != 12 {
+	if !(a.modal == modalTaskDetail) || a.detail.id != 12 {
 		t.Fatalf("the dialog stayed on %d", a.detail.id)
 	}
 	if a.detail.editing {
@@ -510,7 +511,8 @@ func TestRescheduleIsOnlyForASleepingRoutine(t *testing.T) {
 		{"pi.generation", "sleeping", false},
 	}
 	for _, c := range cases {
-		a.detail = taskDetailPanel{open: true, id: 1, task: &api.TaskDetail{Kind: c.kind, Status: c.status}}
+		a.detail = taskDetailPanel{id: 1, task: &api.TaskDetail{Kind: c.kind, Status: c.status}}
+		a.openModal(modalTaskDetail)
 		if got := a.canReschedule(); got != c.want {
 			t.Errorf("%s/%s: canReschedule = %v", c.kind, c.status, got)
 		}
@@ -727,7 +729,7 @@ func TestTheRowMenuClosesASleepingTask(t *testing.T) {
 	}
 	frame(a, tt)
 	frame(a, tt)
-	if a.detail.open {
+	if a.modal == modalTaskDetail {
 		t.Fatal("the row's ⋯ opened the dialog: the menu is not the row")
 	}
 

@@ -180,7 +180,8 @@ func TestZoomOverlayDraws(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	a.zoom = zoomState{open: true, bitmap: bitmap, caption: "image/png · 42 KB"}
+	a.zoom = zoomState{bitmap: bitmap, caption: "image/png · 42 KB"}
+	a.openModal(modalZoom)
 
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)

@@ -17,7 +17,6 @@ import (
 // The default stays one click away — an empty field keeps the derived branch.
 
 type newChatState struct {
-	open    bool
 	project string
 	branch  string
 	busy    bool
@@ -26,7 +25,7 @@ type newChatState struct {
 
 // openNewChat shows the dialog with the built-in workspace already chosen.
 func (a *App) openNewChat() {
-	a.newChatPanel.open = true
+	a.openModal(modalNewChat)
 	a.newChatPanel.branch = ""
 	a.newChatPanel.failed = ""
 	a.newChatPanel.busy = false
@@ -38,6 +37,7 @@ func (a *App) openNewChat() {
 
 // createNewChat starts the chat the dialog describes, then closes it.
 func (a *App) createNewChat() {
+	a.syncBinds()
 	if a.newChatPanel.busy || a.api == nil {
 		return
 	}
@@ -64,7 +64,7 @@ func (a *App) applyNewChat(convID int, err error) {
 		a.invalidate()
 		return
 	}
-	a.newChatPanel.open = false
+	a.closeModal(modalNewChat)
 	a.newChatPanel.branch = ""
 	a.requestRefresh()
 	a.post(event{kind: evSelect, convID: convID})
@@ -73,10 +73,10 @@ func (a *App) applyNewChat(convID int, err error) {
 
 // newChatDialog draws the dialog: which project, which branch, and the two answers.
 func (a *App) newChatDialog(t theme.Tokens) {
-	if !a.newChatPanel.open {
+	if !(a.modal == modalNewChat) {
 		return
 	}
-	ui.Dialog(a.bindBool(&a.newChatPanel.open), func(panel ui.Element) {
+	ui.Dialog(a.modalSignal(), func(panel ui.Element) {
 		ui.Column().Style(s.Width(400), s.Padding(16), s.Gap(12), s.Radius(theme.RadiusWindow), s.Background(t.Surface), s.BorderWidth(1), s.BorderColor(t.Line), s.Shadow(s.BoxShadow{X: 0, Y: 12, Blur: 40, Spread: 0, Color: s.RGBA(0, 0, 0, 0.18)})).
 			Children(func() {
 				ui.Text(i18n.T("newChatTitle")).Style(s.FontSize(theme.TextTitle), s.FontWeight(600), s.TextColor(t.Ink))
@@ -102,7 +102,7 @@ func (a *App) newChatDialog(t theme.Tokens) {
 					if a.newChatPanel.busy {
 						ui.Spinner().Style(s.Width(12), s.Height(12)).Style(s.TextColor(t.Ink3))
 					}
-					a.dialogButton(t, i18n.T("cancel"), false, func() { a.newChatPanel.open = false })
+					a.dialogButton(t, i18n.T("cancel"), false, func() { a.closeModal(modalNewChat) })
 					a.dialogButton(t, i18n.T("newChatCreate"), true, a.createNewChat)
 				})
 			})

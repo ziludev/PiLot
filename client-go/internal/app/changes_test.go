@@ -22,7 +22,7 @@ func changesFixture(t *testing.T) *App {
 	t.Helper()
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
-	a.changes.open = true
+	a.openDrawer(drawerChanges)
 	a.changes.conv = a.active
 	a.changes.branch = "app/right-panel"
 	a.changes.files = []protocol.FileChange{
@@ -105,7 +105,7 @@ func TestChangesDrawerListsThenShowsAPatch(t *testing.T) {
 func TestChangesDrawerSaysWhenTheWorktreeIsClean(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
-	a.changes.open = true
+	a.openDrawer(drawerChanges)
 	a.changes.conv = a.active
 
 	tt := ui.NewTester(a.View, 1180, 820)
@@ -138,15 +138,15 @@ func TestOpeningOneDrawerShutsTheOther(t *testing.T) {
 	a := fixtureApp(t, false)
 	a.api = api.New(stubBridge(t, `{"repo":true}`, `{"commits":[]}`), "")
 
-	a.mem.open = true
+	a.openDrawer(drawerMemory)
 	a.toggleChanges()
-	if !a.changes.open || a.mem.open {
-		t.Fatalf("opening changes left both drawers: changes=%v memory=%v", a.changes.open, a.mem.open)
+	if !(a.drawer == drawerChanges) || (a.drawer == drawerMemory) {
+		t.Fatalf("opening changes left both drawers: changes=%v memory=%v", (a.drawer == drawerChanges), (a.drawer == drawerMemory))
 	}
 
 	a.toggleMemory()
-	if !a.mem.open || a.changes.open {
-		t.Fatalf("opening memory left both drawers: changes=%v memory=%v", a.changes.open, a.mem.open)
+	if !(a.drawer == drawerMemory) || (a.drawer == drawerChanges) {
+		t.Fatalf("opening memory left both drawers: changes=%v memory=%v", (a.drawer == drawerChanges), (a.drawer == drawerMemory))
 	}
 }
 

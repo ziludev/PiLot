@@ -31,7 +31,6 @@ func imageMatchKey(img imageRef) string {
 const zoomEdge = 1600
 
 type zoomState struct {
-	open     bool
 	bitmap   *ui.Bitmap
 	caption  string
 	matchKey string
@@ -43,7 +42,8 @@ type zoomState struct {
 func (a *App) zoomImage(img imageRef) {
 	data := img.data
 	size := len(data)
-	a.zoom = zoomState{open: true, caption: img.caption(size), matchKey: imageMatchKey(img)}
+	a.zoom = zoomState{caption: img.caption(size), matchKey: imageMatchKey(img)}
+	a.openModal(modalZoom)
 	a.invalidate()
 	go func() {
 		bitmap, err := ui.DecodeBitmapScaled(data, zoomEdge)
@@ -57,7 +57,7 @@ func (a *App) zoomImage(img imageRef) {
 
 // applyZoom fills the overlay, unless it was closed while the picture decoded.
 func (a *App) applyZoom(bitmap *ui.Bitmap, err error) {
-	if !a.zoom.open {
+	if !(a.modal == modalZoom) {
 		return
 	}
 	if err != nil {
@@ -86,10 +86,10 @@ func (a *App) zoomSize() (float32, float32) {
 
 // zoomDialog draws the picture over everything else while it is up.
 func (a *App) zoomDialog(t theme.Tokens) {
-	if !a.zoom.open {
+	if !(a.modal == modalZoom) {
 		return
 	}
-	ui.Dialog(a.bindBool(&a.zoom.open), func(panel ui.Element) {
+	ui.Dialog(a.modalSignal(), func(panel ui.Element) {
 		w, h := a.zoomSize()
 		ui.Column().Key("zoom-panel").Style(s.Width(w+20), s.Padding(12), s.Gap(8), s.Radius(theme.Radius), s.Background(t.Popover), s.BorderWidth(1), s.BorderColor(t.Border)).Style(dialogTransition(220)).Children(func() {
 			switch {
@@ -106,7 +106,7 @@ func (a *App) zoomDialog(t theme.Tokens) {
 			}
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 				ui.Text(a.zoom.caption).Style(s.FontSize(theme.TextFine), s.TextColor(t.MutedFg), s.Grow(1))
-				a.dialogButton(t, i18n.T("close"), true, func() { a.zoom.open = false })
+				a.dialogButton(t, i18n.T("close"), true, func() { a.closeModal(modalZoom) })
 			})
 		})
 	})

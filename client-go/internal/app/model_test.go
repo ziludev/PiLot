@@ -84,7 +84,7 @@ func pickerApp(t *testing.T, b *modelBridge) *App {
 	t.Helper()
 	tuckedPrefs(t)
 	a := railApp(t, b.srv.URL)
-	a.model = &protocol.ModelRef{Provider: "anthropic", ModelID: "claude-sonnet-4.5"}
+	a.setModelRef(&protocol.ModelRef{Provider: "anthropic", ModelID: "claude-sonnet-4.5"})
 	a.pick.catalog = catalogOf(t)
 	a.pick.fetched = true
 	return a
@@ -110,7 +110,7 @@ func TestModelMatches(t *testing.T) {
 		t.Fatalf("unfiltered = %v", ids(got))
 	}
 	// The current model is first even when it is last in the catalog.
-	a.model = &protocol.ModelRef{Provider: "deepseek", ModelID: "deepseek-chat"}
+	a.setModelRef(&protocol.ModelRef{Provider: "deepseek", ModelID: "deepseek-chat"})
 	if got := a.modelMatches(); got[0].ID != "deepseek-chat" {
 		t.Fatalf("current model not first: %v", ids(got))
 	}
@@ -150,7 +150,7 @@ func TestModelChipOpensAndPicks(t *testing.T) {
 		t.Fatalf("chip: %v", err)
 	}
 	frame(a, tt)
-	if !a.pick.open {
+	if !(a.modal == modalModelPick) {
 		t.Fatal("chip did not open the panel")
 	}
 	// Providers start folded except the one the chat is on, so a model from
@@ -163,11 +163,11 @@ func TestModelChipOpensAndPicks(t *testing.T) {
 		t.Fatalf("row: %v", err)
 	}
 	frame(a, tt)
-	if a.pick.open {
+	if a.modal == modalModelPick {
 		t.Error("panel stayed open after a pick")
 	}
-	if a.model.ModelID != "gemini-2.5-pro" {
-		t.Errorf("model = %v", a.model)
+	if a.modelRef().ModelID != "gemini-2.5-pro" {
+		t.Errorf("model = %v", a.modelRef())
 	}
 	write := b.take(t)
 	if write["conversationId"] != float64(12) || write["modelId"] != "gemini-2.5-pro" ||
@@ -212,7 +212,7 @@ func TestModelKeyboardPicks(t *testing.T) {
 	}
 	a.openModelPicker()
 	a.modelKey(ui.TextKey{Key: ui.KeyEscape})
-	if a.pick.open {
+	if a.modal == modalModelPick {
 		t.Error("Escape left the panel open")
 	}
 }
@@ -224,7 +224,7 @@ func TestModelLevelChips(t *testing.T) {
 	i18n.Set(i18n.EN)
 	b := newModelBridge(t)
 	a := pickerApp(t, b)
-	a.pick.open = true
+	a.openModal(modalModelPick)
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
 
@@ -239,8 +239,8 @@ func TestModelLevelChips(t *testing.T) {
 	}
 	tt.ClickAt(ui.Point{X: low.X + low.W/2, Y: low.Y + low.H/2})
 	frame(a, tt)
-	if a.thinking != "low" {
-		t.Fatalf("thinking = %q, want the middle stop", a.thinking)
+	if a.thinkingLevel() != "low" {
+		t.Fatalf("thinking = %q, want the middle stop", a.thinkingLevel())
 	}
 	write := b.take(t)
 	if write["modelId"] != "claude-sonnet-4.5" || write["thinkingLevel"] != "low" {
@@ -254,10 +254,10 @@ func TestModelSwapDropsTheLevel(t *testing.T) {
 	i18n.Set(i18n.EN)
 	b := newModelBridge(t)
 	a := pickerApp(t, b)
-	a.thinking = "high"
+	a.setThinking("high")
 	a.chooseModel(protocol.ModelEntry{Provider: "deepseek", ID: "deepseek-chat"})
-	if a.thinking != "" {
-		t.Errorf("level survived the swap: %q", a.thinking)
+	if a.thinkingLevel() != "" {
+		t.Errorf("level survived the swap: %q", a.thinkingLevel())
 	}
 	if write := b.take(t); write["thinkingLevel"] != nil {
 		t.Errorf("write carried a level: %v", write)
@@ -275,7 +275,7 @@ func TestModelFailureReloads(t *testing.T) {
 	b.take(t)
 	waitFor(t, func() bool {
 		a.drain()
-		return a.model != nil && a.model.ModelID == "claude-sonnet-4.5"
+		return a.modelRef() != nil && a.modelRef().ModelID == "claude-sonnet-4.5"
 	})
 }
 
@@ -289,7 +289,7 @@ func TestModelRecentsLeadThePanel(t *testing.T) {
 	a.openModelPicker()
 	a.pick.filter = "gemini"
 	a.chooseModel(a.modelMatches()[0])
-	waitFor(t, func() bool { return a.model != nil && a.model.ModelID == "gemini-2.5-pro" })
+	waitFor(t, func() bool { return a.modelRef() != nil && a.modelRef().ModelID == "gemini-2.5-pro" })
 
 	a.openModelPicker()
 	got := ids(a.modelMatches())
@@ -297,7 +297,7 @@ func TestModelRecentsLeadThePanel(t *testing.T) {
 		t.Fatalf("current model first: %v", got)
 	}
 	// The model just picked is remembered even when another chat opens the panel.
-	a.model = &protocol.ModelRef{Provider: "deepseek", ModelID: "deepseek-chat"}
+	a.setModelRef(&protocol.ModelRef{Provider: "deepseek", ModelID: "deepseek-chat"})
 	got = ids(a.modelMatches())
 	if got[0] != "deepseek-chat" || got[1] != "gemini-2.5-pro" {
 		t.Fatalf("recent model second, behind the current one: %v", got)
@@ -361,17 +361,17 @@ func TestModelPickerClickAwayCloses(t *testing.T) {
 		t.Fatalf("chip: %v", err)
 	}
 	frame(a, tt)
-	if !a.pick.open {
+	if !(a.modal == modalModelPick) {
 		t.Fatal("chip did not open the picker")
 	}
 	// Anywhere else will do: the backdrop covers the window.
 	tt.ClickAt(ui.Point{X: 940, Y: 300})
 	frame(a, tt)
-	if a.pick.open {
+	if a.modal == modalModelPick {
 		t.Error("a click outside the picker left it open")
 	}
-	if a.model.ModelID != "claude-sonnet-4.5" {
-		t.Errorf("a dismissed picker changed the model: %v", a.model)
+	if a.modelRef().ModelID != "claude-sonnet-4.5" {
+		t.Errorf("a dismissed picker changed the model: %v", a.modelRef())
 	}
 }
 
@@ -382,8 +382,8 @@ func TestModelPickerClickAwayCloses(t *testing.T) {
 func TestModelPickerKeepsThePriceInsideThePanel(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
-	a.model = &protocol.ModelRef{Provider: "magpie", ModelID: "glm-5.3"}
-	a.pick.open = true
+	a.setModelRef(&protocol.ModelRef{Provider: "magpie", ModelID: "glm-5.3"})
+	a.openModal(modalModelPick)
 	a.pick.fetched = true
 	a.pick.catalog = []protocol.ModelEntry{
 		{Provider: "magpie", ProviderName: "Magpie (local proxy)", ID: "deepseek-v4.1-flash", Name: "DeepSeek-V4.1-Flash",

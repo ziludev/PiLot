@@ -39,14 +39,89 @@ type Config struct {
 // story — no frame ever sees a half-applied page. The one exception is the
 // surface list, which the tail prober reads under mu, because probing every
 // chat is too much work to hand back to the frame.
+
+// modalKind names the single modal surface above the chat at a time.
+type modalKind int
+
+const (
+	modalNone modalKind = iota
+	modalPalette
+	modalModelPick
+	modalCheatsheet
+	modalRename
+	modalNewChat
+	modalSettings
+	modalTaskDetail
+	modalZoom
+	modalUsage
+	modalWrite
+)
+
+// drawerKind names the single right-hand drawer at a time.
+type drawerKind int
+
+const (
+	drawerNone drawerKind = iota
+	drawerChanges
+	drawerMemory
+	drawerProjects
+	drawerTimeline
+)
+
+func (a *App) modalIs(k modalKind) bool   { return a.modal == k }
+func (a *App) drawerIs(k drawerKind) bool { return a.drawer == k }
+func (a *App) openModal(k modalKind) {
+	a.modal = k
+	if a.modalSig != nil {
+		a.modalSig.Set(true)
+	}
+}
+func (a *App) closeModal(k modalKind) {
+	if a.modal == k {
+		a.modal = modalNone
+		if a.modalSig != nil {
+			a.modalSig.Set(false)
+		}
+	}
+}
+
+// modalSignal is what Dialog widgets bind to; only one modal is live at a time.
+func (a *App) modalSignal() *ui.Signal[bool] {
+	if a.modalSig == nil {
+		a.modalSig = ui.NewSignal(a.modal != modalNone)
+	}
+	return a.modalSig
+}
+func (a *App) openDrawer(k drawerKind) { a.drawer = k }
+func (a *App) closeDrawer(k drawerKind) {
+	if a.drawer == k {
+		a.drawer = drawerNone
+	}
+}
+func (a *App) toggleModal(k modalKind) {
+	if a.modal == k {
+		a.closeModal(k)
+	} else {
+		a.openModal(k)
+	}
+}
+func (a *App) toggleDrawerKind(k drawerKind) {
+	if a.drawer == k {
+		a.drawer = drawerNone
+	} else {
+		a.drawer = k
+	}
+}
+
 type App struct {
 	binds map[any]any
 	// rev counts the changes the view is built for: mygo 1.0 builds a view
 	// once, so a change that has to show bumps the count and the body is built
 	// again. building is true while it is, so state a build sets does not set
 	// it off from inside.
-	rev      *ui.Signal[int]
-	revDirty bool
+	rev       *ui.Signal[int]
+	revDirty  atomic.Bool
+	isRunning atomic.Bool
 	building bool
 	// builtDark is the appearance the last build baked into its styles, so a
 	// change of the system's appearance is what asks for the next one.
@@ -121,6 +196,15 @@ type App struct {
 	// colours change: markdown.View throws its state away when the pointer does.
 	md mdCache
 
+	// modal is the one dialog currently above the chat; drawer is the one
+	// right-hand panel. Both are enums so opening one closes the previous one
+	// by construction instead of by every toggle remembering its siblings.
+	modal  modalKind
+	drawer drawerKind
+	// modalSig is the visibility signal Dialog widgets bind to; syncBinds
+	// reflects a dialog's own dismissal back into modal.
+	modalSig *ui.Signal[bool]
+
 	// prefs is what the window keeps between launches: language and theme, which
 	// have no dialog of their own.
 	prefs prefs
@@ -186,9 +270,6 @@ type App struct {
 	// palette is the ⌘K field: find a chat, or name an action.
 	palette paletteState
 
-	// cheatsheet is the shortcut sheet, ⌘⇧/.
-	cheatsheet bool
-
 	// repoFiles is what ⌘P lists: the checkout's paths, fetched when it opens.
 	repoFiles repoFiles
 	// mention is the @ popover in the composer.
@@ -201,10 +282,8 @@ type App struct {
 	// text in it, so a frame that redraws the dialog keeps what was typed.
 	rename renameState
 
-	// model is the chat's own model, and thinking its level; both come from the
-	// conversation page, which is the only place the bridge states them.
-	model        *protocol.ModelRef
-	thinking     string
+	// defaultModel is the window's default; each chat keeps its own model and
+	// thinking level in its threadStore so switching chats cannot leak them.
 	defaultModel *protocol.ModelRef
 	pick         modelPick
 
@@ -266,11 +345,38 @@ type viewModel struct {
 	railState string
 }
 
+// modelRef and thinkingLevel read the active chat's own state; writes go to
+// that chat's threadStore, never a window-wide field.
+func (a *App) modelRef() *protocol.ModelRef {
+	if a.active == 0 {
+		return nil
+	}
+	return a.thread(a.active).model
+}
+func (a *App) thinkingLevel() string {
+	if a.active == 0 {
+		return ""
+	}
+	return a.thread(a.active).thinking
+}
+func (a *App) setModelRef(ref *protocol.ModelRef) {
+	if a.active != 0 {
+		a.thread(a.active).model = ref
+	}
+}
+func (a *App) setThinking(level string) {
+	if a.active != 0 {
+		a.thread(a.active).thinking = level
+	}
+}
+
 type threadStore struct {
-	convID  int
-	entries []protocol.Entry
-	rev     map[int]uint64
-	live    protocol.LiveDoc
+	convID   int
+	model    *protocol.ModelRef
+	thinking string
+	entries  []protocol.Entry
+	rev      map[int]uint64
+	live     protocol.LiveDoc
 	// inbox is pi.inbox for this chat: messages waiting behind the running turn.
 	inbox   []protocol.InboxItem
 	loaded  bool
@@ -331,6 +437,7 @@ func newApp(cfg Config) *App {
 		hoverChat:   ui.NewSignal(0),
 		hoverTask:   ui.NewSignal(0),
 		hoverMsg:    ui.NewSignal(""),
+		modalSig:    ui.NewSignal(false),
 		api:         api.New(cfg.BaseURL, cfg.Token),
 		ctx:         ctx,
 		cancel:      cancel,
@@ -377,13 +484,13 @@ func (a *App) invalidate() {
 		return
 	}
 	// A test has no window to run on: the frame the test draws is what builds.
-	a.revDirty = true
+	a.revDirty.Store(true)
 }
 
 // bump is one build's worth of change, on the UI thread.
 func (a *App) bump() {
 	if a.building {
-		a.revDirty = true
+		a.revDirty.Store(true)
 		return
 	}
 	for _, sig := range a.regionSignals() {
@@ -399,7 +506,7 @@ func (a *App) forceBuild() {
 	if a.rev == nil {
 		return
 	}
-	a.revDirty = false
+	a.revDirty.Store(false)
 	a.rev.Set(a.rev.Get() + 1)
 }
 
@@ -526,6 +633,7 @@ type event struct {
 	// the hits, the query they answer, and the generation it belongs to.
 	archived bool
 	seq      int
+	gen      uint64
 	// closing marks a task stop that closes rather than interrupts: the task was
 	// asleep or waiting, and the dialog names the notice for what it did.
 	closing  bool
@@ -648,7 +756,8 @@ func (a *App) elapsedLoop() {
 		case <-a.ctx.Done():
 			return
 		case <-ticker.C:
-			if a.running() {
+			// Only the frame goroutine writes isRunning, so this load is race-free.
+			if a.isRunning.Load() {
 				a.invalidate()
 			}
 		}
@@ -738,15 +847,17 @@ func (a *App) probeTails() {
 	if !a.tailBusy.CompareAndSwap(false, true) {
 		return
 	}
+	// Snapshot on the frame goroutine before starting the worker: reading these maps
+	// from the worker raced with frame-goroutine writes.
+	known := a.tailTimes()
+	var pending []protocol.Surface
+	for _, s := range a.surfaceSnapshot() {
+		if _, ok := known[s.ConversationID]; !ok {
+			pending = append(pending, s)
+		}
+	}
 	go func() {
 		defer a.tailBusy.Store(false)
-		known := a.tailTimes()
-		var pending []protocol.Surface
-		for _, s := range a.surfaceSnapshot() {
-			if _, ok := known[s.ConversationID]; !ok {
-				pending = append(pending, s)
-			}
-		}
 		// A window that has never run holds no times at all, and the rail sorts
 		// by them: probing one chat every 150ms means a hundred chats take a
 		// quarter of a minute to settle, with rows hopping under the cursor the
@@ -840,7 +951,7 @@ func (a *App) watch(convID int) {
 	}
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.watchCancel = cancel
-	frames := a.api.Watch(ctx, convID)
+	frames := a.api.WatchStatus(ctx, convID, func() { a.post(event{kind: evWatchDown, convID: convID}) })
 	go func() {
 		for frame := range frames {
 			// A frame changes the transcript and nothing else: it rebuilds
@@ -920,13 +1031,13 @@ func (a *App) apply(ev event) {
 	case evModelSet:
 		a.applyModelSet(ev.convID, ev.err)
 	case evMemory:
-		a.applyMemory(ev.convID, ev.memory, ev.err)
+		a.applyMemory(ev.convID, ev.seq, ev.memory, ev.err)
 	case evCurate:
 		a.applyCuration(ev.curation, ev.err)
 	case evMemorySaved:
 		a.applyMemorySaved(ev.applied, ev.err)
 	case evChanges:
-		a.applyChanges(ev.convID, ev.changes, ev.err)
+		a.applyChangesAt(ev.convID, ev.gen, ev.changes, ev.err)
 	case evGit:
 		a.applyGit(ev.convID, ev.git, ev.err)
 	case evBranches:
@@ -952,7 +1063,7 @@ func (a *App) apply(ev event) {
 	case evWrite:
 		a.applyWrite(ev.convID, ev.writeKind, ev.text, ev.writeBad)
 	case evRepoFiles:
-		a.applyRepoFiles(ev.seq, ev.path, ev.files, ev.err)
+		a.applyRepoFiles(ev.convID, ev.seq, ev.path, ev.files, ev.err)
 	case evProjects:
 		a.applyProjects(ev.seq, ev.projects, ev.err)
 	case evStrays:
@@ -988,6 +1099,7 @@ func (a *App) apply(ev event) {
 	case evProjectRemove:
 		a.applyProjectRemove(ev.text, ev.writeBad)
 	}
+	a.isRunning.Store(a.running())
 }
 
 func (a *App) applySnapshot(result *snapshotResult) {
@@ -1052,21 +1164,26 @@ func (a *App) applyPage(result *pageResult) {
 		return
 	}
 	th.failed = false
+	first := !th.loaded || len(th.entries) == 0
 	th.loaded = true
-	a.model = result.model
-	a.thinking = result.thinking
+	th.model = result.model
+	th.thinking = result.thinking
 	th.usage = result.usage
-	th.hasMore = result.hasMore
-	th.entries = result.entries
-	th.rev = make(map[int]uint64, len(result.entries))
+	// Merge rather than replace: a reload after reconnect must not drop older pages
+	// the reader already loaded.
 	for _, entry := range result.entries {
 		th.rev[entry.ID] = fingerprint(entry)
+		th.upsert(entry)
 		a.noteSeen(result.convID, entry.ID)
 	}
+	if first {
+		th.hasMore = result.hasMore
+		th.prefetched = 0
+		// The reader is at the newest page, most likely reading it: the page behind
+		// is fetched now rather than the moment they reach for it.
+		a.prefetchOlder(result.convID)
+	}
 	th.version++
-	// The reader is at the newest page, most likely reading it: the page behind
-	// is fetched now rather than the moment they reach for it.
-	a.prefetchOlder(result.convID)
 }
 
 // applyFrame merges the socket's window into the page already held. It never
@@ -1076,6 +1193,7 @@ func (a *App) applyFrame(result *frameResult) {
 	if result.convID != a.active {
 		return
 	}
+	wasLive := a.wsLive
 	wasRunning := a.running()
 	defer func() {
 		// A turn that just ended may have committed, pushed or merged, and the
@@ -1087,6 +1205,11 @@ func (a *App) applyFrame(result *frameResult) {
 	}()
 	th := a.thread(result.convID)
 	a.wsLive = true
+	if !wasLive {
+		// Reconnected: the socket window only carries the tail; reload the page to fill
+		// entries missed while the socket was down.
+		a.loadThread(result.convID)
+	}
 	if result.frame.Value == nil {
 		return
 	}
@@ -1195,6 +1318,24 @@ func (a *App) selectConversation(convID int) {
 	// rather than carried over: a stale "blocked" would stop work that is fine.
 	a.stageStrip = nil
 	a.loadStages(convID)
+	a.resetChangesForConversation(convID)
+	a.resetRepoFilesForConversation(convID)
+	a.mention.open = false
+	a.mention.hits = nil
+	a.mention.index = 0
+	a.mention.dismissedAtDraft = ""
+	// The memory panel's chat scope is per conversation: invalidate every in-flight
+	// read and clear stale notes even when the drawer is not currently open.
+	a.mem.gen++
+	a.mem.chatID = convID
+	a.mem.loading = false
+	a.mem.failed = ""
+	a.mem.notes = [3][]protocol.Note{}
+	a.mem.saved = ""
+	a.mem.suggesting = false
+	a.mem.sugg = nil
+	a.mem.picked = nil
+	a.mem.err = ""
 	a.histIndex = len(a.history)
 	a.vm.followEnd = true
 	a.focusComposer = true
@@ -1205,12 +1346,10 @@ func (a *App) selectConversation(convID int) {
 	if th, ok := a.threads[convID]; !ok || !th.loaded {
 		a.loadThread(convID)
 	}
-	// The memory drawer's chat scope belongs to the chat on screen, so opening
-	// another one makes that tab stale.
-	if a.mem.open {
-		a.mem.notes[2] = nil
+	if a.drawer == drawerMemory {
 		a.loadMemory()
 	}
+	a.isRunning.Store(a.running())
 	a.invalidate()
 }
 
@@ -1305,13 +1444,13 @@ var workArea = func(bounds mygo.Rectangle) float32 {
 // drawerSpan is how much width the open drawer claims, gap included.
 func (a *App) drawerSpan() float32 {
 	switch {
-	case a.changes.open:
+	case (a.drawer == drawerChanges):
 		return changesWidth + paneInset
-	case a.tl.open:
+	case (a.drawer == drawerTimeline):
 		return timelineWidth + paneInset
-	case a.mem.open:
+	case (a.drawer == drawerMemory):
 		return memWidth + paneInset
-	case a.projects.open:
+	case (a.drawer == drawerProjects):
 		return memWidth + paneInset
 	}
 	return 0
@@ -1368,8 +1507,8 @@ func (a *App) View() {
 		a.building = true
 		defer func() {
 			a.building = false
-			if a.revDirty {
-				a.revDirty = false
+			if a.revDirty.Load() {
+				a.revDirty.Store(false)
 				a.invalidate()
 			}
 		}()
@@ -1559,16 +1698,13 @@ func (a *App) applyOlder(result *olderResult) {
 		a.invalidate()
 		return
 	}
-	seen := make(map[int]bool, len(th.entries))
-	for _, entry := range th.entries {
-		seen[entry.ID] = true
-	}
 	for _, entry := range result.entries {
-		if seen[entry.ID] {
+		stamp := fingerprint(entry)
+		if prev, seen := th.rev[entry.ID]; seen && prev == stamp {
 			continue
 		}
-		seen[entry.ID] = true
-		th.entries = append(th.entries, entry)
+		th.rev[entry.ID] = stamp
+		th.upsert(entry)
 	}
 	th.hasMore = result.hasMore
 	th.version++

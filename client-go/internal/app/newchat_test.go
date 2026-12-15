@@ -94,7 +94,7 @@ func TestNewChatDialogCarriesTheBranch(t *testing.T) {
 	if project != "dora" || branch != "feat/sky-blue" {
 		t.Fatalf("asked for %q on %q, wanted dora on feat/sky-blue", project, branch)
 	}
-	if a.newChatPanel.open {
+	if a.modal == modalNewChat {
 		t.Fatal("the dialog stayed open after creating")
 	}
 }

@@ -58,7 +58,7 @@ func (a *App) composerCard(t theme.Tokens) {
 			// keyboard was in the prompt when this build started, the caret
 			// goes back where the reader left it. A dialog over the prompt has
 			// the keyboard instead, so it is not taken from it.
-			if a.focusComposer || (ui.Current().FocusTakesText() && !a.modalOpen()) {
+			if a.focusComposer || (ui.Current().FocusTakesText() && !a.modalOpen() && !a.textInputFocused()) {
 				input.AutoFocus()
 				a.focusComposer = false
 			}
@@ -327,10 +327,23 @@ func compactCost(cost float64) string {
 
 // modalOpen says a sheet is over the prompt: it owns the keyboard while it is
 // up, so the prompt must not take the focus back for it.
+// textInputFocused reports a non-modal field that already owns the keyboard, so
+// a composer rebuild must not take the caret away from it.
+func (a *App) textInputFocused() bool {
+	if a.find.open || a.railSearch {
+		return true
+	}
+	if a.drawer == drawerProjects {
+		return true
+	}
+	return a.drawer == drawerChanges && (a.changes.branchNaming || a.changes.branchRenaming ||
+		a.changes.flowEdit != "" || a.changes.tab == tabMerge)
+}
+
 func (a *App) modalOpen() bool {
 	switch {
-	case a.palette.open, a.pick.open, a.cheatsheet, a.rename.open, a.newChatPanel.open,
-		a.settings.open, a.detail.open, a.zoom.open, a.usage.open, a.write.open:
+	case (a.modal == modalPalette), (a.modal == modalModelPick), (a.modal == modalCheatsheet), (a.modal == modalRename), (a.modal == modalNewChat),
+		(a.modal == modalSettings), (a.modal == modalTaskDetail), (a.modal == modalZoom), (a.modal == modalUsage), (a.modal == modalWrite):
 		return true
 	}
 	return false

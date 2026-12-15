@@ -133,12 +133,12 @@ func TestGoToFileReadsTheCheckout(t *testing.T) {
 func TestGoToFileOpensOnTheKey(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
-	if a.palette.open {
+	if a.modal == modalPalette {
 		t.Fatal("palette open at rest")
 	}
 	a.palette.query = "left over"
 	a.openFiles()
-	if !a.palette.open || a.palette.mode != paletteFiles {
+	if !(a.modal == modalPalette) || a.palette.mode != paletteFiles {
 		t.Fatalf("palette = %+v, want the file list open", a.palette)
 	}
 	if a.palette.query != "" {

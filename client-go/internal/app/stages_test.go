@@ -192,7 +192,7 @@ func TestStageStripKeepsItsWordsWhole(t *testing.T) {
 		`{"key":"test","label":"提测到 release/test","state":"active","nextAction":"合到 release/test 并推送"},`+
 		`{"key":"release","label":"发上线申请","state":"todo"},`+
 		`{"key":"ship","label":"上线","state":"todo"}]}`)
-	a.changes.open = true
+	a.openDrawer(drawerChanges)
 	a.stageOpen = true
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)

@@ -52,7 +52,7 @@ func TestFoldedRailLightsOneRow(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
 	a.setRail(railExtensions)
-	a.projects.open = true
+	a.openDrawer(drawerProjects)
 	a.toggleRailCollapsed()
 	tt := ui.NewTester(a.View, 900, 620)
 	frame(a, tt)

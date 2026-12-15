@@ -46,7 +46,6 @@ type searchState struct {
 // renameState is the rename dialog: whether it is up, which chat it edits, and
 // the text in it, held here because the dialog is rebuilt every frame.
 type renameState struct {
-	open bool
 	conv int
 	text string
 }
@@ -131,7 +130,8 @@ func (a *App) openRename(convID int) {
 			break
 		}
 	}
-	a.rename = renameState{open: true, conv: convID, text: title}
+	a.rename = renameState{conv: convID, text: title}
+	a.openModal(modalRename)
 }
 
 // commitRename closes the dialog and writes the title: the mirror first, so the
@@ -139,7 +139,7 @@ func (a *App) openRename(convID int) {
 func (a *App) commitRename() {
 	a.syncBinds()
 	convID, title := a.rename.conv, strings.TrimSpace(a.rename.text)
-	a.rename.open = false
+	a.closeModal(modalRename)
 	if convID == 0 {
 		return
 	}
@@ -229,16 +229,16 @@ func (a *App) undoSurface(undo *surfaceUndo) {
 // renameDialog draws the rename dialog while it is up: the title box, and the
 // two answers a dialog has.
 func (a *App) renameDialog(t theme.Tokens) {
-	if !a.rename.open {
+	if !(a.modal == modalRename) {
 		return
 	}
-	ui.Dialog(a.bindBool(&a.rename.open), func(panel ui.Element) {
+	ui.Dialog(a.modalSignal(), func(panel ui.Element) {
 		ui.Column().Style(style.Width(300), style.Padding(16), style.Gap(12), style.Radius(theme.Radius), style.Background(t.Popover), style.BorderWidth(1), style.BorderColor(t.Border)).Children(func() {
 			ui.Text(i18n.T("rename")).Style(style.FontSize(theme.TextRow), style.FontWeight(600), style.TextColor(t.Foreground))
 			ui.TextInput(a.bindStr(&a.rename.text)).Style(style.FontSize(theme.TextRow), style.Height(30), style.Padding(0, 8), style.Radius(theme.RadiusChip), style.Background(t.SidebarAccent))
 			ui.Row().Style(style.Width(style.Fill), style.Justify(style.End), style.Gap(8)).Children(func() {
 				a.dialogButton(t, i18n.T("cancel"), false, func() {
-					a.rename.open = false
+					a.closeModal(modalRename)
 				})
 				a.dialogButton(t, i18n.T("save"), true, a.commitRename)
 			})

@@ -34,8 +34,7 @@ const (
 )
 
 type usagePanel struct {
-	open bool
-	seq  int
+	seq int
 
 	busy   bool
 	failed string
@@ -44,8 +43,8 @@ type usagePanel struct {
 
 // toggleUsage opens the calendar, or closes it; opening reads the numbers.
 func (a *App) toggleUsage() {
-	a.usage.open = !a.usage.open
-	if a.usage.open {
+	a.toggleModal(modalUsage)
+	if a.modal == modalUsage {
 		a.loadUsage()
 	}
 	a.invalidate()
@@ -66,7 +65,7 @@ func (a *App) loadUsage() {
 
 // applyUsage fills the calendar, unless the panel moved on.
 func (a *App) applyUsage(seq int, days []api.UsageDay, err error) {
-	if seq != a.usage.seq || !a.usage.open {
+	if seq != a.usage.seq || !(a.modal == modalUsage) {
 		return
 	}
 	a.usage.busy = false
@@ -82,10 +81,10 @@ func (a *App) applyUsage(seq int, days []api.UsageDay, err error) {
 
 // usageDialog draws the calendar while it is up.
 func (a *App) usageDialog(t theme.Tokens) {
-	if !a.usage.open {
+	if !(a.modal == modalUsage) {
 		return
 	}
-	ui.Dialog(a.bindBool(&a.usage.open), func(panel ui.Element) {
+	ui.Dialog(a.modalSignal(), func(panel ui.Element) {
 		ui.Column().Style(s.Width(460), s.Padding(16), s.Gap(12), s.Radius(theme.RadiusWindow), s.Background(t.Surface), s.BorderWidth(1), s.BorderColor(t.Line), s.Shadow(s.BoxShadow{X: 0, Y: 12, Blur: 40, Spread: 0, Color: s.RGBA(0, 0, 0, 0.22)})).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 				ui.Text(i18n.T("usage")).Style(s.FontSize(theme.TextTitle), s.FontWeight(600), s.TextColor(t.Ink), s.Grow(1))
@@ -105,7 +104,7 @@ func (a *App) usageDialog(t theme.Tokens) {
 			a.usageTotals(t)
 			ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(func() {
 				a.dialogButton(t, i18n.T("close"), true, func() {
-					a.usage.open = false
+					a.closeModal(modalUsage)
 				})
 			})
 		})

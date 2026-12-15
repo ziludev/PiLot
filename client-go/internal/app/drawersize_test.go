@@ -35,7 +35,7 @@ func TestDrawerGrowthGivesTheWidthBack(t *testing.T) {
 
 	a := changesFixture(t)
 	// The changes fixture opens its drawer; the growth is measured from closed.
-	a.changes.open = false
+	a.closeDrawer(drawerChanges)
 	a.fitWindowToDrawer()
 	if win.width != 1180 {
 		t.Fatalf("nothing is open, but the window is %d wide", win.width)
@@ -64,7 +64,7 @@ func TestDrawerGrowthStopsAtTheDisplay(t *testing.T) {
 	defer func() { callerWindow = restore; workArea = restoreArea }()
 
 	a := changesFixture(t)
-	a.changes.open = false
+	a.closeDrawer(drawerChanges)
 	a.toggleChanges()
 	a.fitWindowToDrawer()
 	if want := 1440 - 24; win.width != want {
@@ -91,7 +91,7 @@ func TestDrawerFloatsWhenTheWindowCannotGrow(t *testing.T) {
 	defer func() { callerWindow = restore; workArea = restoreArea }()
 
 	a, _ := branchFixture(t)
-	a.changes.open = false
+	a.closeDrawer(drawerChanges)
 	a.toggleChanges()
 	a.fitWindowToDrawer()
 	if win.width != 1180 {

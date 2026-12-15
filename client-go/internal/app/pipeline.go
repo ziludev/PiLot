@@ -1,7 +1,9 @@
 package app
 
 import (
+	"context"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -47,7 +49,9 @@ func (a *App) refreshPipeline() {
 	a.changes.ciBusy = true
 	a.invalidate()
 	go func() {
-		got, err := client.Pipeline(ctx, conv)
+		reqCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		got, err := client.Pipeline(reqCtx, conv)
 		a.post(event{kind: evPipeline, convID: conv, pipeline: got, err: err})
 	}()
 }
@@ -83,7 +87,9 @@ func (a *App) openJob(jobID int) {
 	a.changes.ciLogFailed = ""
 	a.invalidate()
 	go func() {
-		log, err := client.JobLog(ctx, conv, jobID, 120)
+		reqCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		log, err := client.JobLog(reqCtx, conv, jobID, 120)
 		a.post(event{kind: evJobLog, convID: conv, jobID: jobID, text: logText(log), logCut: logCut(log), logTail: logBodyOrErr(log, err), err: err})
 	}()
 }
@@ -135,7 +141,9 @@ func (a *App) pipelineWrite(action string, jobID, pipelineID int) {
 	a.changes.ciWriteBusy = true
 	a.invalidate()
 	go func() {
-		got, err := client.PipelineWrite(ctx, conv, action, jobID, pipelineID)
+		reqCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		got, err := client.PipelineWrite(reqCtx, conv, action, jobID, pipelineID)
 		a.post(event{kind: evPipelineWrite, convID: conv, text: writeStatus(got, err), err: err})
 	}()
 }

@@ -39,13 +39,13 @@ func TestShortcutSheetListsTheKeys(t *testing.T) {
 func TestShortcutSheetOpensAndCloses(t *testing.T) {
 	i18n.Set(i18n.EN)
 	a := fixtureApp(t, false)
-	a.palette.open = true
+	a.openModal(modalPalette)
 
 	a.toggleCheatsheet()
-	if !a.cheatsheet {
+	if !(a.modal == modalCheatsheet) {
 		t.Fatal("sheet did not open")
 	}
-	if a.palette.open {
+	if a.modal == modalPalette {
 		t.Fatal("palette stayed open under the sheet")
 	}
 	tt := ui.NewTester(a.View, 1180, 820)
@@ -55,7 +55,7 @@ func TestShortcutSheetOpensAndCloses(t *testing.T) {
 	}
 
 	a.toggleCheatsheet()
-	if a.cheatsheet {
+	if a.modal == modalCheatsheet {
 		t.Fatal("sheet did not close")
 	}
 }

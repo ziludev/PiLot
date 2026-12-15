@@ -13,12 +13,14 @@ package app
 // build trees a directory walk would drown in.
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"pilot/internal/i18n"
 )
@@ -32,8 +34,10 @@ const repoFileMax = 4000
 // once per opening: git answers in milliseconds, and a cached list would be
 // lying the moment the agent creates a file.
 type repoFiles struct {
-	seq  int
-	root string
+	seq    int
+	gen    uint64
+	convID int
+	root   string
 	all  []string
 	busy bool
 	err  string
@@ -43,7 +47,7 @@ type repoFiles struct {
 // starts from an empty query, and the list arrives in the background — the
 // dialog should not wait on a round trip to the bridge to show a field.
 func (a *App) openFiles() {
-	a.palette.open = true
+	a.openModal(modalPalette)
 	a.palette.mode = paletteFiles
 	a.palette.query = ""
 	a.palette.index = 0
@@ -56,18 +60,26 @@ func (a *App) openFiles() {
 // loadRepoFiles asks for the checkout's files on a goroutine: worktreePath may
 // have to read the bridge first, and that read must not hold up the frame.
 func (a *App) loadRepoFiles() {
+	a.repoFiles.busy = true
 	a.repoFiles.seq++
 	seq := a.repoFiles.seq
+	convID := a.active
+	a.repoFiles.convID = convID
+	a.repoFiles.gen++
+	cached := ""
+	if a.changes.conv == convID {
+		cached = strings.TrimSpace(a.changes.workspace)
+	}
 	go func() {
-		root, files, err := a.readRepoFiles()
-		a.post(event{kind: evRepoFiles, seq: seq, files: files, path: root, err: err})
+		root, files, err := a.readRepoFilesFor(convID, cached)
+		a.post(event{kind: evRepoFiles, convID: convID, seq: seq, files: files, path: root, err: err})
 	}()
 }
 
 // applyRepoFiles takes the list that came back, unless a newer opening has
 // already asked for another one.
-func (a *App) applyRepoFiles(seq int, root string, files []string, err error) {
-	if seq != a.repoFiles.seq {
+func (a *App) applyRepoFiles(convID, seq int, root string, files []string, err error) {
+	if convID != a.active || convID != a.repoFiles.convID || seq != a.repoFiles.seq {
 		return
 	}
 	a.repoFiles.busy = false
@@ -83,11 +95,38 @@ func (a *App) applyRepoFiles(seq int, root string, files []string, err error) {
 	a.invalidate()
 }
 
-// readRepoFiles is the checkout's paths, relative to its root.
-func (a *App) readRepoFiles() (string, []string, error) {
-	root, err := a.worktreePath()
+// resetRepoFilesForConversation invalidates in-flight palette reads and clears the old chat's list.
+func (a *App) resetRepoFilesForConversation(convID int) {
+	a.repoFiles.gen++
+	a.repoFiles.seq++
+	a.repoFiles.convID = convID
+	a.repoFiles.root = ""
+	a.repoFiles.all = nil
+	a.repoFiles.busy = false
+	a.repoFiles.err = ""
+}
+
+// readRepoFilesFor resolves one conversation's checkout without touching App state from a worker goroutine.
+func (a *App) readRepoFilesFor(convID int, cached string) (string, []string, error) {
+	if convID == 0 {
+		return "", nil, errNoChat
+	}
+	if cached != "" {
+		files, err := repoFilesAt(cached)
+		return cached, files, err
+	}
+	ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
+	defer cancel()
+	changes, err := a.api.Changes(ctx, convID)
 	if err != nil {
 		return "", nil, err
+	}
+	root := strings.TrimSpace(changes.Workspace)
+	if root == "" {
+		if changes.Error != "" {
+			return "", nil, errors.New(changes.Error)
+		}
+		return "", nil, errors.New("this chat has no checkout yet")
 	}
 	files, err := repoFilesAt(root)
 	return root, files, err
@@ -96,7 +135,9 @@ func (a *App) readRepoFiles() (string, []string, error) {
 // repoFilesAt lists one checkout, without going through the bridge: the answer
 // depends only on what is on disk, which is also what makes it testable.
 func repoFilesAt(root string) ([]string, error) {
-	out, err := exec.Command("git", "-C", root, "ls-files", "-z",
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "git", "-C", root, "ls-files", "-z",
 		"--cached", "--others", "--exclude-standard").Output()
 	if err != nil {
 		// A checkout that is not a repository is not an error the reader can act

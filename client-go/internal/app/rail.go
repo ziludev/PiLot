@@ -279,7 +279,7 @@ func (a *App) sideFooter(t theme.Tokens) {
 func (a *App) projectsButton(t theme.Tokens) {
 	color := t.MutedFg
 	btn := ui.ButtonBase().Style(s.Width(22), s.Height(22)).Style(s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("projects"))
-	if a.projects.open {
+	if a.drawer == drawerProjects {
 		color = t.Foreground
 		btn = btn.Style(s.Background(t.Secondary))
 	}
@@ -294,7 +294,7 @@ func (a *App) projectsButton(t theme.Tokens) {
 func (a *App) usageButton(t theme.Tokens) {
 	color := t.MutedFg
 	btn := ui.ButtonBase().Style(s.Width(22), s.Height(22)).Style(s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("usage"))
-	if a.usage.open {
+	if a.modal == modalUsage {
 		color = t.Foreground
 		btn = btn.Style(s.Background(t.Secondary))
 	}

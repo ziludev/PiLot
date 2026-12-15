@@ -24,7 +24,7 @@ const paletteMaxRows = 14
 // the rows are a function of the window's state and that query, so a chat that
 // arrives while the palette is open is findable at once.
 type paletteState struct {
-	open bool
+
 	// mode is which list is showing: the window's verbs and chats (⌘K), or the
 	// checkout's files (⌘P). The two share the field, the keys and the ranker.
 	mode  paletteMode
@@ -45,7 +45,7 @@ const (
 // openPalette arms the palette with an empty query. Every opening starts fresh:
 // a leftover query would hide the verb the reader came for.
 func (a *App) openPalette() {
-	a.palette.open = true
+	a.openModal(modalPalette)
 	a.palette.mode = paletteCommands
 	a.palette.query = ""
 	a.palette.index = 0
@@ -53,10 +53,10 @@ func (a *App) openPalette() {
 }
 
 func (a *App) closePalette() {
-	if !a.palette.open {
+	if !(a.modal == modalPalette) {
 		return
 	}
-	a.palette.open = false
+	a.closeModal(modalPalette)
 	a.invalidate()
 }
 
@@ -184,7 +184,7 @@ func paletteMatch(query, text string) (int, bool) {
 // each draw rather than stored, and the field keeps the focus while it is open.
 func (a *App) paletteDialog(t theme.Tokens) {
 	rows := a.paletteRows()
-	if !a.palette.open {
+	if !(a.modal == modalPalette) {
 		return
 	}
 	if a.palette.index >= len(rows) {
@@ -212,7 +212,7 @@ func (a *App) paletteDialog(t theme.Tokens) {
 		a.invalidate()
 	}
 
-	ui.Dialog(a.bindBool(&a.palette.open), func(panel ui.Element) {
+	ui.Dialog(a.modalSignal(), func(panel ui.Element) {
 		ui.Column().Key("palette-panel").Style(style.Width(480), style.Gap(8), style.Padding(12), style.Radius(theme.RadiusWindow), style.Background(t.Surface), style.BorderWidth(1), style.BorderColor(t.Line), style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 40, Spread: 0, Color: style.RGBA(0, 0, 0, 0.22)})).Style(dialogTransition(150)).
 			Children(func() {
 				placeholder := i18n.T("palettePlaceholder")
