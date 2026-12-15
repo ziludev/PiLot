@@ -20,7 +20,7 @@ import { dirname, join } from "node:path";
 import { defineExtension, GenerationTask, hook } from "@earendil-works/pi-durable";
 import { config } from "./config.ts";
 import { log, logError } from "./log.ts";
-import { onTurnFinally, onTurnStart } from "./turn-lifecycle.ts";
+import { onTurnFinally } from "./turn-lifecycle.ts";
 
 const SKIP_DIRS = new Set([
   ".git",
@@ -68,20 +68,45 @@ function snapshotDir(now: Date, root = snapshotRoot()): string {
   return join(root, day, time);
 }
 
+/** Snapshot directories currently being written: the pruner must not delete them mid-copy. */
+const inFlightDirs = new Set<string>();
+
+/**
+ * Second-resolution names collide when two chats open a turn in the same second (or a turn runs
+ * long enough to start another): two walks would copy into one directory and overwrite each other.
+ * `mkdir` without `recursive` is the atomic claim — the loser takes the next suffix.
+ */
+async function claimSnapshotDir(base: string): Promise<string> {
+  await mkdir(dirname(base), { recursive: true });
+  for (let n = 1; n < 100; n += 1) {
+    const candidate = n === 1 ? base : `${base}-${n}`;
+    try {
+      await mkdir(candidate);
+      return candidate;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+  }
+  throw new Error(`no free snapshot directory for ${base}`);
+}
+
 export async function snapshotTree(
   source = config.workspace,
   now = new Date(),
   root = snapshotRoot(),
 ): Promise<Snapshot | undefined> {
   const started = Date.now();
-  const dir = snapshotDir(now, root);
+  let dir = snapshotDir(now, root);
   const state = { files: 0, bytes: 0, skipped: 0 };
   try {
-    await mkdir(dir, { recursive: true });
+    dir = await claimSnapshotDir(dir);
+    inFlightDirs.add(dir);
     await walk(source, dir, state);
   } catch (error) {
     logError("snapshot", "snapshot failed", { error: String(error) });
     return undefined;
+  } finally {
+    inFlightDirs.delete(dir);
   }
   return { dir, ...state, ms: Date.now() - started };
 }
@@ -154,11 +179,15 @@ export async function pruneSnapshots(
       // Kept days still get trimmed: newest first is what a restore wants anyway.
       const times = (await safeList(join(root, name)).catch(() => [])).sort().reverse();
       for (const stale of times.slice(Math.max(perDay, 1))) {
-        await rm(join(root, name, stale), { recursive: true, force: true });
+        const dir = join(root, name, stale);
+        if (inFlightDirs.has(dir)) continue;
+        // A concurrent prune (two snapshots finishing together) can make `rm` hit ENOTEMPTY;
+        // losing that race is fine — the other pruner is deleting the same tree.
+        await rm(dir, { recursive: true, force: true }).catch(() => undefined);
       }
       continue;
     }
-    await rm(join(root, name), { recursive: true, force: true });
+    await rm(join(root, name), { recursive: true, force: true }).catch(() => undefined);
   }
 }
 
@@ -166,10 +195,23 @@ export async function pruneSnapshots(
  * Once per turn per conversation, not once per request: tracked by `conversationId` so
  * concurrent turns across chats never suppress each other's snapshot. Fire-and-forget,
  * because a turn should never wait on disk before it can think.
+ *
+ * A turn is many generations, each with its own taskId, so `onTurnStart` fires on every LLM step
+ * and must NOT clear this — doing so snapshotted 3991 files on every step (411 copies on 12-15,
+ * 267 of them in one hour). Only the turn's end clears it; the timestamp guards the case where a
+ * turn never reports its end.
  */
-const activeTurns = new Set<number>();
-onTurnStart((conversationId) => activeTurns.delete(conversationId));
+const activeTurns = new Map<number, number>();
+const STALE_TURN_MS = 30 * 60_000;
 onTurnFinally((conversationId) => activeTurns.delete(conversationId));
+
+/** Exported for tests: has this conversation already taken the snapshot for its current turn? */
+export function claimTurnSnapshot(conversationId: number, now = Date.now()): boolean {
+  const since = activeTurns.get(conversationId);
+  if (since !== undefined && now - since < STALE_TURN_MS) return false;
+  activeTurns.set(conversationId, now);
+  return true;
+}
 
 export const snapshotExtension = defineExtension({
   name: "turn-snapshot",
@@ -177,8 +219,7 @@ export const snapshotExtension = defineExtension({
     hook(GenerationTask, {
       beforeRequest: (_request, api) => {
         const conversationId = api.conversationId as unknown as number;
-        if (activeTurns.has(conversationId)) return undefined;
-        activeTurns.add(conversationId);
+        if (!claimTurnSnapshot(conversationId)) return undefined;
         void snapshotTree()
           .then(async (snapshot) => {
             if (snapshot === undefined) return;

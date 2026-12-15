@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { latestSnapshot, pruneSnapshots, snapshotTree } from "../src/turn-snapshot.ts";
+import { claimTurnSnapshot, latestSnapshot, pruneSnapshots, snapshotTree } from "../src/turn-snapshot.ts";
+import { turnEnded } from "../src/turn-lifecycle.ts";
 
 /**
  * The turn snapshot is only worth anything if it is a real copy: a hardlink would be rewritten
@@ -108,4 +109,28 @@ test("a day window does not matter if one day alone fills the disk", async () =>
   assert.equal(existsSync(join(root, "2026-11-20/120000")), true);
   assert.equal(existsSync(join(root, "2026-11-20/100000")), false);
   assert.equal(existsSync(join(root, "2026-11-20/090000")), false);
+});
+
+test("two snapshots in the same second do not land in the same directory", async () => {
+  const { source, root } = fixture();
+  const now = new Date("2026-11-21T10:20:30Z");
+  const [a, b] = await Promise.all([snapshotTree(source, now, root), snapshotTree(source, now, root)]);
+  assert.ok(a !== undefined && b !== undefined);
+  assert.notEqual(a.dir, b.dir, "two walks into one directory overwrite each other");
+  assert.equal(readFileSync(join(a.dir, "notes.md"), "utf8"), "before");
+  assert.equal(readFileSync(join(b.dir, "notes.md"), "utf8"), "before");
+});
+
+test("a conversation snapshots once per turn, however many generations the turn has", async () => {
+  const cid = 8801;
+  assert.equal(claimTurnSnapshot(cid, 1_000), true);
+  assert.equal(claimTurnSnapshot(cid, 2_000), false, "the next LLM step of the same turn must not copy again");
+  turnEnded(cid);
+  assert.equal(claimTurnSnapshot(cid, 3_000), true, "the next turn snapshots again");
+  assert.equal(
+    claimTurnSnapshot(cid, 3_000 + 31 * 60_000),
+    true,
+    "a turn that never reported its end must not block snapshots forever",
+  );
+  turnEnded(cid);
 });
