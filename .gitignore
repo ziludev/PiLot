@@ -12,6 +12,7 @@ backups/
 
 mcp.json
 .DS_Store
+.env.bak-*
 
 .worktrees/
 client-go/build/

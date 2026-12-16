@@ -476,15 +476,18 @@ function rememberSenderMissing(openId: string): void {
 }
 
 /** The client the running bot uses; a name lookup must not build a second one per message. */
-let sharedClient: Lark.Client | undefined;
+let sharedClient: { client: Lark.Client; appId: string; appSecret: string } | undefined;
 
 export function setLarkClient(client: Lark.Client): void {
-  sharedClient = client;
+  sharedClient = { client, appId: config.feishu.appId, appSecret: config.feishu.appSecret };
 }
 
 export function larkClient(): Lark.Client {
-  sharedClient ??= new Lark.Client({ appId: config.feishu.appId, appSecret: config.feishu.appSecret });
-  return sharedClient;
+  const { appId, appSecret } = config.feishu;
+  if (sharedClient === undefined || sharedClient.appId !== appId || sharedClient.appSecret !== appSecret) {
+    sharedClient = { client: new Lark.Client({ appId, appSecret }), appId, appSecret };
+  }
+  return sharedClient.client;
 }
 
 /** 「王志坤（`ou_…`）」 when the scope is there, backticked open_id alone when it is not. */

@@ -25,21 +25,10 @@ const ASSEMBLY: Record<string, string[]> = {
   "harness.ts": [
     "cli.ts",
     "feishu-bridge.ts",
-    // Feishu modules are parts of the bridge assembly and need AgentRuntime types.
-    "feishu-card-actions.ts",
-    "feishu-commands.ts",
-    "feishu-delivery.ts",
-    "feishu-recovery.ts",
     "health.ts",
     "live.ts",
     "main.ts",
     "server.ts",
-    // Server route modules receive runtime/context via ServerRouteContext.
-    "server-admin.ts",
-    "server-chat.ts",
-    "server-context.ts",
-    "server-git.ts",
-    "server-ws.ts",
   ],
   "server.ts": ["main.ts"],
 };

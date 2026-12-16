@@ -50,7 +50,7 @@ import { saveTurnDetails, type TurnDetails } from "./details.ts";
 import { noteDecision, takeDecisions } from "./decisions.ts";
 
 import { doneVerdict, takeDone } from "./done.ts";
-import { turnEnded } from "./turn-lifecycle.ts";
+import { turnEnded, turnStarted } from "./turn-lifecycle.ts";
 import { adoptChatLevels, chatAccess, chatTopicOf, levelOf, ownerChatId, rememberOwnerChat, setChatLevel, setChatTurn, setIsolatedPolicy, setMemoryFrom, type ChatLevel } from "./access.ts";
 import { dropAllApprovals, registerApproval } from "./approvals.ts";
 
@@ -164,6 +164,14 @@ export {
 } from "./feishu-turn-queue.ts";
 
 import { isWithdrawnError } from "./feishu-live-card.ts";
+import {
+  createChatInfoCache,
+  createThreadReadGuard,
+  markFeishuDisconnected,
+  markFeishuNotReady,
+  markFeishuReady,
+  type FeishuStatus,
+} from "./feishu-state.ts";
 export {
   isWithdrawnError,
   PAINT_BACKOFF_MS,
@@ -251,21 +259,6 @@ function mentionFor(
 }
 
 /** Liveness of the long connection, so a deaf bot is visible instead of silent. */
-type FeishuStatus = {
-  ready: boolean;
-  /** Epoch ms of the last successful connect (or of process start). */
-  since: number;
-  /** Connect failures since start; a flapping link drops events while it is down. */
-  flaps: number;
-  /**
-   * The most recent failure stays on the record after the link is healthy again: a status that only
-   * ever shows the present cannot explain a lost message. `lastErrorAt` is when it happened, so the
-   * two read as history instead of current state.
-   */
-  lastError?: string;
-  lastErrorAt?: number;
-};
-
 /** One event forwarded by feishu-gw: the envelope's type, id and inner body. */
 export type GatewayEvent = {
   type: "message" | "card" | "event";
@@ -294,25 +287,34 @@ export async function handleGatewayEvent(payload: GatewayEvent): Promise<unknown
   return await gatewayIngress(payload);
 }
 
-const feishuStatus: FeishuStatus = { ready: false, since: Date.now(), flaps: 0 };
+const CHAT_INFO_TTL_MS = 24 * 60 * 60 * 1000;
+const CHAT_INFO_LIMIT = 500;
+const THREAD_UNSUPPORTED_TTL_MS = 24 * 60 * 60 * 1000;
+
+const feishuStatus: FeishuStatus = { ready: false, connectedAt: Date.now(), downSince: Date.now(), flaps: 0 };
 let feishuStarted = false;
 
-/**
- * One writer for the error pair, so a message never lands without the time it was recorded: on
- * 2026-12-07 the status read `ready: true` next to `lastError: "not connected"`, which looks like a
- * current failure and is the previous one — the age is what tells them apart.
- */
-function noteFeishuError(message: string): void {
-  feishuStatus.lastError = message;
-  feishuStatus.lastErrorAt = Date.now();
-}
-
 /** Snapshot for the client: how long the bot has been deaf, in ms (0 while connected). */
-export const getFeishuStatus = (): FeishuStatus & { started: boolean; downMs: number } => ({
-  ...feishuStatus,
-  started: feishuStarted,
-  downMs: feishuStatus.ready ? 0 : Date.now() - feishuStatus.since,
-});
+export const getFeishuStatus = (): {
+  ready: boolean;
+  since: number;
+  flaps: number;
+  lastError?: string;
+  lastErrorAt?: number;
+  started: boolean;
+  downMs: number;
+} => {
+  const { ready, connectedAt, downSince, flaps, lastError, lastErrorAt } = feishuStatus;
+  return {
+    ready,
+    since: ready ? connectedAt : downSince,
+    flaps,
+    ...(lastError === undefined ? {} : { lastError }),
+    ...(lastErrorAt === undefined ? {} : { lastErrorAt }),
+    started: feishuStarted,
+    downMs: ready ? 0 : Date.now() - downSince,
+  };
+};
 
 type FeishuBridge = {
   stop(): void;
@@ -344,10 +346,51 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
     })
     .catch((error: unknown) => logError("feishu", "could not read bot identity", error));
   /** Active live cards keyed by conversationId so approvals can show waiting status on the main card. */
-  const activeLiveCards = new Map<number, { setStatus(text: string): void; clearStatus(): void }>();
+  const activeLiveCards = new Map<
+    number,
+    { cardId: string; at: number; setStatus(text: string): void; clearStatus(): void }
+  >();
   const topicChats = new Map<string, boolean>();
+  /** Names fetched successfully, with the fetch time; failures are retried on the next message. */
+  const chatInfoCache = createChatInfoCache({
+    ttlMs: CHAT_INFO_TTL_MS,
+    limit: CHAT_INFO_LIMIT,
+    lookup: chatInfo,
+    store: async (chatId, info) => {
+      const meta = (await runtime.harness.snapshot(SurfaceMetaDoc, context).catch(() => undefined))?.surfaces[chatId];
+      topicChats.set(chatId, info.topic === true);
+      unknownThreadLogged.delete(chatId);
+      await updateSurfaceMeta(runtime.harness, context, chatId, {
+        ...(info.topic === undefined ? {} : { topic: info.topic }),
+        ...(info.chatType === undefined ? {} : { chatType: info.chatType }),
+        ...(info.name === undefined ? {} : { chatName: info.name }),
+        ...(info.owner === undefined ? {} : { chatOwner: info.owner }),
+        ...(info.members === undefined ? {} : { members: info.members }),
+        // A name the owner set (or an earlier title) is never overwritten; an empty one takes the
+        // group's own name, which reads better in the rail than a fragment of the first message.
+        ...(info.name !== undefined && (meta?.title === undefined || meta.title.length === 0)
+          ? { title: info.name }
+          : {}),
+      }).catch((error: unknown) => logError("feishu", "could not store the chat info", error));
+    },
+  });
+  const unknownThreadLogged = new Set<string>();
   const continuing = new Set<string>();
-  const feishuDelivery = createFeishuDelivery({ activeLiveCards, im, runtime, topicChats });
+  /** Resolve a chat's topic flag, fetching it on demand when the message path has not seen it yet. */
+  const threadForChat = async (chatId: string): Promise<boolean> => {
+    if (chatId.length > 0 && !topicChats.has(chatId)) {
+      await rememberChatInfo(chatId).catch((error: unknown) => logError("feishu", "could not fetch chat info", error));
+    }
+    if (!topicChats.has(chatId)) {
+      if (chatId.length > 0 && !unknownThreadLogged.has(chatId)) {
+        unknownThreadLogged.add(chatId);
+        log("feishu", "chat topic is unknown; replying without a thread", { chatId });
+      }
+      return false;
+    }
+    return topicChats.get(chatId) === true;
+  };
+  const feishuDelivery = createFeishuDelivery({ activeLiveCards, im, runtime, threadForChat });
   const { sendText, sendTextDirect, patchCardContent, patchCard, pingDone, deliverAnswer, replyCard, replyText, markWorking, settleMark, downloadResource, downloadImage, sendNotice, turnContextLabel, turnModelInfo, runRoutineTurn, sendHeld, liveCard } = feishuDelivery;
 
 
@@ -551,7 +594,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
    * ignored the first ask. One slot per chat; see `src/pending-ask.ts` for the expiry.
    */
   const pendingAsks = createPendingAsks<IncomingMessage>();
-  const feishuCardActions = createFeishuCardActions({ BOOT_ID, continuing, deliverAnswer, groupInstructions, handle, im, liveCard, patchCard, pendingAsks, pendingChatCards, pingDone, runtime, stopConversation, topicChats, turnContextLabel });
+  const feishuCardActions = createFeishuCardActions({ BOOT_ID, continuing, deliverAnswer, groupInstructions, handle, im, liveCard, patchCard, pendingAsks, pendingChatCards, pingDone, runtime, stopConversation, threadForChat, topicChats, turnContextLabel });
   const { renderAnswerBody, handleCardAction } = feishuCardActions;
 
   /**
@@ -679,8 +722,8 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
   }
 
   /** Replies in a topic group belong inside the topic, whoever started it. */
-  const threadFor = (message: NonNullable<IncomingMessage["message"]>): boolean =>
-    wantsThread(message, topicChats.get(message.chat_id ?? "") === true);
+  const threadFor = async (message: NonNullable<IncomingMessage["message"]>): Promise<boolean> =>
+    wantsThread(message, await threadForChat(message.chat_id ?? ""));
 
   /** Parent messages already checked for "was this a reply to us", keyed by message id. */
   const quotedFromUs = new Map<string, boolean>();
@@ -728,8 +771,8 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
       }
     }
     /** Command answers belong in the topic the command was typed in, not at the group's root. */
-    const say = (text: string): Promise<void> =>
-      replyText(message.message_id as string, text, { thread: threadFor(message) });
+    const say = async (text: string): Promise<void> =>
+      replyText(message.message_id as string, text, { thread: await threadFor(message) });
     const parsed = parseContent(message);
     const text = parsed.text;
     const owner = config.feishu.allowedSenderIds;
@@ -869,7 +912,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
     if (burst === undefined) return;
 
     log("feishu", "turn start", { chatId, conversationId: conversation.id, type: message.message_type, batched: burst.length });
-    const replyOptions = { thread: threadFor(message), mention: mentionFor(event, message) };
+    const replyOptions = { thread: await threadFor(message), mention: mentionFor(event, message) };
     const rawPrompt = (burst.length === 1 ? parsed.text : burst.map((entry) => entry.parsed.text).join(" / ")).trim();
     const convId = conversation.id as unknown as number;
     const contextLabel = await turnContextLabel(convId, chatId).catch(() => undefined);
@@ -908,7 +951,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
       await replyText(
         message.message_id,
         `卡片没建成功，这条${burst.length > 1 ? `（和后面 ${burst.length - 1} 条）` : ""}没跑，再发一次试试。`,
-        { thread: threadFor(message) },
+        { thread: await threadFor(message) },
       ).catch(() => {});
       return;
     }
@@ -919,7 +962,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
       chatId,
       conversationId: conversation.id as unknown as number,
       messageId: message.message_id,
-      thread: threadFor(message),
+      thread: await threadFor(message),
       chatType: message.chat_type,
     }).catch((error) =>
       logError("feishu", "could not record pending card", error),
@@ -1031,6 +1074,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
       const turnAgent = await conversation.agent(context).catch(() => undefined);
       const workDir = turnAgent?.cwd ?? config.workspace;
       const treeMark = await markTree(workDir).catch(() => undefined);
+      turnStarted(conversation.id as unknown as number);
       const submission = await conversation.submit(
         { type: "input", content: userContent, requestId },
         context,
@@ -1341,6 +1385,11 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
     }
   }
 
+/** Once-per-TTL chat metadata lookup; failures stay uncached so the next message retries. */
+function rememberChatInfo(chatId: string): Promise<void> {
+  return chatInfoCache.remember(chatId);
+}
+
 /** Feishu's own name for a chat, and whose it is. */
 async function chatInfo(
   chatId: string,
@@ -1370,36 +1419,9 @@ async function chatInfo(
   };
 }
 
-/** Names this process already asked for, so a busy group costs one API call, not one per message. */
-const chatNamesKnown = new Set<string>();
-
-/** Topic groups by chat id: known as soon as the chat's info is fetched once. */
-
-/** Once per chat: store Feishu's name (a title the owner set wins) and whose group it is. */
-async function rememberChatInfo(chatId: string): Promise<void> {
-  if (chatNamesKnown.has(chatId)) return;
-  chatNamesKnown.add(chatId);
-  const info = await chatInfo(chatId);
-  if (info === undefined) return;
-  const meta = (await runtime.harness.snapshot(SurfaceMetaDoc, context).catch(() => undefined))?.surfaces[chatId];
-  topicChats.set(chatId, info.topic === true);
-  await updateSurfaceMeta(runtime.harness, context, chatId, {
-    ...(info.topic === undefined ? {} : { topic: info.topic }),
-    ...(info.chatType === undefined ? {} : { chatType: info.chatType }),
-    ...(info.name === undefined ? {} : { chatName: info.name }),
-    ...(info.owner === undefined ? {} : { chatOwner: info.owner }),
-    ...(info.members === undefined ? {} : { members: info.members }),
-    // A name the owner set (or an earlier title) is never overwritten; an empty one takes the
-    // group's own name, which reads better in the rail than a fragment of the first message.
-    ...(info.name !== undefined && (meta?.title === undefined || meta.title.length === 0)
-      ? { title: info.name }
-      : {}),
-  }).catch((error: unknown) => logError("feishu", "could not store the chat info", error));
-}
-
   /** One quoted message by id; undefined when it cannot be read (deleted, no scope, gone). */
-  /** "unsupported" once the API tells us the app may not read group messages at all. */
-  let threadRead: "unknown" | "unsupported" = "unknown";
+  /** "unsupported" is retried after a TTL in case the app's scopes are fixed later. */
+  const threadRead = createThreadReadGuard(THREAD_UNSUPPORTED_TTL_MS);
   /** Newest create_time we have already shown the model, per thread, so a turn does not re-send them. */
   const threadSeen = new Map<string, number>();
 
@@ -1412,7 +1434,7 @@ async function rememberChatInfo(chatId: string): Promise<void> {
   ): Promise<string> {
     const threadId = message.thread_id ?? "";
     if (threadId.length === 0) return "";
-    if (threadRead === "unsupported") return "";
+    if (threadRead.blocked()) return "";
     // Not one of the five operations the gateway owns: this is a read-only history page for the
     // digest, and it stays on the SDK even in gateway mode.
     const response = await client.im.message
@@ -1429,7 +1451,7 @@ async function rememberChatInfo(chatId: string): Promise<void> {
         // Reading a group's messages needs its own scope; without it every turn would log the same
         // failure, so say it once and stop asking.
         if (JSON.stringify(error).includes("im:message.group_msg")) {
-          threadRead = "unsupported";
+          threadRead.markUnsupported();
           log("feishu", "cannot read topic history: the app is missing the im:message.group_msg scope", {});
         } else {
           logError("feishu", "could not read the topic", error);
@@ -1653,27 +1675,25 @@ async function rememberChatInfo(chatId: string): Promise<void> {
       healthy = health.connected === true;
       why = "网关在跑，但连不上飞书";
       const ready = health.ready === true;
-      if (ready && !feishuStatus.ready) feishuStatus.since = Date.now();
-      if (!ready && feishuStatus.ready) {
-        feishuStatus.flaps += 1;
-        feishuStatus.since = Date.now();
-      }
-      feishuStatus.ready = ready;
-      if (!healthy) noteFeishuError("feishu-gw is up but not connected to Feishu");
-      else if (!ready) noteFeishuError("feishu-gw connected, nothing received yet");
-      if ((health.dropped ?? 0) > 0) {
-        noteFeishuError(`feishu-gw dropped ${health.dropped} event(s)`);
+      if (ready) {
+        markFeishuReady(feishuStatus);
+        if ((health.dropped ?? 0) > 0) {
+          log("feishu", "feishu-gw reported dropped events", { dropped: health.dropped });
+        }
+      } else {
+        const message = !healthy
+          ? "feishu-gw is up but not connected to Feishu"
+          : "feishu-gw connected, nothing received yet";
+        markFeishuNotReady(feishuStatus, (health.dropped ?? 0) > 0 ? `feishu-gw dropped ${health.dropped} event(s)` : message);
       }
     } catch (error) {
       why = `网关进程没应答（${endpoint.url}）`;
-      if (feishuStatus.ready) feishuStatus.since = Date.now();
-      feishuStatus.ready = false;
-      noteFeishuError((error as Error)?.message ?? String(error));
+      markFeishuDisconnected(feishuStatus, (error as Error)?.message ?? String(error));
     }
     const step = gatewayWatchStep(watch, healthy, Date.now());
     watch = step.state;
     if (step.act === "alert") {
-      const minutes = Math.max(1, Math.round((Date.now() - feishuStatus.since) / 60_000));
+      const minutes = Math.max(1, Math.round((Date.now() - feishuStatus.downSince) / 60_000));
       logError("feishu", `feishu-gw not ready for ${minutes}min (${why})`, undefined);
       const outcome = await kickGateway().catch((error: unknown) => `kickstart failed: ${String(error)}`);
       log("feishu", `gateway restart attempted: ${outcome}`);
@@ -1711,6 +1731,7 @@ async function rememberChatInfo(chatId: string): Promise<void> {
       dropAllApprovals();
       stopTransport();
       clearInterval(outboxTimer);
+      feishuStarted = false;
       gatewayIngress = undefined;
       setNotifier(undefined);
       setTurnStarter(undefined);

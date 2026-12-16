@@ -1,12 +1,12 @@
 import { config } from "./config.ts";
-import { context, type AgentRuntime } from "./harness.ts";
+import { context, type AgentRuntime } from "./runtime-types.ts";
 import { composeAnswer, type AnswerBlock } from "./answer.ts";
 import { log, logError } from "./log.ts";
 import { record } from "./audit.ts";
 import { attachSubmission, claimForDelivery, clearCardPending, markCardPending } from "./cards.ts";
 import { lookupMessage } from "./threads.ts";
 import { readTurnDetails } from "./details.ts";
-import { turnEnded } from "./turn-lifecycle.ts";
+import { turnEnded, turnStarted } from "./turn-lifecycle.ts";
 import { chatAccess, chatTopicOf, levelOf, setChatLevel, setChatTurn, setIsolatedPolicy, type ChatLevel } from "./access.ts";
 import { getApproval, pendingCount, resolveApproval } from "./approvals.ts";
 import { BLANKET } from "./grants.ts";
@@ -14,10 +14,11 @@ import { addChatNote } from "./memory.ts";
 import { continueButton, formMemo, verdictHeader, card, shouldPingDone, renderDetails } from "./feishu-card-builder.ts";
 import { type CardAction, isOwnerOperator } from "./feishu-parsing.ts";
 import { enqueueTurn } from "./feishu-turn-queue.ts";
+import { withKeyedOnce } from "./feishu-state.ts";
 import type { FeishuDelivery } from "./feishu-delivery.ts";
 import type { PendingAsks } from "./pending-ask.ts";
 import type { IncomingMessage } from "./feishu-parsing.ts";
-import type { AgentRuntime as Runtime } from "./harness.ts";
+import type { AgentRuntime as Runtime } from "./runtime-types.ts";
 import type { FeishuIm } from "./feishu-gw.ts";
 
 export interface FeishuCardActionsDeps {
@@ -38,6 +39,7 @@ export interface FeishuCardActionsDeps {
     conversationId: number,
     options?: { all?: boolean },
   ) => Promise<{ cancelled: number; aborted: boolean }>;
+  threadForChat?: (chatId: string) => Promise<boolean>;
   topicChats: Map<string, boolean>;
   turnContextLabel: FeishuDelivery["turnContextLabel"];
 }
@@ -58,6 +60,7 @@ export function createFeishuCardActions({
   pingDone,
   runtime,
   stopConversation,
+  threadForChat,
   topicChats,
   turnContextLabel,
 }: FeishuCardActionsDeps) {
@@ -72,8 +75,10 @@ export function createFeishuCardActions({
   }
 
   async function continueFromCard(chatId: string, cardId: string, messageId: string): Promise<void> {
-    if (continuing.has(cardId)) return;
-    continuing.add(cardId);
+    await withKeyedOnce(continuing, cardId, () => runContinueFromCard(chatId, cardId, messageId));
+  }
+
+  async function runContinueFromCard(chatId: string, cardId: string, messageId: string): Promise<void> {
     const startedAt = Date.now();
     let card: ReturnType<typeof liveCard> | undefined;
     const requestId = `continue-card:${cardId}:${startedAt}`;
@@ -86,7 +91,9 @@ export function createFeishuCardActions({
         hit === undefined ? undefined : await runtime.harness.conversation(hit.conversationId as never, context);
       const conversation = indexed ?? (await runtime.conversationFor(chatId));
       const threads = await runtime.threads().catch(() => ({} as Record<string, { key?: string }>));
-      const inThread = topicChats.get(chatId) === true || threads[String(conversation.id)] !== undefined;
+      const inThread =
+        (threadForChat === undefined ? topicChats.get(chatId) === true : await threadForChat(chatId)) ||
+        threads[String(conversation.id)] !== undefined;
       await markCardPending(runtime.harness, context, requestId, {
         cardId,
         chatId,
@@ -131,6 +138,7 @@ export function createFeishuCardActions({
       card = liveCard(conversation, cardId, "", startedAt, subtitle);
       card.stall(300_000);
       await card.start();
+      turnStarted(conversation.id as unknown as number);
       const submission = await conversation.submit(
         { type: "continue", requestId },
         context,
@@ -238,9 +246,12 @@ export function createFeishuCardActions({
     } finally {
       // An error still has to stop the clock: a live card keeps patching and would paint over
       // the failure answer a moment after it lands.
-      await card?.finish();
+      try {
+        await card?.finish();
+      } catch (error) {
+        logError("feishu", "card continue finish failed", error);
+      }
       if (ownsPending) await clearCardPending(runtime.harness, context, requestId).catch(() => {});
-      continuing.delete(cardId);
     }
   }
 

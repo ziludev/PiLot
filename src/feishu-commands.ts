@@ -1,5 +1,5 @@
 import { config } from "./config.ts";
-import { context } from "./harness.ts";
+import { context } from "./runtime-types.ts";
 import { runInFlight } from "./live.ts";
 import { log, logError } from "./log.ts";
 import { collectKetchup, formatKetchup } from "./ketchup.ts";
@@ -10,7 +10,7 @@ import { SurfaceMetaDoc } from "./surface-meta.ts";
 import { setChatLevel, setChatTopic, proactiveOf, setProactive } from "./access.ts";
 import { addChatNote, chatNotes, clearChatNotes, removeChatNote } from "./memory.ts";
 import { parseSteer, parseModelCommand, resolveModelPick, pickModelChoices, speakerTag, senderName } from "./feishu-parsing.ts";
-import type { AgentRuntime } from "./harness.ts";
+import type { AgentRuntime } from "./runtime-types.ts";
 import type { FeishuDelivery } from "./feishu-delivery.ts";
 import type { IncomingMessage, ParsedContent } from "./feishu-parsing.ts";
 import type { UserContent } from "./feishu-turn-queue.ts";
@@ -53,7 +53,7 @@ export interface CommandDeps {
     conversationId: number,
     options?: { all?: boolean },
   ) => Promise<{ cancelled: number; aborted: boolean }>;
-  threadFor: (message: NonNullable<IncomingMessage["message"]>) => boolean;
+  threadFor: (message: NonNullable<IncomingMessage["message"]>) => Promise<boolean>;
   threadKey?: string;
 }
 
@@ -239,7 +239,7 @@ export async function runCommands({
 
     if (/^\/(help|帮助)$/i.test(command)) {
       await replyCard(message.message_id, HELP, "💡 命令一览", {
-        thread: threadFor(message),
+        thread: await threadFor(message),
         mention: mentionFor(event, message),
       });
       return true;
@@ -279,7 +279,7 @@ export async function runCommands({
       }
       const digest = await collectKetchup(runtime.harness, context);
       await replyCard(message.message_id, formatKetchup(digest), "📋 回顾", {
-        thread: threadFor(message),
+        thread: await threadFor(message),
         mention: mentionFor(event, message),
       });
       return true;
@@ -291,7 +291,7 @@ export async function runCommands({
       }
       const body = await collectDigest(runtime.harness, context);
       await replyCard(message.message_id, body, "🌅 早报", {
-        thread: threadFor(message),
+        thread: await threadFor(message),
         mention: mentionFor(event, message),
       });
       return true;
@@ -334,7 +334,7 @@ export async function runCommands({
           lines.join("\n"),
           "🤖 模型",
           {
-            thread: threadFor(message),
+            thread: await threadFor(message),
             mention: mentionFor(event, message),
             buttons: picks.map((entry) => ({
               // The gateway routes by prefix (auto/, sitin-deepseek/, sitin-glm/) and the same model
@@ -451,7 +451,7 @@ export async function runCommands({
           message.message_id,
           `当前仓库：${projects.find((p) => p.id === currentId)?.name ?? "workspace"}\n\n${lines.join("\n")}\n\n切换：\`/project ${projects[0]?.name ?? "名字"}\``,
           "📦 项目",
-          { thread: threadFor(message), mention: mentionFor(event, message) },
+          { thread: await threadFor(message), mention: mentionFor(event, message) },
         );
         return true;
       }
@@ -483,7 +483,7 @@ export async function runCommands({
                 .map((note, index: number) => `${index + 1}. ${note.text}`)
                 .join("\n")}\n\n\`/memo add 内容\` · \`/memo del 序号\` · \`/memo clear\``;
         await replyCard(message.message_id, body, "📌 本群记忆", {
-          thread: threadFor(message),
+          thread: await threadFor(message),
           mention: mentionFor(event, message),
         });
         return true;

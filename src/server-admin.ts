@@ -1,6 +1,6 @@
 
 
-import { ChatsToken } from "./harness.ts";
+import { ChatsToken } from "./runtime-types.ts";
 import { handleGatewayEvent } from "./feishu.ts";
 import { log, logError } from "./log.ts";
 import { config } from "./config.ts";

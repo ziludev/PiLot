@@ -14,20 +14,20 @@
 
 | # | 状态 | 位置 | 没有守卫的跃迁 | 用户看到什么 | 状态 |
 |---|---|---|---|---|---|
-| 1 | `topicChats` | 4277 | 查询失败 → 与"普通群"不可区分 | 话题群里回复开新话题 / 落到主聊天 | 待修 |
-| 2 | `continuing` | 2880 | `finish()` 抛错 → 该卡永久占用 | 点「继续」没反应（到重启为止） | 待修 |
-| 3 | `feishuStatus.lastError` | 1767 | 恢复连接时不写 `undefined` | 已连上，`/api/state` 仍报旧错误 | 待定语义 |
-| 4 | `feishuStatus.since` | 1758 | 一个字段两种含义（连上 / 断开） | 状态页里"断了多久"与 flaps 口径混用 | 待修 |
-| 5 | `senderNamesMissing` | 1622 | 未命中永久缓存，无 TTL | 改名或补 scope 后仍显示 open_id 前缀 | 待修 |
-| 6 | `threadRead = "unsupported"` | 4317 | 一次置位，永不回退 | 补了 scope 也不读话题历史，重启才恢复 | 待修 |
-| 7 | `chatNamesKnown` | 4274 | 先标记后拉取，失败也标记 | 群名永远不补 | 待修 |
-| 8 | `feishuStarted` | 1805 | 只写 `true`，stop 不写回 | 停了仍显示已启动 | 待修 |
-| 9 | `activeLiveCards` | 2579 | 同会话新卡覆盖旧卡，旧卡 finish 不删 | 审批"等待确认"写到已结束的卡上 | 待修 |
+| 1 | `topicChats` | 4277 | 查询失败 → 与"普通群"不可区分 | 话题群里回复开新话题 / 落到主聊天 | 已修 |
+| 2 | `continuing` | 2880 | `finish()` 抛错 → 该卡永久占用 | 点「继续」没反应（到重启为止） | 已修 |
+| 3 | `feishuStatus.lastError` | 1767 | 恢复连接时不写 `undefined` | 已连上，`/api/state` 仍报旧错误 | 已修 |
+| 4 | `feishuStatus.since` | 1758 | 一个字段两种含义（连上 / 断开） | 状态页里"断了多久"与 flaps 口径混用 | 已修 |
+| 5 | `senderNamesMissing` | 1622 | 未命中永久缓存，无 TTL | 改名或补 scope 后仍显示 open_id 前缀 | 已修 |
+| 6 | `threadRead = "unsupported"` | 4317 | 一次置位，永不回退 | 补了 scope 也不读话题历史，重启才恢复 | 已修 |
+| 7 | `chatNamesKnown` | 4274 | 先标记后拉取，失败也标记 | 群名永远不补 | 已修 |
+| 8 | `feishuStarted` | 1805 | 只写 `true`，stop 不写回 | 停了仍显示已启动 | 已修 |
+| 9 | `activeLiveCards` | 2579 | 同会话新卡覆盖旧卡，旧卡 finish 不删 | 审批"等待确认"写到已结束的卡上 | 已修 |
 | 10 | `bursts` | 1032 | 纯内存，无持久化 | 窗口内重启，已合并的消息静默丢失 | 记录 |
-| 11 | `patchQueues` | 173 | 清理依赖 promise settle | 一个 patch 不返回 → 同卡后续 patch 永久排队 | UNKNOWN |
+| 11 | `patchQueues` | 173 | 清理依赖 promise settle | 一个 patch 不返回 → 同卡后续 patch 永久排队 | 已修 |
 | 12 | `turnQueues.waiting` | 1085 | 取消只是标志位，靠调用方检查 | 调用方漏检 → 取消的消息照跑 | 已守（2 处） |
 | 13 | `quotedCache` | 1447 | 过期项读时不删，只按插入顺序淘汰 | 无用户可见影响，占额度 | 可接受 |
-| 14 | `sharedClient` | 1625 | 配置变更后不重建 | 改凭据后仍用旧 client 直到重启 | 待修（低） |
+| 14 | `sharedClient` | 1625 | 配置变更后不重建 | 改凭据后仍用旧 client 直到重启 | 已修 |
 
 ---
 

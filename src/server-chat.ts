@@ -1,6 +1,6 @@
 
 import { type EntryId } from "@earendil-works/pi-durable";
-import { ChatsToken } from "./harness.ts";
+import { ChatsToken } from "./runtime-types.ts";
 import { getFeishuStatus, stopConversation } from "./feishu.ts";
 import { startTurn } from "./channel.ts";
 import { log, logError } from "./log.ts";
@@ -27,7 +27,7 @@ import { topicTitle, type ThreadInfo } from "./threads.ts";
 
 import { buildEntry, buildSurface, cacheSummary } from "./wire.ts";
 import { taskTitle } from "./task-title.ts";
-import { turnEnded } from "./turn-lifecycle.ts";
+import { turnEnded, turnStarted } from "./turn-lifecycle.ts";
 import { conversationIdOf, entryText, readJson, reply } from "./http-util.ts";
 import type { ServerRouteContext } from "./server-context.ts";
 
@@ -235,10 +235,18 @@ if (req.method === "POST" && path === "/api/submit") {
   // The client sends one id per user action: a retried POST then returns the submission it
   // already created instead of writing a second one (pi-durable dedupes on requestId).
   const requestId = typeof body["requestId"] === "string" ? body["requestId"].trim().slice(0, 64) : "";
-  const submission = await conversation.submit(
-    { type: "input", content, whenBusy, ...(requestId.length > 0 ? { requestId } : {}) },
-    context,
-  );
+  const conversationIdNum = conversation.id as unknown as number;
+  turnStarted(conversationIdNum);
+  let submission: Awaited<ReturnType<typeof conversation.submit>>;
+  try {
+    submission = await conversation.submit(
+      { type: "input", content, whenBusy, ...(requestId.length > 0 ? { requestId } : {}) },
+      context,
+    );
+  } catch (error) {
+    turnEnded(conversationIdNum);
+    throw error;
+  }
   // The CLI has no reliable way to know when a run ended otherwise; let it wait
   // here rather than poll the view for a busy/idle transition it can miss.
   if (body["wait"] === true) {
@@ -255,9 +263,13 @@ if (req.method === "POST" && path === "/api/submit") {
         answer,
       });
     } finally {
-      turnEnded(conversation.id as unknown as number);
+      turnEnded(conversationIdNum);
     }
   }
+  void submission.wait(context).then(
+    () => turnEnded(conversationIdNum),
+    () => turnEnded(conversationIdNum),
+  );
   return reply(res, 200, { submissionId: submission.id as unknown as number });
 }
 if (req.method === "POST" && (path === "/api/hook" || path.startsWith("/api/hook/"))) {

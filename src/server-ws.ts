@@ -1,7 +1,7 @@
 import type { Server } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { Conversation } from "@earendil-works/pi-durable";
-import { type context as HarnessContext } from "./harness.ts";
+import { type context as HarnessContext } from "./runtime-types.ts";
 import { bearer, tokenMatches } from "./http-util.ts";
 import { log, logError } from "./log.ts";
 

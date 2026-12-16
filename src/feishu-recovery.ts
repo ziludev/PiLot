@@ -1,5 +1,5 @@
 import { config } from "./config.ts";
-import { context } from "./harness.ts";
+import { context } from "./runtime-types.ts";
 import { log, logError } from "./log.ts";
 import { note } from "./notes.ts";
 import { claimForDelivery, clearCardPending, noteCardAttempt, leftoverCards } from "./cards.ts";
@@ -8,7 +8,7 @@ import { turnEnded } from "./turn-lifecycle.ts";
 import { WORKING_HEADER, CARD_BRAND, verdictHeader, standaloneHeader, shouldPingDone, clock, duration } from "./feishu-card-builder.ts";
 import type { FeishuDelivery } from "./feishu-delivery.ts";
 import type { FeishuCardActions } from "./feishu-card-actions.ts";
-import type { AgentRuntime } from "./harness.ts";
+import type { AgentRuntime } from "./runtime-types.ts";
 
 export interface FeishuRecoveryDeps {
   BOOT_ID: string;

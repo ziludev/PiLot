@@ -1,6 +1,6 @@
 
 
-import { ChatsToken } from "./harness.ts";
+import { ChatsToken } from "./runtime-types.ts";
 
 import { log } from "./log.ts";
 import { config } from "./config.ts";

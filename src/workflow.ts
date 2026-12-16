@@ -21,7 +21,8 @@ import { appendRule } from "./rules.ts";
 const ROUND_LIMIT = 3;
 
 /** How many merge requests to object to in one turn, so a block does not loop. */
-const blockedThisTurn = new Map<string, number>();
+const BLOCKED_STALE_MS = 30 * 60_000;
+const blockedThisTurn = new Map<string, { count: number; at: number }>();
 
 function clearBlockedTurn(conversationId: number): void {
   blockedThisTurn.delete(String(conversationId));
@@ -94,9 +95,12 @@ export const workflowExtension = defineExtension({
         if (report === undefined) return undefined;
         const refusal = reviewCapRefusal(report);
         if (refusal === undefined) return undefined;
-        const seen = blockedThisTurn.get(String(conversationId)) ?? 0;
+        const now = Date.now();
+        const key = String(conversationId);
+        const previous = blockedThisTurn.get(key);
+        const seen = previous !== undefined && now - previous.at < BLOCKED_STALE_MS ? previous.count : 0;
         if (seen >= 2) return undefined;
-        blockedThisTurn.set(String(conversationId), seen + 1);
+        blockedThisTurn.set(key, { count: seen + 1, at: now });
         log("workflow", "merge blocked by review cap", { conversationId, rounds: report.rounds });
         // Same refusal next turn otherwise: the cap is about this branch, so the rule names it.
         appendRule({

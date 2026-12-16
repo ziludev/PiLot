@@ -4,7 +4,7 @@ import { basename, join } from "node:path";
 import { config } from "./config.ts";
 import { markTree, touchedSince } from "./changes.ts";
 import { retryTransient } from "./feishu-gw.ts";
-import { context, type AgentRuntime } from "./harness.ts";
+import { context, type AgentRuntime } from "./runtime-types.ts";
 import type { FeishuIm } from "./feishu-gw.ts";
 import { watchLive, type LiveSnapshot } from "./live.ts";
 import { advance, stepCount, type Trail } from "./steps.ts";
@@ -20,7 +20,7 @@ import { type TurnDetails } from "./details.ts";
 import { takeDecisions } from "./decisions.ts";
 import { callHints, stageLine, subAgentStagesSince } from "./activity.ts";
 import { doneVerdict, takeDone } from "./done.ts";
-import { turnEnded } from "./turn-lifecycle.ts";
+import { turnEnded, turnStarted } from "./turn-lifecycle.ts";
 import { proactiveOf, type ProactiveMode } from "./access.ts";
 import { sniff } from "./feishu-metadata.ts";
 import { type CardButton, type CardHeaderTag, type CardHeader, type CardExtras, WORKING_HEADER, CARD_BRAND, shortModelLabel, verdictHeader, REACTION_WORKING, REACTION_DONE, stopReason, stripInlineCode, card, splitAnswerForCards, inQuietHours, shouldPingDone, noticeHeader } from "./feishu-card-builder.ts";
@@ -29,15 +29,15 @@ import { enqueueTurn } from "./feishu-turn-queue.ts";
 import { isWithdrawnError, patchBackoffMs, serializePatch, renderLive, patchRetryDelay } from "./feishu-live-card.ts";
 
 export interface FeishuDeliveryDeps {
-  activeLiveCards: Map<number, { setStatus(text: string): void; clearStatus(): void }>;
+  activeLiveCards: Map<number, { cardId: string; at: number; setStatus(text: string): void; clearStatus(): void }>;
   im: FeishuIm;
   runtime: AgentRuntime;
-  topicChats: Map<string, boolean>;
+  threadForChat: (chatId: string) => Promise<boolean>;
 }
 
 export type FeishuDelivery = ReturnType<typeof createFeishuDelivery>;
 
-export function createFeishuDelivery({ activeLiveCards, im, runtime, topicChats }: FeishuDeliveryDeps) {
+export function createFeishuDelivery({ activeLiveCards, im, runtime, threadForChat }: FeishuDeliveryDeps) {
   async function sendText(chatId: string, text: string): Promise<void> {
     await im.message.create({
       params: { receive_id_type: "chat_id" },
@@ -610,6 +610,7 @@ header?: CardHeader,
       const turnAgent = await conversation.agent(context).catch(() => undefined);
       const workDir = turnAgent?.cwd ?? config.workspace;
       const treeMark = await markTree(workDir).catch(() => undefined);
+      turnStarted(conversation.id as unknown as number);
       const submission = await conversation.submit({ type: "input", content: instruction, requestId: key }, context);
       await card.start();
       const settled = await submission.wait(context);
@@ -680,11 +681,11 @@ header?: CardHeader,
         );
         if (claim?.met === false) {
           await pingDone(chatId, cardId, `⚠️ 定时任务目标未达成 · ${seconds}s`, {
-            thread: topicChats.get(chatId) === true,
+            thread: await threadForChat(chatId),
           });
         } else if (shouldPingDone(config.feishu.donePingSeconds, seconds * 1000)) {
           await pingDone(chatId, cardId, `✅ 定时任务跑完了 · ${seconds}s`, {
-            thread: topicChats.get(chatId) === true,
+            thread: await threadForChat(chatId),
           });
         }
         return true;
@@ -706,7 +707,7 @@ header?: CardHeader,
         { callout: "orange-50" },
       );
       await pingDone(chatId, cardId, `⚠️ 定时任务没跑完（${stopReason(settled.reason)}） · ${seconds}s`, {
-        thread: topicChats.get(chatId) === true,
+        thread: await threadForChat(chatId),
       });
       return false;
     } catch (error) {
@@ -726,7 +727,7 @@ header?: CardHeader,
         { callout: "red-50" },
       ).catch(() => undefined);
       await pingDone(chatId, cardId, `❌ 定时任务失败：${(error as Error)?.message ?? String(error)}`.slice(0, 140), {
-        thread: topicChats.get(chatId) === true,
+        thread: await threadForChat(chatId),
       });
       return false;
     } finally {
@@ -938,7 +939,7 @@ header?: CardHeader,
     return {
       /** Open the tap: steps land as they happen, and the clock ticks even when nothing does. */
       async start(): Promise<void> {
-        activeLiveCards.set(conversationIdNum, controls);
+        activeLiveCards.set(conversationIdNum, { cardId, at: Date.now(), ...controls });
         watcher = await watchLive(conversation, (live) => {
           if (phase !== "live") return;
           last = live;
@@ -966,7 +967,7 @@ header?: CardHeader,
         if (finished) return;
         finished = true;
         phase = "delivering";
-        if (activeLiveCards.get(conversationIdNum) === controls) activeLiveCards.delete(conversationIdNum);
+        if (activeLiveCards.get(conversationIdNum)?.cardId === cardId) activeLiveCards.delete(conversationIdNum);
         if (timer !== undefined) clearInterval(timer);
         if (watchdog !== undefined) clearTimeout(watchdog);
         if (pendingFrame !== undefined) clearTimeout(pendingFrame);
