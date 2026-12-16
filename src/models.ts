@@ -78,9 +78,35 @@ export function toModel(entry: GatewayModel, baseUrl: string) {
   };
 }
 
-/** Used when the gateway cannot be reached at boot, so an offline start still knows one model. */
-function fallback(modelId: string, baseUrl: string) {
-  return toModel({ id: modelId, context_length: DEFAULT_CONTEXT, max_output_tokens: DEFAULT_MAX_TOKENS }, baseUrl);
+/** Used when the gateway did not list the configured model (offline, custom route prefix, or renamed). */
+export function fallbackModel(modelId: string, baseUrl: string, discovered: readonly GatewayModel[] = []) {
+  const leaf = modelId.split("/").pop();
+  const matches =
+    leaf !== undefined && leaf.length > 0
+      ? discovered.filter((entry) => entry.id.split("/").pop() === leaf)
+      : [];
+  const inherited =
+    matches.find((entry) => !entry.id.startsWith("auto/") && !entry.id.startsWith("group/")) ?? matches[0];
+  if (inherited !== undefined) {
+    return toModel(
+      {
+        ...inherited,
+        id: modelId,
+        display_name: inherited.display_name ?? modelId,
+        modalities: inherited.modalities ?? { input: ["text", "image"] },
+      },
+      baseUrl,
+    );
+  }
+  return toModel(
+    {
+      id: modelId,
+      context_length: DEFAULT_CONTEXT,
+      max_output_tokens: DEFAULT_MAX_TOKENS,
+      modalities: { input: ["text", "image"] },
+    },
+    baseUrl,
+  );
 }
 
 async function discover(baseUrl: string, apiKey: string): Promise<GatewayModel[]> {
@@ -107,7 +133,7 @@ async function magpieProvider() {
   const models = discovered.map((entry) => toModel(entry, baseUrl));
   // The configured model must exist even when the gateway did not list it (offline, renamed).
   if (!models.some((entry) => entry.id === config.model.modelId)) {
-    models.push(fallback(config.model.modelId, baseUrl));
+    models.push(fallbackModel(config.model.modelId, baseUrl, discovered));
   }
   log("models", "magpie models", { count: models.length, configured: config.model.modelId });
   return createProvider({

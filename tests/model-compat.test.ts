@@ -10,7 +10,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
-import { toModel } from "../src/models.ts";
+import { fallbackModel, toModel } from "../src/models.ts";
 
 const gatewayEntry = {
   id: "deepseek/deepseek-flash",
@@ -34,4 +34,28 @@ test("off stays selectable, so a turn can actually turn thinking off", () => {
 test("a model the gateway does not describe still gets the spelling", () => {
   const model = toModel({ id: "vendor/unknown" }, "http://127.0.0.1:3425/v1");
   assert.equal(model.compat.thinkingFormat, "deepseek");
+});
+
+test("an unlisted custom-prefix model inherits modalities and capabilities from a matching gateway model", () => {
+  const model = fallbackModel("new-sitin-deepseek/deepseek-flash", "http://127.0.0.1:3425/v1", [
+    {
+      id: "auto/deepseek-flash",
+      display_name: "Auto Flash",
+      modalities: { input: ["text"] },
+      reasoning: false,
+    },
+    {
+      ...gatewayEntry,
+      modalities: { input: ["text", "image"] },
+    },
+  ]);
+  assert.equal(model.id, "new-sitin-deepseek/deepseek-flash");
+  assert.deepEqual(model.input, ["text", "image"]);
+  assert.equal(model.reasoning, true);
+  assert.ok(getSupportedThinkingLevels(model).includes("high"));
+});
+
+test("an offline fallback model still allows image input instead of stripping images silently", () => {
+  const model = fallbackModel("custom/vision-model", "http://127.0.0.1:3425/v1", []);
+  assert.deepEqual(model.input, ["text", "image"]);
 });
