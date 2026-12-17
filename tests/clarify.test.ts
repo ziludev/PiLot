@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  CLARIFY_INPUT,
   MAX_OPTION_CHARS,
   MAX_OPTIONS,
   MAX_QUESTION_CHARS,
@@ -8,8 +9,11 @@ import {
   clarifyButtons,
   clarifyExtension,
   normalizeClarify,
+  rememberClarifyCard,
   settledClarifyCard,
   takeClarify,
+  takeClarifyCard,
+  takePendingClarify,
 } from "../src/clarify.ts";
 import { turnEnded } from "../src/turn-lifecycle.ts";
 import { card } from "../src/feishu-card-builder.ts";
@@ -153,4 +157,44 @@ test("long clarify buttons stack full-width with explicit hover_tips instead of 
     tag: "plain_text",
     content: "看今天视频计费改动（MR/方案）",
   });
+});
+
+test("clarify card offers a free-text box in its own form, leaving option buttons stateless", () => {
+  const buttons = clarifyButtons("oc_1", ["线上具体用户/订单扣费异常", "看今天视频计费改动（MR/方案）"], { question: "查哪个环境？", replyTo: "om_9" });
+  const built = card("查哪个环境？", undefined, buttons, undefined, undefined, { freeInput: CLARIFY_INPUT }) as unknown as {
+    body: { elements: Array<Record<string, unknown>> };
+  };
+  const form = built.body.elements.find((el) => el["tag"] === "form");
+  assert.ok(form !== undefined);
+  const inner = form["elements"] as Array<Record<string, unknown>>;
+  const input = inner.find((el) => el["tag"] === "input");
+  assert.deepEqual({ name: input?.["name"], max: input?.["max_length"] }, { name: "clarify_reply", max: 500 });
+  const submit = inner.find((el) => el["tag"] === "button");
+  assert.equal(submit?.["name"], "clarify-free_0");
+  assert.equal(submit?.["form_action_type"], "submit");
+  // The two option buttons stay outside the form with their values intact.
+  const optionButtons = built.body.elements.filter((el) => el["tag"] === "button");
+  assert.equal(optionButtons.length, 2);
+  assert.equal((optionButtons[0]?.["value"] as Record<string, unknown>)["kind"], "clarify");
+});
+
+test("a typed answer freezes the clarify card with the typed text highlighted", () => {
+  const frozen = settledClarifyCard("查哪个环境？", ["看线上", "看测试"], "先看 staging 再看 prod") as {
+    body: { elements: Array<Record<string, unknown>> };
+  };
+  const buttons = frozen.body.elements.filter((el) => el["tag"] === "button");
+  assert.equal(buttons.length, 3);
+  assert.equal(buttons[2]?.["type"], "primary");
+  assert.equal(buttons[2]?.["disabled"], true);
+  assert.deepEqual(buttons[2]?.["text"], { tag: "plain_text", content: "先看 staging 再看 prod" });
+});
+
+test("clarify card context is keyed per card and per chat for stale-card settlement", () => {
+  rememberClarifyCard("om_card", { chatId: "oc_9", question: "查哪个？", options: ["A", "B"], messageId: "om_q" });
+  const pending = takePendingClarify("oc_9");
+  assert.deepEqual(pending, { cardId: "om_card", question: "查哪个？", options: ["A", "B"] });
+  assert.equal(takePendingClarify("oc_9"), undefined);
+  const ctx = takeClarifyCard("om_card");
+  assert.equal(ctx?.chatId, "oc_9");
+  assert.equal(takeClarifyCard("om_card"), undefined);
 });

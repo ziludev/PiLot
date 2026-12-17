@@ -57,6 +57,12 @@ export type CardExtras = {
    * form submits it, so the buttons move into the form when this is set.
    */
   memo?: { name: string; placeholder: string; maxLength: number };
+  /**
+   * A text box with its own submit button, kept outside the option buttons' way (an ask_clarify card
+   * is answered by typing as well as by tapping). Feishu drops a form button's `value`, so the
+   * submit kind rides in the button's `name` (`<submitKind>_0`).
+   */
+  freeInput?: { name: string; placeholder: string; maxLength: number; submitLabel: string; submitKind: string };
 };
 
 /**
@@ -632,6 +638,31 @@ export function card(
               },
         );
       }
+    }
+    if (cardExtras?.freeInput !== undefined) {
+      const input = cardExtras.freeInput;
+      elements.push({
+        tag: "form",
+        // Feishu refuses a form whose name repeats a field name.
+        name: `${input.name}_form`,
+        elements: [
+          {
+            tag: "input",
+            name: input.name,
+            placeholder: { tag: "plain_text", content: input.placeholder },
+            max_length: input.maxLength,
+            width: "fill",
+          },
+          {
+            tag: "button",
+            text: { tag: "plain_text", content: input.submitLabel },
+            type: "default",
+            width: "fill",
+            name: `${input.submitKind}_0`,
+            form_action_type: "submit",
+          },
+        ],
+      });
     }
     return elements;
   };

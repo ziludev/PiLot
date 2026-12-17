@@ -50,7 +50,14 @@ import { saveTurnDetails, type TurnDetails } from "./details.ts";
 import { noteDecision, takeDecisions } from "./decisions.ts";
 
 import { doneVerdict, takeDone } from "./done.ts";
-import { clarifyButtons, takeClarify } from "./clarify.ts";
+import {
+  CLARIFY_INPUT,
+  clarifyButtons,
+  rememberClarifyCard,
+  settledClarifyCard,
+  takeClarify,
+  takePendingClarify,
+} from "./clarify.ts";
 import { turnEnded, turnStarted } from "./turn-lifecycle.ts";
 import { adoptChatLevels, chatAccess, chatTopicOf, levelOf, ownerChatId, rememberOwnerChat, setChatLevel, setChatTurn, setIsolatedPolicy, setMemoryFrom, type ChatLevel } from "./access.ts";
 import { dropAllApprovals, registerApproval } from "./approvals.ts";
@@ -863,6 +870,17 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
         text.slice(0, 60),
       )}`,
     );
+    // Replying in chat is also an answer to the last clarify card: freeze its buttons so a later tap
+    // cannot submit a second, conflicting choice. Synthetic clarify replies settle the card themselves.
+    if (!message.message_id.startsWith("clarify:")) {
+      const pendingClarify = takePendingClarify(message.chat_id);
+      if (pendingClarify !== undefined) {
+        const frozen = settledClarifyCard(pendingClarify.question, pendingClarify.options, text.trim());
+        void patchCardContent(pendingClarify.cardId, JSON.stringify(frozen), `已回复：${text.trim()}`).catch(
+          (error: unknown) => logError("feishu", "could not freeze answered clarify card", error),
+        );
+      }
+    }
     const chatId = message.chat_id;
     const startedAt = Date.now();
     // Quoting a message is how alex asks a follow-up; it is not a request for a new branch.
@@ -1246,6 +1264,17 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
         const replyCtx = { replyTo: replyTargetId, thread: replyOptions.thread === true };
         // A clarification is the card's question, so it gets its own blue header and the option buttons.
         const clarifying = clarify !== undefined && claim === undefined;
+        if (clarifying && clarify !== undefined) {
+          rememberClarifyCard(cardId, {
+            chatId,
+            question: clarify.question,
+            options: clarify.options,
+            messageId: replyTargetId,
+            ...(message.thread_id === undefined ? {} : { threadId: message.thread_id }),
+            ...(message.chat_type === undefined ? {} : { chatType: message.chat_type }),
+            thread: replyOptions.thread === true,
+          });
+        }
         const baseHeader = clarifying
           ? { template: "blue" as const, title: "需要确认" }
           : claim === undefined
@@ -1275,7 +1304,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
           }),
           steps,
           replyCtx,
-          { callout: clarifying ? "blue-50" : failedClaim ? "orange-50" : "green-50", ...promptExtra },
+          { callout: clarifying ? "blue-50" : failedClaim ? "orange-50" : "green-50", ...promptExtra, ...(clarifying ? { freeInput: CLARIFY_INPUT } : {}) },
         );
         answered = true;
         await ping(autoContinued ? `✅ 答完了（自动续跑一次） · ${turnSeconds}s` : `✅ 答完了 · ${turnSeconds}s`);

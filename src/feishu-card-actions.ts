@@ -14,7 +14,7 @@ import { addChatNote } from "./memory.ts";
 import { continueButton, formMemo, verdictHeader, card, shouldPingDone, renderDetails } from "./feishu-card-builder.ts";
 import { type CardAction, getBotOpenId, isOwnerOperator } from "./feishu-parsing.ts";
 import { enqueueTurn } from "./feishu-turn-queue.ts";
-import { settledClarifyCard } from "./clarify.ts";
+import { CLARIFY_INPUT, forgetPendingClarify, settledClarifyCard, takeClarifyCard } from "./clarify.ts";
 import { withKeyedOnce } from "./feishu-state.ts";
 import type { FeishuDelivery } from "./feishu-delivery.ts";
 import type { PendingAsks } from "./pending-ask.ts";
@@ -383,6 +383,7 @@ export function createFeishuCardActions({
           ? "group"
           : "p2p";
       const frozen = settledClarifyCard(question, options, choice);
+      forgetPendingClarify(chatId);
       const accepted = await withKeyedOnce(continuing, `clarify:${cardId}`, async () => {
         log("feishu", "clarify choice pressed", { chatId, cardId, choice });
         const botId = getBotOpenId();
@@ -411,6 +412,59 @@ export function createFeishuCardActions({
         return { toast: { type: "info", content: "已经选过了" }, card: { type: "raw", data: frozen } };
       }
       return { toast: { type: "success", content: `已选择：${choice}` }, card: { type: "raw", data: frozen } };
+    }
+
+    if (kind === "clarify-free") {
+      const operator = payload.operator?.open_id ?? "";
+      const cardId = payload.context?.open_message_id ?? "";
+      // Feishu reports form fields in `form_value` (and, depending on version, mirrors them into `value`).
+      const raw = payload.action?.form_value?.[CLARIFY_INPUT.name] ?? value[CLARIFY_INPUT.name];
+      const typed = typeof raw === "string" ? raw.trim().slice(0, CLARIFY_INPUT.maxLength) : "";
+      if (typed.length === 0) return { toast: { type: "warning", content: "先输入内容再点发送" } };
+      const cardContext = takeClarifyCard(cardId);
+      const chatId = cardContext?.chatId ?? payload.context?.open_chat_id ?? "";
+      if (chatId.length === 0 || cardId.length === 0 || operator.length === 0) {
+        return { toast: { type: "error", content: "缺少会话信息" } };
+      }
+      const access = await chatAccess(runtime.harness, context).catch(() => ({}) as Record<string, ChatLevel>);
+      const level = levelOf(chatId, access, config.feishu.allowedChatIds);
+      if (level === "closed") return { toast: { type: "warning", content: "这个会话还没开通" } };
+      if (level === "owner" && !isOwnerOperator(operator)) {
+        return { toast: { type: "warning", content: `只有 ${ownerName} 可以回答` } };
+      }
+      const chatType = cardContext?.chatType ?? (level === "group" ? "group" : "p2p");
+      const frozen = settledClarifyCard(cardContext?.question ?? "", cardContext?.options ?? [], typed);
+      const accepted = await withKeyedOnce(continuing, `clarify:${cardId}`, async () => {
+        log("feishu", "clarify free reply sent", { chatId, cardId, chars: typed.length });
+        const botId = getBotOpenId();
+        const parentId = cardContext?.messageId ?? cardId;
+        const event: IncomingMessage = {
+          sender: { sender_id: { open_id: operator } },
+          message: {
+            message_id: `clarify:${cardId}`,
+            chat_id: chatId,
+            chat_type: chatType,
+            message_type: "text",
+            content: JSON.stringify({ text: typed }),
+            parent_id: parentId,
+            root_id: parentId,
+            ...(cardContext?.threadId === undefined ? {} : { thread_id: cardContext.threadId }),
+            ...(chatType === "group" && botId !== undefined ? { mentions: [{ id: { open_id: botId } }] } : {}),
+          },
+        };
+        // Same inbound path as a picked option: validation, queueing and card settlement are shared.
+        void handle(event).catch((error: unknown) =>
+          logError("feishu", "could not run clarify free reply", error),
+        );
+        return true;
+      });
+      if (accepted === undefined) {
+        return { toast: { type: "info", content: "已经回复过了" }, card: { type: "raw", data: frozen } };
+      }
+      return {
+        toast: { type: "success", content: `已回复：${typed.slice(0, 20)}` },
+        card: { type: "raw", data: frozen },
+      };
     }
 
     if (kind === "stop") {
