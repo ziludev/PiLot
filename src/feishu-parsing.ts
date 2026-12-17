@@ -1,7 +1,7 @@
 import type { CardButton, CardExtras } from "./feishu-card-builder.ts";
 import { GROUP_MEMO_INPUT } from "./feishu-card-builder.ts";
 import { config } from "./config.ts";
-import { logError } from "./log.ts";
+import { log, logError } from "./log.ts";
 import * as Lark from "@larksuiteoapi/node-sdk";
 import type { ChatLevel } from "./access.ts";
 
@@ -547,6 +547,15 @@ export async function senderName(openId: string): Promise<string | undefined> {
     response = await larkClient()
       .request({ method: "GET", url: `/open-apis/contact/v3/users/${openId}`, params: { user_id_type: "open_id" } });
   } catch (error: unknown) {
+    const status = (error as { response?: { status?: number } })?.response?.status;
+    if (status === 400) {
+      // Feishu answers 400 for an open_id it cannot read as a user (someone outside the tenant:
+      // 32 requests for one group member). Cache it as a miss like a nameless 200, otherwise every
+      // message from them retries the lookup and logs the whole axios error.
+      rememberSenderMissing(openId);
+      log("feishu", "sender has no readable name", { openId, status });
+      return undefined;
+    }
     // Network/API failures are transient: do not poison the negative cache.
     logError("feishu", "could not read a sender's name", error);
     return undefined;
