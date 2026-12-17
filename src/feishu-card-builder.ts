@@ -579,48 +579,58 @@ export function card(
     }
     if (buttons !== undefined && buttons.length > 0) {
       const inForm = cardExtras?.memo !== undefined;
-      const row: Record<string, unknown> = {
-        tag: "column_set",
-        flex_mode: "flow",
-        horizontal_spacing: "8px",
-        columns: buttons.map((button, index) => ({
-          tag: "column",
-          width: "auto",
-          elements: [
-            {
-              tag: "button",
-              text: { tag: "plain_text", content: button.label },
-              type: button.type ?? "default",
-              value: button.value,
-              // A form refuses to render without a submit button, and only a submit carries the
-              // typed text back — so both buttons in a note-box card submit; the value says which.
-              ...(inForm ? { name: `${formKind(button.value)}_${index}`, form_action_type: "submit" } : {}),
-            },
-          ],
-        })),
-      };
-      // A form is the only element Feishu collects text in, and a button has to sit inside it for
-      // the typed text to come back as `action.form_value`. Without a note box the row is unchanged.
-      elements.push(
-        cardExtras?.memo === undefined
-          ? row
-          : {
-              tag: "form",
-              // Feishu refuses a form whose name repeats a field name (`name(group_memo) duplicate`),
-              // and the field's name is the key the answer comes back under.
-              name: `${cardExtras.memo.name}_form`,
-              elements: [
-                {
-                  tag: "input",
-                  name: cardExtras.memo.name,
-                  placeholder: { tag: "plain_text", content: cardExtras.memo.placeholder },
-                  max_length: cardExtras.memo.maxLength,
-                  width: "fill",
-                },
-                row,
-              ],
-            },
-      );
+      // Short action buttons (e.g. 允许 / 拒绝 / 继续) sit on one row; longer option labels
+      // (such as ask_clarify choices) stack full-width so Feishu never truncates them to `...`.
+      const stackVertically = !inForm && buttons.some((button) => button.label.length > 8);
+      const makeButton = (button: CardButton, index: number, fill: boolean): Record<string, unknown> => ({
+        tag: "button",
+        text: { tag: "plain_text", content: button.label },
+        type: button.type ?? "default",
+        ...(fill ? { width: "fill" } : {}),
+        hover_tips: { tag: "plain_text", content: button.label },
+        value: button.value,
+        // A form refuses to render without a submit button, and only a submit carries the
+        // typed text back — so both buttons in a note-box card submit; the value says which.
+        ...(inForm ? { name: `${formKind(button.value)}_${index}`, form_action_type: "submit" } : {}),
+      });
+      if (stackVertically) {
+        for (const [index, button] of buttons.entries()) {
+          elements.push(makeButton(button, index, true));
+        }
+      } else {
+        const row: Record<string, unknown> = {
+          tag: "column_set",
+          flex_mode: "flow",
+          horizontal_spacing: "8px",
+          columns: buttons.map((button, index) => ({
+            tag: "column",
+            width: "auto",
+            elements: [makeButton(button, index, false)],
+          })),
+        };
+        // A form is the only element Feishu collects text in, and a button has to sit inside it for
+        // the typed text to come back as `action.form_value`. Without a note box the row is unchanged.
+        elements.push(
+          cardExtras?.memo === undefined
+            ? row
+            : {
+                tag: "form",
+                // Feishu refuses a form whose name repeats a field name (`name(group_memo) duplicate`),
+                // and the field's name is the key the answer comes back under.
+                name: `${cardExtras.memo.name}_form`,
+                elements: [
+                  {
+                    tag: "input",
+                    name: cardExtras.memo.name,
+                    placeholder: { tag: "plain_text", content: cardExtras.memo.placeholder },
+                    max_length: cardExtras.memo.maxLength,
+                    width: "fill",
+                  },
+                  row,
+                ],
+              },
+        );
+      }
     }
     return elements;
   };

@@ -11,6 +11,7 @@ import {
   takeClarify,
 } from "../src/clarify.ts";
 import { turnEnded } from "../src/turn-lifecycle.ts";
+import { card } from "../src/feishu-card-builder.ts";
 
 test("ask_clarify trims options, drops empty ones and caps the list at four", () => {
   const normalized = normalizeClarify("  看哪个环境？ ", [" dev ", "", "   ", "prod", "staging", "local", "extra"]);
@@ -83,4 +84,23 @@ test("clarify buttons are stateless: the first option is primary and each value 
 
   const plain = clarifyButtons("oc_2", ["A", "B"]);
   assert.deepEqual(plain[0]?.value, { kind: "clarify", chatId: "oc_2", choice: "A", thread: false });
+});
+
+test("long clarify buttons stack full-width with explicit hover_tips instead of cramming into one row", () => {
+  const buttons = clarifyButtons("oc_1", ["线上具体用户/订单扣费异常", "看今天视频计费改动（MR/方案）"]);
+  const built = card("请选择排查方向", undefined, buttons) as unknown as {
+    body: { elements: Array<Record<string, unknown>> };
+  };
+  const renderedButtons = built.body.elements.filter((el) => el["tag"] === "button");
+  assert.equal(renderedButtons.length, 2);
+  assert.equal(renderedButtons[0]?.["width"], "fill");
+  assert.deepEqual(renderedButtons[0]?.["hover_tips"], {
+    tag: "plain_text",
+    content: "线上具体用户/订单扣费异常",
+  });
+  assert.equal(renderedButtons[1]?.["width"], "fill");
+  assert.deepEqual(renderedButtons[1]?.["hover_tips"], {
+    tag: "plain_text",
+    content: "看今天视频计费改动（MR/方案）",
+  });
 });
