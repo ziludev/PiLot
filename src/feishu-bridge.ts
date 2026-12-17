@@ -50,6 +50,7 @@ import { saveTurnDetails, type TurnDetails } from "./details.ts";
 import { noteDecision, takeDecisions } from "./decisions.ts";
 
 import { doneVerdict, takeDone } from "./done.ts";
+import { clarifyButtons, takeClarify } from "./clarify.ts";
 import { turnEnded, turnStarted } from "./turn-lifecycle.ts";
 import { adoptChatLevels, chatAccess, chatTopicOf, levelOf, ownerChatId, rememberOwnerChat, setChatLevel, setChatTurn, setIsolatedPolicy, setMemoryFrom, type ChatLevel } from "./access.ts";
 import { dropAllApprovals, registerApproval } from "./approvals.ts";
@@ -1119,6 +1120,8 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
       const decisions = takeDecisions(String(conversation.id));
       // A verdict the model filed during the turn: the card repeats it rather than guessing.
       const claim = takeDone(String(conversation.id));
+      // Clickable clarification options for this turn's answer card, if the model asked one.
+      const clarify = takeClarify(String(conversation.id));
       if (claim !== undefined) {
         decisions.push({
           at: claim.at,
@@ -1238,25 +1241,33 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
           .catch(() => [] as AnswerBlock[]);
         const text = blocks.length > 0 ? composeAnswer(blocks) : answer || "（模型没有返回文本）";
         const replyCtx = { replyTo: message.message_id, thread: replyOptions.thread === true };
-        const baseHeader = claim === undefined
-          ? { template: "green" as const, title: autoContinued ? "✅ 已完成（续跑一次）" : "✅ 已完成" }
-          : doneVerdict(claim);
+        // A clarification is the card's question, so it gets its own blue header and the option buttons.
+        const clarifying = clarify !== undefined && claim === undefined;
+        const baseHeader = clarifying
+          ? { template: "blue" as const, title: "需要确认" }
+          : claim === undefined
+            ? { template: "green" as const, title: autoContinued ? "✅ 已完成（续跑一次）" : "✅ 已完成" }
+            : doneVerdict(claim);
         const failedClaim = claim?.met === false;
         await deliverAnswer(
           chatId,
           cardId,
           text,
           meta,
-          undefined,
+          clarifying && clarify !== undefined
+            ? clarifyButtons(chatId, clarify.options, { ...replyCtx, threadId: message.thread_id })
+            : undefined,
           verdictHeader(baseHeader, {
             subtitle,
             elapsedMs: turnSeconds * 1000,
-            icon: { token: failedClaim ? "warning_outlined" : "yes_outlined", color: failedClaim ? "orange" : "green" },
+            icon: clarifying
+              ? { token: "info_outlined", color: "blue" }
+              : { token: failedClaim ? "warning_outlined" : "yes_outlined", color: failedClaim ? "orange" : "green" },
             extraTags: customModelTags,
           }),
           steps,
           replyCtx,
-          { callout: failedClaim ? "orange-50" : "green-50", ...promptExtra },
+          { callout: clarifying ? "blue-50" : failedClaim ? "orange-50" : "green-50", ...promptExtra },
         );
         answered = true;
         await ping(autoContinued ? `✅ 答完了（自动续跑一次） · ${turnSeconds}s` : `✅ 答完了 · ${turnSeconds}s`);

@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  MAX_OPTION_CHARS,
+  MAX_OPTIONS,
+  MAX_QUESTION_CHARS,
+  claimClarify,
+  clarifyButtons,
+  clarifyExtension,
+  normalizeClarify,
+  takeClarify,
+} from "../src/clarify.ts";
+import { turnEnded } from "../src/turn-lifecycle.ts";
+
+test("ask_clarify trims options, drops empty ones and caps the list at four", () => {
+  const normalized = normalizeClarify("  看哪个环境？ ", [" dev ", "", "   ", "prod", "staging", "local", "extra"]);
+  assert.equal(normalized.ok, true);
+  if (!normalized.ok) return;
+  assert.equal(normalized.question, "看哪个环境？");
+  assert.deepEqual(normalized.options, ["dev", "prod", "staging", "local"]);
+  assert.equal(normalized.options.length, MAX_OPTIONS);
+});
+
+test("ask_clarify rejects a blank question or fewer than two non-empty options", () => {
+  assert.equal(normalizeClarify("  ", ["a", "b"]).ok, false);
+  assert.equal(normalizeClarify("去哪？", ["", "  ", "only"]).ok, false);
+  assert.equal(normalizeClarify("去哪？", []).ok, false);
+});
+
+test("ask_clarify bounds question and option lengths", () => {
+  const normalized = normalizeClarify("问".repeat(MAX_QUESTION_CHARS + 30), [
+    "选".repeat(MAX_OPTION_CHARS + 10),
+    "另一个选项",
+  ]);
+  assert.equal(normalized.ok, true);
+  if (!normalized.ok) return;
+  assert.equal(normalized.question.length, MAX_QUESTION_CHARS);
+  assert.equal(normalized.options[0]?.length, MAX_OPTION_CHARS);
+});
+
+test("ask_clarify records the options for the settlement and returns a stop instruction", async () => {
+  const tool = clarifyExtension.tools.find((entry) => entry.name === "ask_clarify") as unknown as {
+    execute: (
+      args: { question: string; options: string[] },
+      api: { conversationId: number },
+    ) => Promise<{ output: Array<{ type: string; text: string }> }>;
+  };
+  assert.ok(tool !== undefined);
+  const result = await tool.execute({ question: " 看哪个环境？ ", options: ["线上", "测试"] }, { conversationId: 91 });
+  assert.match(result.output[0]?.text ?? "", /已记录澄清选项/);
+  const stored = takeClarify("91");
+  assert.equal(stored?.question, "看哪个环境？");
+  assert.deepEqual(stored?.options, ["线上", "测试"]);
+
+  const invalid = await tool.execute({ question: "去哪？", options: ["", "a"] }, { conversationId: 92 });
+  assert.match(invalid.output[0]?.text ?? "", /参数不合法/);
+  assert.equal(takeClarify("92"), undefined);
+});
+
+test("a clarification is read once and cleared when its turn ends", () => {
+  claimClarify("21", { question: "查哪个？", options: ["线上", "测试"], at: 1_000 });
+  assert.deepEqual(takeClarify("21"), { question: "查哪个？", options: ["线上", "测试"], at: 1_000 });
+  assert.equal(takeClarify("21"), undefined);
+
+  claimClarify("22", { question: "查哪个？", options: ["线上", "测试"], at: 2_000 });
+  turnEnded(22);
+  assert.equal(takeClarify("22"), undefined);
+});
+
+test("clarify buttons are stateless: the first option is primary and each value carries the choice", () => {
+  const buttons = clarifyButtons("oc_1", ["看线上", "看测试"], { replyTo: "om_9", threadId: "omt_7", thread: true });
+  assert.equal(buttons.length, 2);
+  assert.deepEqual(buttons[0], {
+    label: "看线上",
+    type: "primary",
+    value: { kind: "clarify", chatId: "oc_1", choice: "看线上", messageId: "om_9", threadId: "omt_7", thread: true },
+  });
+  assert.deepEqual(buttons[1], {
+    label: "看测试",
+    type: "default",
+    value: { kind: "clarify", chatId: "oc_1", choice: "看测试", messageId: "om_9", threadId: "omt_7", thread: true },
+  });
+
+  const plain = clarifyButtons("oc_2", ["A", "B"]);
+  assert.deepEqual(plain[0]?.value, { kind: "clarify", chatId: "oc_2", choice: "A", thread: false });
+});

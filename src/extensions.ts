@@ -43,6 +43,7 @@ import { turnLogExtension } from "./turn-log.ts";
 import { subagentExtension } from "./subagents.ts";
 import { projectExtension } from "./project-tools.ts";
 import { doneExtension } from "./done.ts";
+import { clarifyExtension } from "./clarify.ts";
 import { workflowExtension } from "./workflow.ts";
 import { UsageSampler } from "./usage-days.ts";
 import { DailyDigest } from "./digest.ts";
@@ -105,6 +106,7 @@ export function catalog(deps: InstallDeps): CatalogItem[] {
     { file: "subagents.ts", extension: subagentExtension },
     { file: "project-tools.ts", extension: projectExtension },
     { file: "done.ts", extension: doneExtension },
+    { file: "clarify.ts", extension: clarifyExtension },
     { file: "workflow.ts", extension: workflowExtension },
     { file: "usage-days.ts", extension: defineExtension({ name: "usage-sampler", tasks: [UsageSampler] }) },
     { file: "digest.ts", extension: defineExtension({ name: "digest", tasks: [DailyDigest] }) },

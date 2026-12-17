@@ -12,7 +12,7 @@ import { getApproval, pendingCount, resolveApproval } from "./approvals.ts";
 import { BLANKET } from "./grants.ts";
 import { addChatNote } from "./memory.ts";
 import { continueButton, formMemo, verdictHeader, card, shouldPingDone, renderDetails } from "./feishu-card-builder.ts";
-import { type CardAction, isOwnerOperator } from "./feishu-parsing.ts";
+import { type CardAction, getBotOpenId, isOwnerOperator } from "./feishu-parsing.ts";
 import { enqueueTurn } from "./feishu-turn-queue.ts";
 import { withKeyedOnce } from "./feishu-state.ts";
 import type { FeishuDelivery } from "./feishu-delivery.ts";
@@ -352,6 +352,55 @@ export function createFeishuCardActions({
                 : `已开通，群记忆记下了（共 ${noted.total} 条）`,
         },
       };
+    }
+
+    if (kind === "clarify") {
+      const operator = payload.operator?.open_id ?? "";
+      const cardId = payload.context?.open_message_id ?? "";
+      const chatId = typeof value["chatId"] === "string" ? value["chatId"] : payload.context?.open_chat_id ?? "";
+      const choice = typeof value["choice"] === "string" ? value["choice"].trim() : "";
+      if (chatId.length === 0 || choice.length === 0 || cardId.length === 0 || operator.length === 0) {
+        return { toast: { type: "error", content: "缺少会话或选项信息" } };
+      }
+      // Permission follows the card's own conversation: a p2p chat stays owner-only, while an
+      // opened group lets whoever pressed the button answer, using the same member rules as chat.
+      const access = await chatAccess(runtime.harness, context).catch(() => ({}) as Record<string, ChatLevel>);
+      const level = levelOf(chatId, access, config.feishu.allowedChatIds);
+      if (level === "closed") return { toast: { type: "warning", content: "这个会话还没开通" } };
+      if (level === "owner" && !isOwnerOperator(operator)) {
+        return { toast: { type: "warning", content: `只有 ${ownerName} 可以选择` } };
+      }
+      const messageId = typeof value["messageId"] === "string" ? value["messageId"] : undefined;
+      const threadId = typeof value["threadId"] === "string" && value["threadId"].length > 0 ? value["threadId"] : undefined;
+      const accepted = await withKeyedOnce(continuing, `clarify:${cardId}`, async () => {
+        // Freeze before starting the turn so a second press finds no buttons to race with.
+        await patchCard(cardId, `已选择：${choice}`, "按这个选项继续处理…").catch((error: unknown) =>
+          logError("feishu", "could not freeze clarify card", error),
+        );
+        log("feishu", "clarify choice pressed", { chatId, cardId, choice });
+        const botId = getBotOpenId();
+        const event: IncomingMessage = {
+          sender: { sender_id: { open_id: operator } },
+          message: {
+            // Use the real Feishu card message id so reply/reaction APIs succeed and InboundSeen dedupes repeats.
+            message_id: cardId,
+            chat_id: chatId,
+            chat_type: level === "group" ? "group" : "p2p",
+            message_type: "text",
+            content: JSON.stringify({ text: choice }),
+            ...(messageId === undefined ? {} : { parent_id: messageId, root_id: messageId }),
+            ...(threadId === undefined ? {} : { thread_id: threadId }),
+            ...(level === "group" && botId !== undefined ? { mentions: [{ id: { open_id: botId } }] } : {}),
+          },
+        };
+        // Hand off to the normal inbound path so validation, queueing and card settlement are shared.
+        void handle(event).catch((error: unknown) =>
+          logError("feishu", "could not run clarify choice", error),
+        );
+        return true;
+      });
+      if (accepted === undefined) return { toast: { type: "info", content: "已经选过了" } };
+      return { toast: { type: "success", content: `已选择：${choice}` } };
     }
 
     if (kind === "stop") {

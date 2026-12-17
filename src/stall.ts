@@ -31,10 +31,10 @@ export const PROGRESS_TOOLS = new Set([
  * request each, until the turn ceiling stops it minutes later. Forty is past any real read-through
  * of one question and short of the ceiling by two hundred.
  */
-export const DRY_STEPS = 40;
+export const DRY_STEPS = 12;
 
 /** Once warned, again every this many dry calls — a run that ignores it is not going to change. */
-export const WARN_EVERY = 20;
+export const WARN_EVERY = 10;
 
 /** A pause this long between two calls is a new run, not the same streak. */
 const STALE_MS = 10 * 60_000;
@@ -81,7 +81,8 @@ onTurnFinally((conversationId) => forgetStreak(conversationId));
 export function stallWarning(dry: number): string {
   return (
     `\n\n（自动提醒，不是 alex 说的）这一轮已经连续 ${dry} 步只读没写：没有改文件，也没有提交。` +
-    "如果卡住了，现在就停下来说清卡在哪、缺什么，别再试同一件事；如果确实还要查，" +
+    "如果卡住了，现在就停下来说清卡在哪、缺什么，别再试同一件事；缺环境（dev/线上）、UID/时间范围这类条件导致查不下去时，" +
+    "立刻停下，把已确认的事实答出去，并要具体条件，不要盲搜。如果确实还要查，" +
     "换个角度查，或者先写下已经确认的东西，不要重复上一条命令。"
   );
 }

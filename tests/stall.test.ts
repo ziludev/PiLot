@@ -1,17 +1,26 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DRY_STEPS, forgetStreak, noteCall, stallWarning } from "../src/stall.ts";
+import { DRY_STEPS, WARN_EVERY, forgetStreak, noteCall, stallWarning } from "../src/stall.ts";
 
 const CALLS = 1;
 
+test("the stall threshold matches the prompt's wrap-up budget", () => {
+  assert.equal(DRY_STEPS, 12);
+  assert.equal(WARN_EVERY, 10);
+});
+
 test("a long read-through is left alone until it stops being a read-through", () => {
   forgetStreak(CALLS);
-  let warned: number[] = [];
-  for (let call = 1; call <= DRY_STEPS * 2; call += 1) {
+  const warned: number[] = [];
+  for (let call = 1; call <= DRY_STEPS * 3; call += 1) {
     const out = noteCall(CALLS, "read", 1_000 + call);
     if (out.warned) warned.push(out.dry);
   }
-  assert.deepEqual(warned, [DRY_STEPS, DRY_STEPS + 20, DRY_STEPS + 40], "says it, then says it again every 20");
+  assert.deepEqual(
+    warned,
+    [DRY_STEPS, DRY_STEPS + WARN_EVERY, DRY_STEPS + WARN_EVERY * 2],
+    `says it, then says it again every ${WARN_EVERY}`,
+  );
 });
 
 test("writing something puts the count back to zero", () => {
