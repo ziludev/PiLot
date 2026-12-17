@@ -1,6 +1,6 @@
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import { arr, obj, str } from "@earendil-works/pi-schema";
-import type { CardButton } from "./feishu-card-builder.ts";
+import { card, verdictHeader, type CardButton } from "./feishu-card-builder.ts";
 import { onTurnFinally } from "./turn-lifecycle.ts";
 
 /**
@@ -49,27 +49,62 @@ export function normalizeClarify(rawQuestion: string, rawOptions: readonly strin
   return { ok: true, question, options };
 }
 
-export type ClarifyReplyContext = { replyTo?: string; thread?: boolean; threadId?: string; chatType?: string };
+export type ClarifyReplyContext = {
+  replyTo?: string;
+  thread?: boolean;
+  threadId?: string;
+  chatType?: string;
+  question?: string;
+};
 
-/** Stateless option buttons: everything needed to resume lives in each button's value. */
+/** Stateless option buttons: everything needed to resume and freeze the card lives in each button's value. */
 export function clarifyButtons(
   chatId: string,
   options: readonly string[],
   replyContext?: ClarifyReplyContext,
 ): CardButton[] {
-  return options.map((choice, index) => ({
+  const optionList = [...options];
+  return optionList.map((choice, index) => ({
     label: choice,
     type: index === 0 ? "primary" : "default",
     value: {
       kind: "clarify",
       chatId,
       choice,
+      options: optionList,
+      ...(replyContext?.question === undefined ? {} : { question: replyContext.question }),
       ...(replyContext?.replyTo === undefined ? {} : { messageId: replyContext.replyTo }),
       ...(replyContext?.threadId === undefined ? {} : { threadId: replyContext.threadId }),
       ...(replyContext?.chatType === undefined ? {} : { chatType: replyContext.chatType }),
       thread: replyContext?.thread === true,
     },
   }));
+}
+
+/** Frozen clarification card after one option is picked: keeps context, disables every button, highlights the chosen one. */
+export function settledClarifyCard(
+  question: string,
+  options: readonly string[],
+  chosen: string,
+): Record<string, unknown> {
+  const body = question.trim().length > 0 ? question.trim() : `已选择：${chosen}`;
+  const buttons: CardButton[] = (options.length > 0 ? options : [chosen]).map((option) => ({
+    label: option,
+    type: option === chosen ? "primary" : "default",
+    disabled: true,
+    value: { kind: "clarify-settled", choice: option },
+  }));
+  return card(
+    body,
+    `已选择：${chosen}，正在继续处理…`,
+    buttons,
+    verdictHeader(
+      { template: "green", title: "✅ 已确认" },
+      { icon: { token: "yes_outlined", color: "green" } },
+    ),
+    undefined,
+    { callout: "grey-50" },
+  );
 }
 
 const askClarify = defineTool({

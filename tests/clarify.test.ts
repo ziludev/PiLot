@@ -8,6 +8,7 @@ import {
   clarifyButtons,
   clarifyExtension,
   normalizeClarify,
+  settledClarifyCard,
   takeClarify,
 } from "../src/clarify.ts";
 import { turnEnded } from "../src/turn-lifecycle.ts";
@@ -73,6 +74,7 @@ test("clarify buttons are stateless: the first option is primary and each value 
     replyTo: "om_9",
     threadId: "omt_7",
     chatType: "group",
+    question: "查哪个环境？",
     thread: true,
   });
   assert.equal(buttons.length, 2);
@@ -83,6 +85,8 @@ test("clarify buttons are stateless: the first option is primary and each value 
       kind: "clarify",
       chatId: "oc_1",
       choice: "看线上",
+      options: ["看线上", "看测试"],
+      question: "查哪个环境？",
       messageId: "om_9",
       threadId: "omt_7",
       chatType: "group",
@@ -96,6 +100,8 @@ test("clarify buttons are stateless: the first option is primary and each value 
       kind: "clarify",
       chatId: "oc_1",
       choice: "看测试",
+      options: ["看线上", "看测试"],
+      question: "查哪个环境？",
       messageId: "om_9",
       threadId: "omt_7",
       chatType: "group",
@@ -104,7 +110,30 @@ test("clarify buttons are stateless: the first option is primary and each value 
   });
 
   const plain = clarifyButtons("oc_2", ["A", "B"]);
-  assert.deepEqual(plain[0]?.value, { kind: "clarify", chatId: "oc_2", choice: "A", thread: false });
+  assert.deepEqual(plain[0]?.value, {
+    kind: "clarify",
+    chatId: "oc_2",
+    choice: "A",
+    options: ["A", "B"],
+    thread: false,
+  });
+});
+
+test("settledClarifyCard disables every button and highlights only the chosen option", () => {
+  const frozen = settledClarifyCard(
+    "要我现在直接合掉 !268，然后建 dev 发布单吗？",
+    ["我直接合 !268，然后建 dev 发布单", "你自己合 !268，合完我继续", "先不部署，保留 MR 待定"],
+    "你自己合 !268，合完我继续",
+  ) as { body: { elements: Array<Record<string, unknown>> } };
+  const buttons = frozen.body.elements.filter((el) => el["tag"] === "button");
+  assert.equal(buttons.length, 3);
+  for (const button of buttons) {
+    assert.equal(button["disabled"], true);
+    assert.equal(button["width"], "fill");
+  }
+  assert.equal(buttons[0]?.["type"], "default");
+  assert.equal(buttons[1]?.["type"], "primary");
+  assert.equal(buttons[2]?.["type"], "default");
 });
 
 test("long clarify buttons stack full-width with explicit hover_tips instead of cramming into one row", () => {

@@ -1262,6 +1262,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
                 ...replyCtx,
                 threadId: message.thread_id,
                 chatType: message.chat_type,
+                question: clarify.question,
               })
             : undefined,
           verdictHeader(baseHeader, {

@@ -14,6 +14,7 @@ import { addChatNote } from "./memory.ts";
 import { continueButton, formMemo, verdictHeader, card, shouldPingDone, renderDetails } from "./feishu-card-builder.ts";
 import { type CardAction, getBotOpenId, isOwnerOperator } from "./feishu-parsing.ts";
 import { enqueueTurn } from "./feishu-turn-queue.ts";
+import { settledClarifyCard } from "./clarify.ts";
 import { withKeyedOnce } from "./feishu-state.ts";
 import type { FeishuDelivery } from "./feishu-delivery.ts";
 import type { PendingAsks } from "./pending-ask.ts";
@@ -372,16 +373,17 @@ export function createFeishuCardActions({
       }
       const messageId = typeof value["messageId"] === "string" ? value["messageId"] : undefined;
       const threadId = typeof value["threadId"] === "string" && value["threadId"].length > 0 ? value["threadId"] : undefined;
+      const question = typeof value["question"] === "string" ? value["question"] : "";
+      const options = Array.isArray(value["options"])
+        ? value["options"].filter((item): item is string => typeof item === "string" && item.length > 0)
+        : [choice];
       const chatType = typeof value["chatType"] === "string" && value["chatType"].length > 0
         ? value["chatType"]
         : level === "group"
           ? "group"
           : "p2p";
+      const frozen = settledClarifyCard(question, options, choice);
       const accepted = await withKeyedOnce(continuing, `clarify:${cardId}`, async () => {
-        // Freeze before starting the turn so a second press finds no buttons to race with.
-        await patchCard(cardId, `已选择：${choice}`, "按这个选项继续处理…").catch((error: unknown) =>
-          logError("feishu", "could not freeze clarify card", error),
-        );
         log("feishu", "clarify choice pressed", { chatId, cardId, choice });
         const botId = getBotOpenId();
         const event: IncomingMessage = {
@@ -405,8 +407,10 @@ export function createFeishuCardActions({
         );
         return true;
       });
-      if (accepted === undefined) return { toast: { type: "info", content: "已经选过了" } };
-      return { toast: { type: "success", content: `已选择：${choice}` } };
+      if (accepted === undefined) {
+        return { toast: { type: "info", content: "已经选过了" }, card: { type: "raw", data: frozen } };
+      }
+      return { toast: { type: "success", content: `已选择：${choice}` }, card: { type: "raw", data: frozen } };
     }
 
     if (kind === "stop") {

@@ -10,7 +10,7 @@ import type { JsonObject } from "@earendil-works/pi-durable";
 import type { ApprovalRequest } from "./channel.ts";
 import type { TurnDetails } from "./details.ts";
 
-export type CardButton = { label: string; value: JsonObject; type?: "primary" | "danger" | "default" };
+export type CardButton = { label: string; value: JsonObject; type?: "primary" | "danger" | "default"; disabled?: boolean };
 
 /**
  * A failed turn leaves the card with nothing to press, so the only way on was typing "继续"
@@ -587,6 +587,7 @@ export function card(
         text: { tag: "plain_text", content: button.label },
         type: button.type ?? "default",
         ...(fill ? { width: "fill" } : {}),
+        ...(button.disabled ? { disabled: true } : {}),
         hover_tips: { tag: "plain_text", content: button.label },
         value: button.value,
         // A form refuses to render without a submit button, and only a submit carries the
