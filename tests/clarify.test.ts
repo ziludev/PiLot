@@ -69,17 +69,38 @@ test("a clarification is read once and cleared when its turn ends", () => {
 });
 
 test("clarify buttons are stateless: the first option is primary and each value carries the choice", () => {
-  const buttons = clarifyButtons("oc_1", ["看线上", "看测试"], { replyTo: "om_9", threadId: "omt_7", thread: true });
+  const buttons = clarifyButtons("oc_1", ["看线上", "看测试"], {
+    replyTo: "om_9",
+    threadId: "omt_7",
+    chatType: "group",
+    thread: true,
+  });
   assert.equal(buttons.length, 2);
   assert.deepEqual(buttons[0], {
     label: "看线上",
     type: "primary",
-    value: { kind: "clarify", chatId: "oc_1", choice: "看线上", messageId: "om_9", threadId: "omt_7", thread: true },
+    value: {
+      kind: "clarify",
+      chatId: "oc_1",
+      choice: "看线上",
+      messageId: "om_9",
+      threadId: "omt_7",
+      chatType: "group",
+      thread: true,
+    },
   });
   assert.deepEqual(buttons[1], {
     label: "看测试",
     type: "default",
-    value: { kind: "clarify", chatId: "oc_1", choice: "看测试", messageId: "om_9", threadId: "omt_7", thread: true },
+    value: {
+      kind: "clarify",
+      chatId: "oc_1",
+      choice: "看测试",
+      messageId: "om_9",
+      threadId: "omt_7",
+      chatType: "group",
+      thread: true,
+    },
   });
 
   const plain = clarifyButtons("oc_2", ["A", "B"]);

@@ -49,7 +49,7 @@ export function normalizeClarify(rawQuestion: string, rawOptions: readonly strin
   return { ok: true, question, options };
 }
 
-export type ClarifyReplyContext = { replyTo?: string; thread?: boolean; threadId?: string };
+export type ClarifyReplyContext = { replyTo?: string; thread?: boolean; threadId?: string; chatType?: string };
 
 /** Stateless option buttons: everything needed to resume lives in each button's value. */
 export function clarifyButtons(
@@ -66,6 +66,7 @@ export function clarifyButtons(
       choice,
       ...(replyContext?.replyTo === undefined ? {} : { messageId: replyContext.replyTo }),
       ...(replyContext?.threadId === undefined ? {} : { threadId: replyContext.threadId }),
+      ...(replyContext?.chatType === undefined ? {} : { chatType: replyContext.chatType }),
       thread: replyContext?.thread === true,
     },
   }));

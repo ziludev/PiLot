@@ -372,6 +372,11 @@ export function createFeishuCardActions({
       }
       const messageId = typeof value["messageId"] === "string" ? value["messageId"] : undefined;
       const threadId = typeof value["threadId"] === "string" && value["threadId"].length > 0 ? value["threadId"] : undefined;
+      const chatType = typeof value["chatType"] === "string" && value["chatType"].length > 0
+        ? value["chatType"]
+        : level === "group"
+          ? "group"
+          : "p2p";
       const accepted = await withKeyedOnce(continuing, `clarify:${cardId}`, async () => {
         // Freeze before starting the turn so a second press finds no buttons to race with.
         await patchCard(cardId, `已选择：${choice}`, "按这个选项继续处理…").catch((error: unknown) =>
@@ -382,15 +387,16 @@ export function createFeishuCardActions({
         const event: IncomingMessage = {
           sender: { sender_id: { open_id: operator } },
           message: {
-            // Use the real Feishu card message id so reply/reaction APIs succeed and InboundSeen dedupes repeats.
-            message_id: cardId,
+            // Synthetic id avoids colliding with the bot's own cardId in MessageIndex; handle() uses
+            // parent_id / cardId for Feishu reply & reaction API calls.
+            message_id: `clarify:${cardId}`,
             chat_id: chatId,
-            chat_type: level === "group" ? "group" : "p2p",
+            chat_type: chatType,
             message_type: "text",
             content: JSON.stringify({ text: choice }),
-            ...(messageId === undefined ? {} : { parent_id: messageId, root_id: messageId }),
+            ...(messageId === undefined ? { parent_id: cardId, root_id: cardId } : { parent_id: messageId, root_id: messageId }),
             ...(threadId === undefined ? {} : { thread_id: threadId }),
-            ...(level === "group" && botId !== undefined ? { mentions: [{ id: { open_id: botId } }] } : {}),
+            ...(chatType === "group" && botId !== undefined ? { mentions: [{ id: { open_id: botId } }] } : {}),
           },
         };
         // Hand off to the normal inbound path so validation, queueing and card settlement are shared.

@@ -772,8 +772,11 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
       }
     }
     /** Command answers belong in the topic the command was typed in, not at the group's root. */
+    const replyTargetId = message.message_id.startsWith("clarify:")
+      ? (message.parent_id ?? message.message_id.slice("clarify:".length))
+      : message.message_id;
     const say = async (text: string): Promise<void> =>
-      replyText(message.message_id as string, text, { thread: await threadFor(message) });
+      replyText(replyTargetId, text, { thread: await threadFor(message) });
     const parsed = parseContent(message);
     const text = parsed.text;
     const owner = config.feishu.allowedSenderIds;
@@ -926,7 +929,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
     // A throw here used to skip the branch below entirely: the turn went to `handler failed` and the
     // user heard nothing at all. Returning undefined routes it to the notice that says so.
     const cardId = await replyCard(
-      message.message_id,
+      replyTargetId,
       opening,
       undefined,
       // The card carries its status from the first frame, so it never starts as a bare message and
@@ -950,7 +953,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
       // Silence used to be the answer here. With a burst, silence now covers the other messages
       // folded into this turn as well, and nobody can tell a lost message from a slow one.
       await replyText(
-        message.message_id,
+        replyTargetId,
         `卡片没建成功，这条${burst.length > 1 ? `（和后面 ${burst.length - 1} 条）` : ""}没跑，再发一次试试。`,
         { thread: await threadFor(message) },
       ).catch(() => {});
@@ -962,7 +965,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
       cardId,
       chatId,
       conversationId: conversation.id as unknown as number,
-      messageId: message.message_id,
+      messageId: replyTargetId,
       thread: await threadFor(message),
       chatType: message.chat_type,
     }).catch((error) =>
@@ -1052,7 +1055,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
     let reactionId: string | undefined;
 
     try {
-      reactionId = await markWorking(message.message_id);
+      reactionId = await markWorking(replyTargetId);
       // Written down before the turn can die: the mark has to come off the message even when this
       // process never reaches its own finally. Recovery reads it from the same card record.
       if (reactionId !== undefined) {
@@ -1180,7 +1183,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
         (replyOptions.thread === true || message.chat_type !== "group");
       const ping = async (text: string): Promise<void> => {
         if (!pings) return;
-        await pingDone(chatId, message.message_id ?? "", text, { thread: replyOptions.thread === true });
+        await pingDone(chatId, replyTargetId, text, { thread: replyOptions.thread === true });
       };
       const modelInfo = await turnModelInfo(turnAgent);
       const subtitle = (await turnContextLabel(convId, chatId, workDir).catch(() => undefined)) ?? contextLabel;
@@ -1240,7 +1243,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
           .answerBlocks(conversation, settled.answer, answerEntry)
           .catch(() => [] as AnswerBlock[]);
         const text = blocks.length > 0 ? composeAnswer(blocks) : answer || "（模型没有返回文本）";
-        const replyCtx = { replyTo: message.message_id, thread: replyOptions.thread === true };
+        const replyCtx = { replyTo: replyTargetId, thread: replyOptions.thread === true };
         // A clarification is the card's question, so it gets its own blue header and the option buttons.
         const clarifying = clarify !== undefined && claim === undefined;
         const baseHeader = clarifying
@@ -1255,7 +1258,11 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
           text,
           meta,
           clarifying && clarify !== undefined
-            ? clarifyButtons(chatId, clarify.options, { ...replyCtx, threadId: message.thread_id })
+            ? clarifyButtons(chatId, clarify.options, {
+                ...replyCtx,
+                threadId: message.thread_id,
+                chatType: message.chat_type,
+              })
             : undefined,
           verdictHeader(baseHeader, {
             subtitle,
@@ -1391,7 +1398,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
       slot.done();
       await card.finish();
       if (ownsPending) await clearCardPending(runtime.harness, context, requestId).catch(() => {});
-      if (reactionId !== undefined) await settleMark(message.message_id, reactionId, answered);
+      if (reactionId !== undefined) await settleMark(replyTargetId, reactionId, answered);
       turnEnded(conversation.id as unknown as number);
     }
   }
