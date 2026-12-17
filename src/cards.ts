@@ -12,10 +12,15 @@ import type { Context } from "@earendil-works/chord/context";
  * processes cannot both answer the same card. Deleting the record is the terminal state: the answer
  * is out, or the card was abandoned.
  *
- *   live ──(the run settled, or a recovery adopted it)──▶ delivering ──(answer posted)──▶ gone
- *     └──(never submitted, or three failed attempts)──────────────────────────────────────▶ gone
+ *   live ──(the run settled, or a recovery adopted it)──▶ delivering ──(answer posted)──▶ delivered ──▶ gone
+ *     └──(never submitted, or three failed attempts)──────────────────────────────────────────────────▶ gone
+ *
+ * `delivered` is its own phase because the process can die after the answer is posted and before the
+ * record is cleared (12-17: a restart landed between deliverAnswer and ping, and the next boot
+ * delivered the same 797-char answer and pinged the group a second time). A later boot that finds
+ * `delivered` only settles the 👀 and clears the record — it never posts again.
  */
-export type CardPhase = "live" | "delivering";
+export type CardPhase = "live" | "delivering" | "delivered";
 
 export type PendingCard = {
   cardId: string;
@@ -42,6 +47,9 @@ export type PendingCard = {
   /** Who took the card for delivery. Two boots in a row both waited for the same answer and both
    * replied with it; the claim is committed before anything is sent, so only one of them does. */
   claimedBy?: string;
+  /** What a `delivered` record posted: a real answer (✅) or a failure note. A later boot that finds
+   *  it delivered settles the 👀 the same way before clearing the record. */
+  answered?: boolean;
   at: number;
 };
 
@@ -107,6 +115,25 @@ export async function clearCardPending(
 }
 
 /**
+ * The answer is out. Recorded before ping/settle/note so a restart in between cannot make the next
+ * boot treat the card as a stale `delivering` claim and post the answer a second time.
+ */
+export async function markCardDelivered(
+  harness: Harness,
+  context: Context,
+  requestId: string,
+  answered: boolean,
+): Promise<void> {
+  await harness.commit(async (tx) => {
+    const doc = await tx.doc(PendingCards);
+    const current = doc.cards[requestId];
+    if (current === undefined) return;
+    current.phase = "delivered";
+    current.answered = answered;
+  }, context);
+}
+
+/**
  * Counts one recovery attempt. A card whose cleanup never lands — the process dies again
  * before the commit, or Feishu rejects its ids forever — would otherwise be attempted on
  * every boot, with two failed API calls each time.
@@ -158,7 +185,8 @@ export async function moveCard(
 
 /**
  * Claims a card for delivery. A live card moves to delivering; a delivering card left behind by
- * another boot may be taken over after a crash. Whoever claims it is the only one that posts the
+ * another boot may be taken over after a crash. A delivered card is never claimed again.
+ * Whoever claims it is the only one that posts the
  * answer. Recovery attempts are counted by noteCardAttempt before the wait, so a crash while a
  * submission is still running still uses up the budget.
  */

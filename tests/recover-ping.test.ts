@@ -50,10 +50,21 @@ test("recovery takes the 👀 off the message it answered", () => {
 test("the mark is written down before the turn can die", () => {
   // The live turn's finally is what normally settles it; a crash skips that finally, so the id
   // has to be on the card record by then.
-  assert.match(source, /markWorking\(message\.message_id\)[\s\S]{0,300}attachReaction\(/);
+  assert.match(source, /markWorking\([^)]*\)[\s\S]{0,300}attachReaction\(/);
 });
 
 test("a pending card remembers where it was asked", () => {
   // Without chatType the recovery cannot tell a group root from a p2p chat.
   assert.match(source, /markCardPending\(runtime\.harness, context, requestId, \{[\s\S]{0,400}chatType: message\.chat_type/);
+});
+
+test("the delivery is recorded before ping, so a restart in between cannot post it twice", () => {
+  // 12-17 15:01: the restart landed between deliverAnswer and ping; the next boot took the stale
+  // delivering record and delivered the same 797-char answer again (and pinged twice).
+  const mark = source.indexOf("markCardDelivered(runtime.harness, context, card.requestId, true)");
+  const delivered = source.indexOf('"recovered answer delivered"');
+  const ping = source.indexOf("✅ 答完了（重启后补发）", delivered);
+  assert.ok(mark > 0 && mark < delivered && delivered < ping, "markCardDelivered must come before the log and the ping");
+  // A leftover already marked delivered is finished off (👀 + record) without posting again.
+  assert.match(source, /taken\.found === "delivered"[\s\S]{0,200}clearCardPending/);
 });

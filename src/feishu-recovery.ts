@@ -2,7 +2,7 @@ import { config } from "./config.ts";
 import { context } from "./runtime-types.ts";
 import { log, logError } from "./log.ts";
 import { note } from "./notes.ts";
-import { claimForDelivery, clearCardPending, noteCardAttempt, leftoverCards } from "./cards.ts";
+import { claimForDelivery, clearCardPending, markCardDelivered, noteCardAttempt, leftoverCards } from "./cards.ts";
 import { type TurnDetails } from "./details.ts";
 import { turnEnded } from "./turn-lifecycle.ts";
 import { WORKING_HEADER, CARD_BRAND, verdictHeader, standaloneHeader, shouldPingDone, clock, duration } from "./feishu-card-builder.ts";
@@ -132,6 +132,12 @@ export async function runLeftoverCardRecovery({
           const taken = await claimForDelivery(runtime.harness, context, card.requestId, BOOT_ID);
           if (!taken.claimed) {
             log("feishu", "recovered answer already taken", { cardId: card.cardId, phase: taken.found });
+            // The previous boot posted the answer and died before settling the 👀 and clearing the
+            // record (12-17 15:01). Finish those two without posting the answer a second time.
+            if (taken.found === "delivered") {
+              await settle(card.answered === true);
+              await clearCardPending(runtime.harness, context, card.requestId).catch(() => {});
+            }
             return;
           }
           if (taken.attempts > 3) {
@@ -172,6 +178,7 @@ export async function runLeftoverCardRecovery({
               replyCtx,
               { callout: "green-50" },
             );
+            await markCardDelivered(runtime.harness, context, card.requestId, true).catch(() => {});
             log("feishu", "recovered answer delivered", { chatId: card.chatId, chars: answer.length, total });
             await ping(`✅ 答完了（重启后补发） · ${total}`);
             await settle(true);
@@ -194,6 +201,7 @@ export async function runLeftoverCardRecovery({
               replyCtx,
               { callout: settled.reason === "turn_limit" ? "orange-50" : "grey-50" },
             );
+            await markCardDelivered(runtime.harness, context, card.requestId, false).catch(() => {});
             await ping(`❌ 没答完（重启后补发） · ${total}`);
             await settle(false);
           }
@@ -213,6 +221,7 @@ export async function runLeftoverCardRecovery({
             undefined,
             { callout: "red-50" },
           ).catch(() => {});
+          await markCardDelivered(runtime.harness, context, card.requestId, false).catch(() => {});
           await settle(false);
         } finally {
           if (shouldClear) await clearCardPending(runtime.harness, context, card.requestId).catch(() => {});

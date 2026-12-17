@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   claimForDelivery,
+  markCardDelivered,
   markCardPending,
   moveCard,
   noteCardAttempt,
@@ -99,6 +100,24 @@ test("a later boot takes over a delivering card left behind by a crash", async (
   const taken = await claimForDelivery(harness, context, "req-7", "boot-b");
   assert.deepEqual(taken, { claimed: true, found: "delivering", attempts: 1 });
   assert.equal(state.cards["req-7"]?.claimedBy, "boot-b");
+});
+
+test("a delivered card cannot be claimed again by a later boot", async () => {
+  const { harness, state } = fake();
+  await seed(harness, "req-9");
+  await claimForDelivery(harness, context, "req-9", "boot-a");
+  await markCardDelivered(harness, context, "req-9", true);
+  const later = await claimForDelivery(harness, context, "req-9", "boot-b");
+  assert.equal(later.claimed, false);
+  assert.equal(later.found, "delivered");
+  assert.equal(state.cards["req-9"]?.phase, "delivered");
+  assert.equal(state.cards["req-9"]?.answered, true);
+});
+
+test("marking an already-cleared card delivered is a no-op", async () => {
+  const { harness, state } = fake();
+  await markCardDelivered(harness, context, "req-10", true);
+  assert.deepEqual(state.cards, {});
 });
 
 test("recovery attempts keep counting and cross the abandon limit", async () => {
