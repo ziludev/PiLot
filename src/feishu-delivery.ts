@@ -790,6 +790,8 @@ header?: CardHeader,
     let trail: Trail = { rounds: [], since: Date.now() };
     // A subtitle someone else is writing: queued, stalled. Empty means "show the working line".
     let status = "";
+    // Stall warnings keep their hourglass but must re-read the live age on every paint.
+    let stalledAfterMs: number | undefined;
     let timer: ReturnType<typeof setInterval> | undefined;
     let watchdog: ReturnType<typeof setTimeout> | undefined;
     let watcher: Awaited<ReturnType<typeof watchLive>> | undefined;
@@ -854,12 +856,21 @@ header?: CardHeader,
       if (done === 0) return age();
       return `${done} 步 · ${age()}`;
     };
-    const liveHeader = (): CardHeader => ({
-      ...WORKING_HEADER,
-      title: `${CARD_BRAND} · 处理中`,
-      ...(subtitle !== undefined && subtitle.length > 0 ? { subtitle } : {}),
-      tags: [{ text: status === "" ? workingTag() : status.replace(/^[⏸️⏳]+\s*/u, ""), color: status === "" ? "blue" : "orange" }],
-    });
+    const visibleStatus = (): string =>
+      status !== ""
+        ? status
+        : stalledAfterMs !== undefined
+          ? `⏳ ${age()} · 超过 ${Math.round(stalledAfterMs / 60_000)} 分钟，点「停止」中断`
+          : "";
+    const liveHeader = (): CardHeader => {
+      const shown = visibleStatus();
+      return {
+        ...WORKING_HEADER,
+        title: `${CARD_BRAND} · 处理中`,
+        ...(subtitle !== undefined && subtitle.length > 0 ? { subtitle } : {}),
+        tags: [{ text: shown === "" ? workingTag() : shown.replace(/^[⏸️⏳]+\s*/u, ""), color: shown === "" ? "blue" : "orange" }],
+      };
+    };
     // Stopping used to mean finding the input box and typing /stop, on a phone, while the run kept
     // going. The card is where the progress lives, so the way to stop lives there too.
     const stopButtons = (): CardButton[] => [
@@ -881,14 +892,15 @@ header?: CardHeader,
       if (phase !== "live") return;
       refreshStages();
       const text = body();
-      const badge = status === "" ? workingTag() : status;
+      const shown = visibleStatus();
+      const badge = shown === "" ? workingTag() : shown;
       const frame = `${text}\u0000${badge}`;
       // Nothing new: the 20s tick and a commit that changed no visible word do not need a round trip.
       if (frame === lastFrame) return;
       lastFrame = frame;
       paintedAt = Date.now();
       const liveExtras = prompt.trim().length > 0 ? { prompt } : undefined;
-      void patchCard(cardId, text, status, stopButtons(), liveHeader(), undefined, false, liveExtras).then(
+      void patchCard(cardId, text, shown, stopButtons(), liveHeader(), undefined, false, liveExtras).then(
         () => {
           if (streamErrorSuppressed === 0) return;
           log("feishu", "stream patch recovered", {
@@ -931,6 +943,7 @@ header?: CardHeader,
       },
       clearStatus(): void {
         status = "";
+        stalledAfterMs = undefined;
         paint();
       },
     };
@@ -957,7 +970,7 @@ header?: CardHeader,
       /** Warn once if the run looks stuck, without cutting it. */
       stall(afterMs: number): void {
         watchdog = setTimeout(() => {
-          status = `⏳ ${age()} · 超过 ${Math.round(afterMs / 60_000)} 分钟，点「停止」中断`;
+          stalledAfterMs = afterMs;
           paint();
         }, afterMs);
       },
