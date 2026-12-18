@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BLANKET, hasGrant, loadGrants, grantSession, NEVER_BLANKET } from "../src/grants.ts";
+import { BLANKET, hasGrant, loadGrants, grantSession, NEVER_BLANKET, sessionGrantKeys } from "../src/grants.ts";
 
 /**
  * Grants are the difference between "one click, one tool call" and "stop asking in this chat".
@@ -67,6 +67,23 @@ test("grants survive a reload and a class grant can sit beside a blanket one", a
   assert.equal(hasGrant(7, "write-outside"), true);
   assert.equal(hasGrant(7, "sudo"), true);
   assert.equal(hasGrant(7, "rm"), false);
+});
+
+test("blanket on a card whose class the blanket refuses also stores that class", async () => {
+  // 12-18: clicking 「本会话全部允许」 on an rm card stored only `*`, so the next identical rm
+  // asked again; four cards and one 10-minute timeout. The class the card was about is allowed.
+  assert.deepEqual(sessionGrantKeys(true, "rm"), [BLANKET, "rm"]);
+  assert.deepEqual(sessionGrantKeys(true, "write-outside"), [BLANKET]);
+  assert.deepEqual(sessionGrantKeys(true, undefined), [BLANKET]);
+  assert.deepEqual(sessionGrantKeys(false, "rm"), ["rm"]);
+  assert.deepEqual(sessionGrantKeys(false, undefined), []);
+
+  const { harness } = fakeHarness();
+  await loadGrants(harness, context);
+  for (const key of sessionGrantKeys(true, "rm")) await grantSession(harness, context, 7, key);
+  assert.equal(hasGrant(7, "rm"), true);
+  assert.equal(hasGrant(7, "write-outside"), true);
+  assert.equal(hasGrant(7, "sudo"), false);
 });
 
 test("a conversation nobody granted anything in still asks", () => {

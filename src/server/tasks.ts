@@ -8,7 +8,7 @@ import { subAgentActivity, taskLog } from "../activity.ts";
 
 import { listApprovals, resolveApproval } from "../approvals.ts";
 import { dead as deadLetters, discard as discardDead, pending as pendingOutbox, redrive } from "../outbox.ts";
-import { BLANKET } from "../grants.ts";
+import { sessionGrantKeys } from "../grants.ts";
 
 
 
@@ -107,7 +107,9 @@ if (req.method === "POST" && path === "/api/approvals") {
   const blanket = body["all"] === true;
   if (approved && pending?.grantKey !== undefined && (blanket || body["session"] === true)) {
     const conversationId = Number(body["conversationId"] ?? pending.conversationId ?? 0);
-    if (conversationId > 0) await runtime.grantSession(conversationId, blanket ? BLANKET : pending.grantKey);
+    if (conversationId > 0) {
+      for (const key of sessionGrantKeys(blanket, pending.grantKey)) await runtime.grantSession(conversationId, key);
+    }
   }
   const handled = resolveApproval(callId, approved, "client");
   return reply(res, handled ? 200 : 404, { ok: handled });

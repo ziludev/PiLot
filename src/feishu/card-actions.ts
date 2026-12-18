@@ -9,7 +9,7 @@ import { readTurnDetails } from "../details.ts";
 import { turnEnded, turnStarted } from "../turn-lifecycle.ts";
 import { chatAccess, chatTopicOf, levelOf, setChatLevel, setChatTurn, setIsolatedPolicy, type ChatLevel } from "../access.ts";
 import { getApproval, pendingCount, resolveApproval } from "../approvals.ts";
-import { BLANKET } from "../grants.ts";
+import { sessionGrantKeys } from "../grants.ts";
 import { addChatNote } from "../memory.ts";
 import { continueButton, formMemo, verdictHeader, card, shouldPingDone, renderDetails } from "./card-builder.ts";
 import { type CardAction, getBotOpenId, isOwnerOperator } from "./parsing.ts";
@@ -553,11 +553,14 @@ export function createFeishuCardActions({
     // `all` is the blanket answer: one grant that covers every risk class in this
     // conversation except the ones that still ask (sudo, rm -rf, …).
     const blanket = value["all"] === true;
-    const grantedKey = blanket ? BLANKET : value["key"];
-    if (approved && (blanket || value["session"] === true) && typeof grantedKey === "string" && entry.conversationId !== undefined) {
-      void runtime.grantSession(entry.conversationId, grantedKey).catch((error: unknown) =>
-        logError("feishu", "could not store session grant", error),
-      );
+    const key = typeof value["key"] === "string" ? value["key"] : undefined;
+    if (approved && (blanket || value["session"] === true) && entry.conversationId !== undefined) {
+      const conversationId = entry.conversationId;
+      for (const grantedKey of sessionGrantKeys(blanket, key)) {
+        void runtime.grantSession(conversationId, grantedKey).catch((error: unknown) =>
+          logError("feishu", "could not store session grant", error),
+        );
+      }
     }
     // The registry decides and tells every surface — this card included, through onSettled. A false
     // therefore means another surface answered in between: this click was simply late.

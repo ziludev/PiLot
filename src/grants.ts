@@ -35,6 +35,18 @@ export const NEVER_BLANKET: ReadonlySet<string> = new Set([
   "power",
 ]);
 
+/**
+ * The grant keys one approval answer stores. "本会话允许这类" remembers the card's own class;
+ * "本会话全部允许" remembers the blanket — and also the card's own class when the blanket leaves
+ * it asking. The owner was looking at a card for exactly that class and said yes for the rest of
+ * the session; storing only `*` meant the next identical call asked again (12-18: four cards for
+ * the same `rm -f local.properties`, the fourth timed out after 10 minutes).
+ */
+export function sessionGrantKeys(blanket: boolean, key: string | undefined): string[] {
+  if (!blanket) return key !== undefined && key.length > 0 ? [key] : [];
+  return key !== undefined && NEVER_BLANKET.has(key) ? [BLANKET, key] : [BLANKET];
+}
+
 /** Cached so the guard does not read the doc on every tool call. */
 const cache = new Map<string, Set<string>>();
 let loaded = false;
