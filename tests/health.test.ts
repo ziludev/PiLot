@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { bridgeVersion, healthReport } from "../src/health.ts";
+import { bridgeVersion, healthReport } from "../src/server/health.ts";
 
 /**
  * /api/health is what tells the desktop client whether the agent behind the

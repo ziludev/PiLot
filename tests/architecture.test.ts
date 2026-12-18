@@ -24,13 +24,13 @@ const LEAVES = ["log.ts", "paths.ts", "ids.ts", "card-text.ts", "claims.ts", "al
 const ASSEMBLY: Record<string, string[]> = {
   "harness.ts": [
     "cli.ts",
-    "feishu-bridge.ts",
-    "health.ts",
+    "feishu/bridge.ts",
     "live.ts",
     "main.ts",
-    "server.ts",
+    "server/health.ts",
+    "server/index.ts",
   ],
-  "server.ts": ["main.ts"],
+  "server/index.ts": ["main.ts"],
 };
 
 function list(dir = SRC, prefix = ""): string[] {
@@ -96,7 +96,7 @@ test("no source file reaches outside src", () => {
  */
 const MAX_FILE_LINES = 1000;
 const LINE_CEILINGS: Record<string, number> = {
-  "feishu-card-builder.ts": 1013,
+  "feishu/card-builder.ts": 1013,
 };
 
 test("source files stay within the line-count ratchet", () => {
@@ -111,7 +111,7 @@ test("source files stay within the line-count ratchet", () => {
 
 test("no source file imports the deprecated src/feishu.ts shim", () => {
   const offenders = FILES.filter((file) => file !== "feishu.ts" && relativeImports(file).includes("feishu.ts"));
-  assert.deepEqual(offenders, [], `src 内部改用 ./feishu-bridge.ts，不再依赖 ./feishu.ts 壳文件：${offenders.join(", ")}`);
+  assert.deepEqual(offenders, [], `src 内部改用 ./feishu/bridge.ts，不再依赖 ./feishu.ts 壳文件：${offenders.join(", ")}`);
 });
 
 /**

@@ -4,11 +4,11 @@
  *   npm run feishu-card -- oc_xxxxxxxx
  */
 import * as Lark from "@larksuiteoapi/node-sdk";
-import { requireFeishuCredentials } from "./config.ts";
+import { requireFeishuCredentials } from "../config.ts";
 
 const chatId = process.argv[2];
 if (chatId === undefined || !chatId.startsWith("oc_")) {
-  console.error("usage: node src/feishu-selftest.ts <chat_id (oc_...)>");
+  console.error("usage: node src/feishu/selftest.ts <chat_id (oc_...)>");
   process.exit(2);
 }
 

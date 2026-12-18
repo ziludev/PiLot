@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Context } from "@earendil-works/chord/context";
-import { getFeishuStatus } from "./feishu-bridge.ts";
-import { ChatsToken, type AgentRuntime } from "./harness.ts";
+import { getFeishuStatus } from "../feishu/bridge.ts";
+import { ChatsToken, type AgentRuntime } from "../harness.ts";
 import { buildHealth } from "./wire.ts";
 
 /**
@@ -68,7 +68,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 /** The version the client shows in the tooltip: the one this bridge was built from. */
 export function bridgeVersion(): string {
   try {
-    const pkg = JSON.parse(readFileSync(join(here, "..", "package.json"), "utf8")) as { version?: string };
+    const pkg = JSON.parse(readFileSync(join(here, "..", "..", "package.json"), "utf8")) as { version?: string };
     return pkg.version ?? "unknown";
   } catch {
     // Cosmetic: an unreadable package.json should not make the bridge unhealthy.

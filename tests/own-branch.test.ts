@@ -15,7 +15,7 @@ import {
   removeWorktree,
   renameWorktreeBranch,
   worktreePaths,
-} from "../src/worktree.ts";
+} from "../src/git/worktree.ts";
 
 // A real repository, because every question here is one git answers: does a name
 // parse, does a branch exist, is it on a remote, can a checkout move to it.

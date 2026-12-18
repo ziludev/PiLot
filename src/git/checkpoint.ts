@@ -11,7 +11,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { config } from "./config.ts";
+import { config } from "../config.ts";
 
 export const KEEP_DAYS = 7;
 const MAX_BYTES = 2 * 1024 * 1024;

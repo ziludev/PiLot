@@ -7,7 +7,7 @@ import {
   markFeishuReady,
   withKeyedOnce,
   type FeishuStatus,
-} from "../src/feishu-state.ts";
+} from "../src/feishu/state.ts";
 
 test("continuing a card releases its lock even when the run throws", async () => {
   const active = new Set<string>();

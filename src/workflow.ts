@@ -6,7 +6,7 @@ import { deriveStages } from "./stages.ts";
 import { baseOf, workflowOf, DEFAULT_WORKFLOW } from "./projects.ts";
 import { projectIdOf } from "./workflow-ctx.ts";
 import { dirForConversation, projectPathOf } from "./workflow-ctx.ts";
-import { gitBranchOf } from "./git-info.ts";
+import { gitBranchOf } from "./git/info.ts";
 import { log } from "./log.ts";
 import { appendRule } from "./rules.ts";
 import { idNumber } from "./ids.ts";

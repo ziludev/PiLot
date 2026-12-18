@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { senderName, setLarkClient } from "../src/feishu-parsing.ts";
+import { senderName, setLarkClient } from "../src/feishu/parsing.ts";
 
 /**
  * The contact lookup returns 400 for an open_id the app cannot read as a user (an external member

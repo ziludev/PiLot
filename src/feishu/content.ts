@@ -1,9 +1,9 @@
 import type * as Lark from "@larksuiteoapi/node-sdk";
-import { transcribeAudio } from "./asr.ts";
-import { sentCardText } from "./card-text.ts";
-import { config } from "./config.ts";
-import type { FeishuDelivery } from "./feishu-delivery.ts";
-import type { FeishuIm } from "./feishu-gw.ts";
+import { transcribeAudio } from "../asr.ts";
+import { sentCardText } from "../card-text.ts";
+import { config } from "../config.ts";
+import type { FeishuDelivery } from "./delivery.ts";
+import type { FeishuIm } from "./gw.ts";
 import {
   QUOTED_CACHE_MAX,
   QUOTED_TTL_MS,
@@ -18,11 +18,11 @@ import {
   type IncomingMessage,
   type ParsedContent,
   type Quoted,
-} from "./feishu-parsing.ts";
-import { createThreadReadGuard } from "./feishu-state.ts";
-import type { UserContent } from "./feishu-turn-queue.ts";
-import { log, logError } from "./log.ts";
-import { context, type AgentRuntime } from "./runtime-types.ts";
+} from "./parsing.ts";
+import { createThreadReadGuard } from "./state.ts";
+import type { UserContent } from "./turn-queue.ts";
+import { log, logError } from "../log.ts";
+import { context, type AgentRuntime } from "../runtime-types.ts";
 
 const THREAD_UNSUPPORTED_TTL_MS = 24 * 60 * 60 * 1000;
 

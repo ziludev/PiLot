@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Conversation } from "@earendil-works/pi-durable";
-import type { context as harnessContext, AgentRuntime } from "./runtime-types.ts";
+import type { context as harnessContext, AgentRuntime } from "../runtime-types.ts";
 
 export type ServerRouteContext = {
   runtime: AgentRuntime;

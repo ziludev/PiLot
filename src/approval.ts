@@ -5,7 +5,7 @@ import { ChatPolicy, readRoots } from "./access.ts";
 import { hasInlineScript, isReadOnlyCommand, needsConservativeRefusal } from "./readonly.ts";
 import { config } from "./config.ts";
 import { requestApproval, surfaceForConversation } from "./channel.ts";
-import { backupFile } from "./checkpoint.ts";
+import { backupFile } from "./git/checkpoint.ts";
 import { hasGrant } from "./grants.ts";
 import { getHarness, getSessionContext } from "./runtime-ref.ts";
 import { APPROVAL_EVENT, noteTaskEvent } from "./task-events.ts";

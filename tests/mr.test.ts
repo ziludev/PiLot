@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { createMergeRequest, findMergeRequest, mergeMergeRequest, parseMerge } from "../src/mr.ts";
+import { createMergeRequest, findMergeRequest, mergeMergeRequest, parseMerge } from "../src/git/mr.ts";
 
 // A glab that records its argv and answers from files, so the tests can see the
 // exact argument vector the bridge builds without a GitLab account.

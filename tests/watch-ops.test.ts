@@ -26,7 +26,7 @@ const port = await freePort();
 process.env["AGENT_HTTP_PORT"] = String(port);
 process.env["AGENT_HTTP_TOKEN"] = token;
 
-const { startAgentServer } = await import("../src/server.ts");
+const { startAgentServer } = await import("../src/server/index.ts");
 
 type Commit = { kind: "value"; value: unknown; ops?: unknown[] };
 

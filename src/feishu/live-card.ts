@@ -1,6 +1,6 @@
-import type { LiveSnapshot } from "./live.ts";
-import { renderRunning, withIcons, type Trail } from "./steps.ts";
-import { clip } from "./feishu-card-builder.ts";
+import type { LiveSnapshot } from "../live.ts";
+import { renderRunning, withIcons, type Trail } from "../steps.ts";
+import { clip } from "./card-builder.ts";
 
 export function isWithdrawnError(error: unknown): boolean {
   const code = (error as { code?: unknown } | undefined)?.code;

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { buildEntry, buildHealth, buildProject, buildStray, buildSurface, buildTask } from "../src/wire.ts";
+import { buildEntry, buildHealth, buildProject, buildStray, buildSurface, buildTask } from "../src/server/wire.ts";
 
 /**
  * The fixtures in `contract/fixtures/` are the contract: this file holds the

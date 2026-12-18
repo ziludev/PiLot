@@ -1,21 +1,21 @@
 
 
-import { ChatsToken } from "./runtime-types.ts";
+import { ChatsToken } from "../runtime-types.ts";
 
-import { log } from "./log.ts";
-import { config } from "./config.ts";
+import { log } from "../log.ts";
+import { config } from "../config.ts";
 
-import { collectChanges, commitChanges, ensureRepo } from "./changes.ts";
-import { mergeWorktree } from "./worktree.ts";
-
-
+import { collectChanges, commitChanges, ensureRepo } from "../git/changes.ts";
+import { mergeWorktree } from "../git/worktree.ts";
 
 
-import { removeWorktree, worktreePaths } from "./worktree.ts";
-import { branches, commitDiff, commitLog, compareUrl, gitBranchOf, pushBranch, remoteInfo } from "./git-info.ts";
-import { createBranch, deleteBranch, listBranches } from "./branches.ts";
-import { createMergeRequest, findMergeRequest, mergeMergeRequest } from "./mr.ts";
-import { jobTrace, pipelineWithJobs, retryWork } from "./pipeline.ts";
+
+
+import { removeWorktree, worktreePaths } from "../git/worktree.ts";
+import { branches, commitDiff, commitLog, compareUrl, gitBranchOf, pushBranch, remoteInfo } from "../git/info.ts";
+import { createBranch, deleteBranch, listBranches } from "../git/branches.ts";
+import { createMergeRequest, findMergeRequest, mergeMergeRequest } from "../git/mr.ts";
+import { jobTrace, pipelineWithJobs, retryWork } from "../git/pipeline.ts";
 
 import { readFile } from "node:fs/promises";
 
@@ -25,8 +25,8 @@ import { readFile } from "node:fs/promises";
 
 import { buildStray } from "./wire.ts";
 import { conversationIdOf, entryText, execGit, readJson, reply, resolveWorkspaceFile } from "./http-util.ts";
-import type { ServerRouteContext } from "./server-context.ts";
-import { idNumber } from "./ids.ts";
+import type { ServerRouteContext } from "./context.ts";
+import { idNumber } from "../ids.ts";
 
 
 export async function handleGitRoutes(c: ServerRouteContext): Promise<boolean> {

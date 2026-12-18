@@ -1,4 +1,4 @@
-import { log } from "./log.ts";
+import { log } from "../log.ts";
 import { classify, glab, type GlabFailure } from "./glab.ts";
 
 // Merge requests, through the glab the machine already has. The CLI call itself

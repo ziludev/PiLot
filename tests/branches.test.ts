@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { test } from "node:test";
-import { createBranch, deleteBranch, listBranches, worktreeOwners } from "../src/branches.ts";
+import { createBranch, deleteBranch, listBranches, worktreeOwners } from "../src/git/branches.ts";
 
 const run = promisify(execFile);
 

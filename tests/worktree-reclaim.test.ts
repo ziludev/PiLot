@@ -7,7 +7,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { ensureWorktree, reclaimWorktrees, worktreePaths } from "../src/worktree.ts";
+import { ensureWorktree, reclaimWorktrees, worktreePaths } from "../src/git/worktree.ts";
 
 const run = promisify(execFile);
 

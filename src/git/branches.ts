@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { basename } from "node:path";
 import { promisify } from "node:util";
-import { log, logError } from "./log.ts";
+import { log, logError } from "../log.ts";
 
 const run = promisify(execFile);
 

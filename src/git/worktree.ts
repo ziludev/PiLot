@@ -3,7 +3,7 @@ import { mkdir, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { log, logError } from "./log.ts";
+import { log, logError } from "../log.ts";
 
 const run = promisify(execFile);
 

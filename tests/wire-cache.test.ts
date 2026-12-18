@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cacheSummary } from "../src/wire.ts";
+import { cacheSummary } from "../src/server/wire.ts";
 
 test("a cache summary adds every model's prompt tokens, cached and uncached", () => {
   const summary = cacheSummary({

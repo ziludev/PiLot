@@ -1,14 +1,14 @@
-import { config } from "./config.ts";
-import { formatDecision } from "./decisions.ts";
-import { log } from "./log.ts";
-import { spanText } from "./activity.ts";
-import { skillOf, toolIcon } from "./steps.ts";
+import { config } from "../config.ts";
+import { formatDecision } from "../decisions.ts";
+import { log } from "../log.ts";
+import { spanText } from "../activity.ts";
+import { skillOf, toolIcon } from "../steps.ts";
 
 export const MAX_CARD_CHARS = 9_000;
 
 import type { JsonObject } from "@earendil-works/pi-durable";
-import type { ApprovalRequest } from "./channel.ts";
-import type { TurnDetails } from "./details.ts";
+import type { ApprovalRequest } from "../channel.ts";
+import type { TurnDetails } from "../details.ts";
 
 export type CardButton = { label: string; value: JsonObject; type?: "primary" | "danger" | "default"; disabled?: boolean };
 

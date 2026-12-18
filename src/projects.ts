@@ -7,7 +7,7 @@ import { promisify } from "node:util";
 import { defineDoc, type Harness } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
 import { log } from "./log.ts";
-import { buildProject } from "./wire.ts";
+import { buildProject } from "./server/wire.ts";
 
 const run = promisify(execFile);
 

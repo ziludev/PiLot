@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { jobTrace, jobsOf, latestPipeline, pipelineWithJobs, retryWork, stageOrder } from "../src/pipeline.ts";
+import { jobTrace, jobsOf, latestPipeline, pipelineWithJobs, retryWork, stageOrder } from "../src/git/pipeline.ts";
 
 // A glab that records argv and answers from files: pipelines are three API calls
 // on paths that differ only by suffix, so the stub switches on the path itself.

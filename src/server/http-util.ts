@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import { realpath, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
-import { config } from "./config.ts";
+import { config } from "../config.ts";
 
 export function bearer(req: IncomingMessage): string {
   const header = req.headers["authorization"];

@@ -1,15 +1,15 @@
-import { config } from "./config.ts";
-import { context } from "./runtime-types.ts";
-import { log, logError } from "./log.ts";
-import { note } from "./notes.ts";
-import { claimForDelivery, clearCardPending, markCardDelivered, noteCardAttempt, leftoverCards } from "./cards.ts";
-import { type TurnDetails } from "./details.ts";
-import { turnEnded } from "./turn-lifecycle.ts";
-import { WORKING_HEADER, CARD_BRAND, verdictHeader, standaloneHeader, shouldPingDone, clock, duration } from "./feishu-card-builder.ts";
-import type { FeishuDelivery } from "./feishu-delivery.ts";
-import type { FeishuCardActions } from "./feishu-card-actions.ts";
-import type { AgentRuntime } from "./runtime-types.ts";
-import { idNumber, toConversationId, toSubmissionId } from "./ids.ts";
+import { config } from "../config.ts";
+import { context } from "../runtime-types.ts";
+import { log, logError } from "../log.ts";
+import { note } from "../notes.ts";
+import { claimForDelivery, clearCardPending, markCardDelivered, noteCardAttempt, leftoverCards } from "../cards.ts";
+import { type TurnDetails } from "../details.ts";
+import { turnEnded } from "../turn-lifecycle.ts";
+import { WORKING_HEADER, CARD_BRAND, verdictHeader, standaloneHeader, shouldPingDone, clock, duration } from "./card-builder.ts";
+import type { FeishuDelivery } from "./delivery.ts";
+import type { FeishuCardActions } from "./card-actions.ts";
+import type { AgentRuntime } from "../runtime-types.ts";
+import { idNumber, toConversationId, toSubmissionId } from "../ids.ts";
 
 export interface FeishuRecoveryDeps {
   BOOT_ID: string;

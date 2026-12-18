@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { approvalReason } from "../src/approval.ts";
-import { allowedCorsOrigin, resolveWorkspaceFile } from "../src/server.ts";
+import { allowedCorsOrigin, resolveWorkspaceFile } from "../src/server/index.ts";
 
 test("allowedCorsOrigin accepts loopback / WebView null origins and rejects external sites", () => {
   assert.equal(allowedCorsOrigin("http://localhost:3000"), "http://localhost:3000");

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import { test } from "node:test";
-import { drainGateway, gatewayClient, gatewayInFlight, GatewayError, retryTransient, type FeishuIm } from "../src/feishu-gw.ts";
+import { drainGateway, gatewayClient, gatewayInFlight, GatewayError, retryTransient, type FeishuIm } from "../src/feishu/gw.ts";
 
 /** A stand-in for feishu-gw: every call is recorded, the answer is whatever the test wants. */
 async function fakeGateway(

@@ -29,7 +29,7 @@ const port = await freePort();
 process.env["AGENT_HTTP_PORT"] = String(port);
 process.env["AGENT_HTTP_TOKEN"] = token;
 
-const { startAgentServer } = await import("../src/server.ts");
+const { startAgentServer } = await import("../src/server/index.ts");
 const { config } = await import("../src/config.ts");
 
 /** Flip to true mid-test to act out a bridge whose storage has died. */

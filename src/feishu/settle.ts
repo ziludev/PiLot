@@ -1,11 +1,11 @@
-import { composeAnswer, type AnswerBlock } from "./answer.ts";
-import { type markTree, touchedSince } from "./changes.ts";
-import { CLARIFY_INPUT, clarifyButtons, rememberClarifyCard, type takeClarify } from "./clarify.ts";
-import { config } from "./config.ts";
-import { lastRequestMessages, lastRequestTokens } from "./context-guard.ts";
-import type { takeDecisions } from "./decisions.ts";
-import { saveTurnDetails, type TurnDetails } from "./details.ts";
-import { doneVerdict, type takeDone } from "./done.ts";
+import { composeAnswer, type AnswerBlock } from "../answer.ts";
+import { type markTree, touchedSince } from "../git/changes.ts";
+import { CLARIFY_INPUT, clarifyButtons, rememberClarifyCard, type takeClarify } from "../clarify.ts";
+import { config } from "../config.ts";
+import { lastRequestMessages, lastRequestTokens } from "../context-guard.ts";
+import type { takeDecisions } from "../decisions.ts";
+import { saveTurnDetails, type TurnDetails } from "../details.ts";
+import { doneVerdict, type takeDone } from "../done.ts";
 import {
   continueButton,
   shouldPingDone,
@@ -13,15 +13,15 @@ import {
   verdictHeader,
   type CardExtras,
   type CardHeaderTag,
-} from "./feishu-card-builder.ts";
-import type { FeishuDelivery } from "./feishu-delivery.ts";
-import { touchedLine, type IncomingMessage, type ParsedContent } from "./feishu-parsing.ts";
-import type { BurstItem, TurnSlot } from "./feishu-turn-queue.ts";
-import { log, logError } from "./log.ts";
-import { failureLineOf } from "./outage.ts";
-import { forget as forgetWait } from "./retry-notice.ts";
-import { context, type AgentRuntime } from "./runtime-types.ts";
-import { idNumber } from "./ids.ts";
+} from "./card-builder.ts";
+import type { FeishuDelivery } from "./delivery.ts";
+import { touchedLine, type IncomingMessage, type ParsedContent } from "./parsing.ts";
+import type { BurstItem, TurnSlot } from "./turn-queue.ts";
+import { log, logError } from "../log.ts";
+import { failureLineOf } from "../outage.ts";
+import { forget as forgetWait } from "../retry-notice.ts";
+import { context, type AgentRuntime } from "../runtime-types.ts";
+import { idNumber } from "../ids.ts";
 
 /**
  * Compact after the answer when the next request would carry more than this.

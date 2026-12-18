@@ -9,14 +9,14 @@ import {
   setIsolatedPolicy,
   setMemoryFrom,
   type ChatLevel,
-} from "./access.ts";
-import { record } from "./audit.ts";
-import { attachReaction, attachSubmission, claimForDelivery, clearCardPending, markCardPending } from "./cards.ts";
-import { markTree } from "./changes.ts";
-import { settledClarifyCard, takeClarify, takePendingClarify } from "./clarify.ts";
-import { config } from "./config.ts";
-import { takeDecisions } from "./decisions.ts";
-import { takeDone } from "./done.ts";
+} from "../access.ts";
+import { record } from "../audit.ts";
+import { attachReaction, attachSubmission, claimForDelivery, clearCardPending, markCardPending } from "../cards.ts";
+import { markTree } from "../git/changes.ts";
+import { settledClarifyCard, takeClarify, takePendingClarify } from "../clarify.ts";
+import { config } from "../config.ts";
+import { takeDecisions } from "../decisions.ts";
+import { takeDone } from "../done.ts";
 import {
   CARD_BRAND,
   GROUP_MEMO_INPUT,
@@ -25,11 +25,11 @@ import {
   verdictHeader,
   type CardButton,
   type CardExtras,
-} from "./feishu-card-builder.ts";
-import { runCommands, runEarlyCommands } from "./feishu-commands.ts";
-import { createFeishuContent } from "./feishu-content.ts";
-import type { FeishuDelivery } from "./feishu-delivery.ts";
-import type { FeishuIm } from "./feishu-gw.ts";
+} from "./card-builder.ts";
+import { runCommands, runEarlyCommands } from "./commands.ts";
+import { createFeishuContent } from "./content.ts";
+import type { FeishuDelivery } from "./delivery.ts";
+import type { FeishuIm } from "./gw.ts";
 import {
   addressedToUs,
   parseContent,
@@ -39,23 +39,23 @@ import {
   speakerTag,
   wantsThread,
   type IncomingMessage,
-} from "./feishu-parsing.ts";
+} from "./parsing.ts";
 import {
   createFeishuSettler,
   type AuthorizedInbound,
   type FeishuMessage,
   type PreparedTurn,
   type TurnExecution,
-} from "./feishu-settle.ts";
-import { collectBurst, enqueueTurn, mergeUserContent, type UserContent } from "./feishu-turn-queue.ts";
-import { firstDelivery } from "./inbound-dedupe.ts";
-import { log, logError } from "./log.ts";
-import type { PendingAsks } from "./pending-ask.ts";
-import { context, type AgentRuntime } from "./runtime-types.ts";
-import { lookupMessage, topicTitle } from "./threads.ts";
-import { turnEnded, turnStarted } from "./turn-lifecycle.ts";
-import { recordVerdict } from "./verdicts.ts";
-import { idNumber } from "./ids.ts";
+} from "./settle.ts";
+import { collectBurst, enqueueTurn, mergeUserContent, type UserContent } from "./turn-queue.ts";
+import { firstDelivery } from "../inbound-dedupe.ts";
+import { log, logError } from "../log.ts";
+import type { PendingAsks } from "../pending-ask.ts";
+import { context, type AgentRuntime } from "../runtime-types.ts";
+import { lookupMessage, topicTitle } from "../threads.ts";
+import { turnEnded, turnStarted } from "../turn-lifecycle.ts";
+import { recordVerdict } from "../verdicts.ts";
+import { idNumber } from "../ids.ts";
 
 export type ChatInfoSummary = {
   name?: string;

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { KEEP_DAYS, backupFile, prune } from "../src/checkpoint.ts";
+import { KEEP_DAYS, backupFile, prune } from "../src/git/checkpoint.ts";
 
 /**
  * An agent that edits a file it was not asked to touch needs one thing: the bytes that were there

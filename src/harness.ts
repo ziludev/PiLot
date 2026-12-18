@@ -39,7 +39,7 @@ import { acquireStorageLock } from "./storage-lock.ts";
 import { startToolbox } from "./toolbox/index.ts";
 import { instrumentRegistry } from "./tracing.ts";
 import type { Toolbox } from "./toolbox/client.ts";
-import { ensureRepo } from "./changes.ts";
+import { ensureRepo } from "./git/changes.ts";
 import { chatBranchOf, setChatBranch, workflowOf, setWorkflow, type ProjectWorkflow } from "./projects.ts";
 import { listExtensions, setExtension, type ExtensionRow } from "./extensions-admin.ts";
 import { liveConversationIds } from "./conversations.ts";
@@ -52,9 +52,9 @@ import {
   reclaimWorktrees,
   renameWorktreeBranch,
   type ReclaimResult,
-} from "./worktree.ts";
+} from "./git/worktree.ts";
 import { adoptTarget, listStrays, type StrayRow } from "./stray.ts";
-import { gitBranchOf } from "./git-info.ts";
+import { gitBranchOf } from "./git/info.ts";
 import {
   addProject,
   baseOf,

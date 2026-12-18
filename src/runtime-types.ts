@@ -1,7 +1,7 @@
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { defineDoc, type Conversation, type EntryId, type Harness } from "@earendil-works/pi-durable";
 import type { Toolbox } from "./toolbox/client.ts";
-import type { ReclaimResult } from "./worktree.ts";
+import type { ReclaimResult } from "./git/worktree.ts";
 import type { StrayRow } from "./stray.ts";
 import type { ExtensionRow } from "./extensions-admin.ts";
 import type {

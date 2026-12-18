@@ -1,9 +1,9 @@
-import type { CardButton, CardExtras } from "./feishu-card-builder.ts";
-import { GROUP_MEMO_INPUT } from "./feishu-card-builder.ts";
-import { config } from "./config.ts";
-import { log, logError } from "./log.ts";
+import type { CardButton, CardExtras } from "./card-builder.ts";
+import { GROUP_MEMO_INPUT } from "./card-builder.ts";
+import { config } from "../config.ts";
+import { log, logError } from "../log.ts";
 import * as Lark from "@larksuiteoapi/node-sdk";
-import type { ChatLevel } from "./access.ts";
+import type { ChatLevel } from "../access.ts";
 
 export type IncomingMessage = {
   sender?: { sender_id?: { open_id?: string } };

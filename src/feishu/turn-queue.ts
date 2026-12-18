@@ -1,5 +1,5 @@
-import { log } from "./log.ts";
-import type { IncomingMessage, ParsedContent } from "./feishu-parsing.ts";
+import { log } from "../log.ts";
+import type { IncomingMessage, ParsedContent } from "./parsing.ts";
 
 /** Long enough for a second line to land, short enough that nobody sits waiting on it. */
 export const BURST_MS = 1_200;

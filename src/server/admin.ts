@@ -1,16 +1,16 @@
 
 
-import { ChatsToken } from "./runtime-types.ts";
-import { handleGatewayEvent } from "./feishu-bridge.ts";
-import { log, logError } from "./log.ts";
-import { config } from "./config.ts";
+import { ChatsToken } from "../runtime-types.ts";
+import { handleGatewayEvent } from "../feishu/bridge.ts";
+import { log, logError } from "../log.ts";
+import { config } from "../config.ts";
 
 
 
 
-import { surfaceMeta, updateSurfaceMeta } from "./surface-meta.ts";
-import { ChatPolicy, chatAccess, memoryOwnerOf, ownerChatId, setChatLevel, type ChatLevel } from "./access.ts";
-import { recent } from "./audit.ts";
+import { surfaceMeta, updateSurfaceMeta } from "../surface-meta.ts";
+import { ChatPolicy, chatAccess, memoryOwnerOf, ownerChatId, setChatLevel, type ChatLevel } from "../access.ts";
+import { recent } from "../audit.ts";
 
 
 
@@ -19,16 +19,16 @@ import { recent } from "./audit.ts";
 
 
 
-import { ChatMemory, GlobalMemory, WorkMemory } from "./memory.ts";
+import { ChatMemory, GlobalMemory, WorkMemory } from "../memory.ts";
 import { healthReport } from "./health.ts";
-import { healthKey, modelVerdicts, recordModelOutcome, type ModelVerdict } from "./model-health.ts";
-import { probeModel } from "./model-probe.ts";
+import { healthKey, modelVerdicts, recordModelOutcome, type ModelVerdict } from "../model-health.ts";
+import { probeModel } from "../model-probe.ts";
 
 
 
 import { conversationIdOf, readJson, reply } from "./http-util.ts";
-import type { ServerRouteContext } from "./server-context.ts";
-import { toConversationId } from "./ids.ts";
+import type { ServerRouteContext } from "./context.ts";
+import { toConversationId } from "../ids.ts";
 
 
 export async function handleAdminRoutes(c: ServerRouteContext): Promise<boolean> {
@@ -199,7 +199,7 @@ if (req.method === "POST" && path === "/api/memory/curate") {
 if (req.method === "POST" && path === "/api/memory/apply") {
   const body = await readJson(req);
   const accepted = Array.isArray(body["suggestions"])
-    ? (body["suggestions"] as import("./curator.ts").Suggestion[])
+    ? (body["suggestions"] as import("../curator.ts").Suggestion[])
     : [];
   const result = await runtime.applyMemorySuggestions(accepted);
   return reply(res, 200, result);

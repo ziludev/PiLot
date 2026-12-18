@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { test } from "node:test";
-import { compareUrl, remoteInfo } from "../src/git-info.ts";
+import { compareUrl, remoteInfo } from "../src/git/info.ts";
 
 const run = promisify(execFile);
 

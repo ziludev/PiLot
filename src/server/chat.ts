@@ -1,36 +1,36 @@
 
 import { type EntryId } from "@earendil-works/pi-durable";
-import { ChatsToken } from "./runtime-types.ts";
-import { getFeishuStatus, stopConversation } from "./feishu-bridge.ts";
-import { startTurn } from "./channel.ts";
-import { log, logError } from "./log.ts";
-import { config } from "./config.ts";
+import { ChatsToken } from "../runtime-types.ts";
+import { getFeishuStatus, stopConversation } from "../feishu/bridge.ts";
+import { startTurn } from "../channel.ts";
+import { log, logError } from "../log.ts";
+import { config } from "../config.ts";
 
-import { lastStops } from "./turn-status.ts";
-
-
-
-import { surfaceMeta } from "./surface-meta.ts";
-import { ownerChatId } from "./access.ts";
+import { lastStops } from "../turn-status.ts";
 
 
+
+import { surfaceMeta } from "../surface-meta.ts";
+import { ownerChatId } from "../access.ts";
 
 
 
 
 
 
-import { ConversationProjectDoc } from "./projects.ts";
 
 
-import { topicTitle, type ThreadInfo } from "./threads.ts";
+import { ConversationProjectDoc } from "../projects.ts";
+
+
+import { topicTitle, type ThreadInfo } from "../threads.ts";
 
 import { buildEntry, buildSurface, cacheSummary } from "./wire.ts";
-import { taskTitle } from "./task-title.ts";
-import { turnEnded, turnStarted } from "./turn-lifecycle.ts";
+import { taskTitle } from "../task-title.ts";
+import { turnEnded, turnStarted } from "../turn-lifecycle.ts";
 import { conversationIdOf, entryText, readJson, reply } from "./http-util.ts";
-import type { ServerRouteContext } from "./server-context.ts";
-import { idNumber, toConversationId } from "./ids.ts";
+import type { ServerRouteContext } from "./context.ts";
+import { idNumber, toConversationId } from "../ids.ts";
 
 
 export async function handleChatRoutes(c: ServerRouteContext): Promise<boolean> {

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { test } from "node:test";
-import { collectChanges, commitChanges, ensureRepo } from "../src/changes.ts";
+import { collectChanges, commitChanges, ensureRepo } from "../src/git/changes.ts";
 
 const run = promisify(execFile);
 

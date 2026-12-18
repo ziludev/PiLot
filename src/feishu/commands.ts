@@ -1,20 +1,20 @@
-import { config } from "./config.ts";
-import { context } from "./runtime-types.ts";
-import { runInFlight } from "./live.ts";
-import { log, logError } from "./log.ts";
-import { collectKetchup, formatKetchup } from "./ketchup.ts";
-import { collectDigest } from "./digest.ts";
-import { dead as deadLetters, discard as discardDead, drain as drainOutbox, pending as pendingOutbox, redrive, releaseHeld } from "./outbox.ts";
-import { agentName } from "./identity.ts";
-import { SurfaceMetaDoc } from "./surface-meta.ts";
-import { setChatLevel, setChatTopic, proactiveOf, setProactive } from "./access.ts";
-import { addChatNote, chatNotes, clearChatNotes, removeChatNote } from "./memory.ts";
-import { parseSteer, parseModelCommand, resolveModelPick, pickModelChoices, speakerTag, senderName } from "./feishu-parsing.ts";
-import type { AgentRuntime } from "./runtime-types.ts";
-import type { FeishuDelivery } from "./feishu-delivery.ts";
-import type { IncomingMessage, ParsedContent } from "./feishu-parsing.ts";
-import type { UserContent } from "./feishu-turn-queue.ts";
-import { idNumber } from "./ids.ts";
+import { config } from "../config.ts";
+import { context } from "../runtime-types.ts";
+import { runInFlight } from "../live.ts";
+import { log, logError } from "../log.ts";
+import { collectKetchup, formatKetchup } from "../ketchup.ts";
+import { collectDigest } from "../digest.ts";
+import { dead as deadLetters, discard as discardDead, drain as drainOutbox, pending as pendingOutbox, redrive, releaseHeld } from "../outbox.ts";
+import { agentName } from "../identity.ts";
+import { SurfaceMetaDoc } from "../surface-meta.ts";
+import { setChatLevel, setChatTopic, proactiveOf, setProactive } from "../access.ts";
+import { addChatNote, chatNotes, clearChatNotes, removeChatNote } from "../memory.ts";
+import { parseSteer, parseModelCommand, resolveModelPick, pickModelChoices, speakerTag, senderName } from "./parsing.ts";
+import type { AgentRuntime } from "../runtime-types.ts";
+import type { FeishuDelivery } from "./delivery.ts";
+import type { IncomingMessage, ParsedContent } from "./parsing.ts";
+import type { UserContent } from "./turn-queue.ts";
+import { idNumber } from "../ids.ts";
 
 export interface EarlyCommandDeps {
   groupInstructions: (topic?: string, viewer?: "owner" | "member") => string;

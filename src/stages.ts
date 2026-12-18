@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { classify, glab } from "./glab.ts";
+import { classify, glab } from "./git/glab.ts";
 
 import { log } from "./log.ts";
 

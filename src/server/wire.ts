@@ -1,6 +1,6 @@
 import type { Health } from "./health.ts";
-import type { Project } from "./projects.ts";
-import type { StrayRow } from "./stray.ts";
+import type { Project } from "../projects.ts";
+import type { StrayRow } from "../stray.ts";
 
 /**
  * The shapes the desktop client decodes, and one builder per shape.

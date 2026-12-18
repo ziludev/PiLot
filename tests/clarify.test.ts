@@ -18,7 +18,7 @@ import {
   takePendingClarify,
 } from "../src/clarify.ts";
 import { turnEnded } from "../src/turn-lifecycle.ts";
-import { card } from "../src/feishu-card-builder.ts";
+import { card } from "../src/feishu/card-builder.ts";
 
 test("ask_clarify trims options, drops empty ones and caps the list at four", () => {
   const normalized = normalizeClarify("  看哪个环境？ ", [" dev ", "", "   ", "prod", "staging", "local", "extra"]);

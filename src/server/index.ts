@@ -1,11 +1,11 @@
 import { createServer } from "node:http";
 
 import { UsageDoc, type Conversation } from "@earendil-works/pi-durable";
-import { context, type AgentRuntime } from "./harness.ts";
+import { context, type AgentRuntime } from "../harness.ts";
 
-import { log, logError } from "./log.ts";
-import { config } from "./config.ts";
-import { routePage } from "./pages.ts";
+import { log, logError } from "../log.ts";
+import { config } from "../config.ts";
+import { routePage } from "../pages.ts";
 
 
 
@@ -23,18 +23,18 @@ import { stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 
-import { topicTitle } from "./threads.ts";
+import { topicTitle } from "../threads.ts";
 
 
 import { allowedCorsOrigin, bearer, entryText, PayloadTooLargeError, send, tokenMatches, MAX_JSON_BYTES } from "./http-util.ts";
 export { allowedCorsOrigin, resolveWorkspaceFile } from "./http-util.ts";
-import type { ServerRouteContext } from "./server-context.ts";
-import { handleChatRoutes } from "./server-chat.ts";
-import { handleTasksRoutes } from "./server-tasks.ts";
-import { handleGitRoutes } from "./server-git.ts";
-import { handleAdminRoutes } from "./server-admin.ts";
-import { attachWebSocketServer } from "./server-ws.ts";
-import { toConversationId } from "./ids.ts";
+import type { ServerRouteContext } from "./context.ts";
+import { handleChatRoutes } from "./chat.ts";
+import { handleTasksRoutes } from "./tasks.ts";
+import { handleGitRoutes } from "./git.ts";
+import { handleAdminRoutes } from "./admin.ts";
+import { attachWebSocketServer } from "./ws.ts";
+import { toConversationId } from "../ids.ts";
 
 /**
  * Local HTTP + WebSocket bridge so a desktop client is just another watcher.

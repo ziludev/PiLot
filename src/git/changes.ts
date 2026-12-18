@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { log, logError } from "./log.ts";
+import { log, logError } from "../log.ts";
 
 const run = promisify(execFile);
 const MAX_DIFF_BYTES = 240_000;

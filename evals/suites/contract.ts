@@ -68,8 +68,8 @@ export const contractSuite: Suite = {
       read("src/config.ts"),
       read(".env.example"),
       read("README.md"),
-      read("src/feishu-commands.ts"),
-      read("src/feishu-bridge.ts"),
+      read("src/feishu/commands.ts"),
+      read("src/feishu/bridge.ts"),
     ]);
     const feishu = `${feishuCommands}\n${feishuBridge}`;
 
@@ -135,8 +135,8 @@ export const contractSuite: Suite = {
     for (const command of [...commands].sort()) {
       results.push(
         new RegExp(`\\b${command}\\b`).test(feishu)
-          ? { id: `readme/cmd:${command}`, status: "pass", detail: `/${command} handled in src/feishu-commands.ts / src/feishu-bridge.ts` }
-          : { id: `readme/cmd-gone:${command}`, status: "fail", detail: `README documents /${command}, neither src/feishu-commands.ts nor src/feishu-bridge.ts handles it` },
+          ? { id: `readme/cmd:${command}`, status: "pass", detail: `/${command} handled in src/feishu/commands.ts / src/feishu/bridge.ts` }
+          : { id: `readme/cmd-gone:${command}`, status: "fail", detail: `README documents /${command}, neither src/feishu/commands.ts nor src/feishu/bridge.ts handles it` },
       );
     }
 

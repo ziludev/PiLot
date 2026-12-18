@@ -3,37 +3,37 @@ import { readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import * as Lark from "@larksuiteoapi/node-sdk";
-import { adoptChatLevels, chatAccess, levelOf, ownerChatId, setChatLevel, setIsolatedPolicy, type ChatLevel } from "./access.ts";
-import { dropAllApprovals, registerApproval } from "./approvals.ts";
-import { setApprovalDecider, setNotifier, setTurnStarter, type ApprovalDecision, type ApprovalRequest } from "./channel.ts";
-import { config, requireFeishuCredentials, requireFeishuOwner } from "./config.ts";
-import { noteDecision } from "./decisions.ts";
-import { createFeishuCardActions } from "./feishu-card-actions.ts";
-import { type CardButton, type CardExtras, card, type ApprovalOutcome, approvalVerdict, approvalCard } from "./feishu-card-builder.ts";
-import { createFeishuDelivery } from "./feishu-delivery.ts";
-import { drainGateway, gatewayClient, gatewayEndpoint, type FeishuIm } from "./feishu-gw.ts";
-import { createFeishuInbound } from "./feishu-inbound.ts";
-import { isWithdrawnError } from "./feishu-live-card.ts";
-import { gatewayWatchStep } from "./feishu-metadata.ts";
-import { type IncomingMessage, type CardAction, getBotOpenId, setBotOpenId, setLarkClient, senderLabel, ownerDmTarget, botAddedCard, senderName } from "./feishu-parsing.ts";
-import { runLeftoverCardRecovery } from "./feishu-recovery.ts";
+import { adoptChatLevels, chatAccess, levelOf, ownerChatId, setChatLevel, setIsolatedPolicy, type ChatLevel } from "../access.ts";
+import { dropAllApprovals, registerApproval } from "../approvals.ts";
+import { setApprovalDecider, setNotifier, setTurnStarter, type ApprovalDecision, type ApprovalRequest } from "../channel.ts";
+import { config, requireFeishuCredentials, requireFeishuOwner } from "../config.ts";
+import { noteDecision } from "../decisions.ts";
+import { createFeishuCardActions } from "./card-actions.ts";
+import { type CardButton, type CardExtras, card, type ApprovalOutcome, approvalVerdict, approvalCard } from "./card-builder.ts";
+import { createFeishuDelivery } from "./delivery.ts";
+import { drainGateway, gatewayClient, gatewayEndpoint, type FeishuIm } from "./gw.ts";
+import { createFeishuInbound } from "./inbound.ts";
+import { isWithdrawnError } from "./live-card.ts";
+import { gatewayWatchStep } from "./metadata.ts";
+import { type IncomingMessage, type CardAction, getBotOpenId, setBotOpenId, setLarkClient, senderLabel, ownerDmTarget, botAddedCard, senderName } from "./parsing.ts";
+import { runLeftoverCardRecovery } from "./recovery.ts";
 import {
   createChatInfoCache,
   markFeishuDisconnected,
   markFeishuNotReady,
   markFeishuReady,
   type FeishuStatus,
-} from "./feishu-state.ts";
-import { cancelQueuedTurns } from "./feishu-turn-queue.ts";
-import { context, type AgentRuntime } from "./harness.ts";
-import { elapsed } from "./ketchup.ts";
-import { log, logError } from "./log.ts";
-import { drain as drainOutbox, hold as holdForRetry } from "./outbox.ts";
-import { createPendingAsks } from "./pending-ask.ts";
-import { SurfaceMetaDoc, updateSurfaceMeta } from "./surface-meta.ts";
-import { idNumber, toConversationId } from "./ids.ts";
+} from "./state.ts";
+import { cancelQueuedTurns } from "./turn-queue.ts";
+import { context, type AgentRuntime } from "../harness.ts";
+import { elapsed } from "../ketchup.ts";
+import { log, logError } from "../log.ts";
+import { drain as drainOutbox, hold as holdForRetry } from "../outbox.ts";
+import { createPendingAsks } from "../pending-ask.ts";
+import { SurfaceMetaDoc, updateSurfaceMeta } from "../surface-meta.ts";
+import { idNumber, toConversationId } from "../ids.ts";
 
-export { gatewayWatchStep, sniff } from "./feishu-metadata.ts";
+export { gatewayWatchStep, sniff } from "./metadata.ts";
 export {
   MAX_CARD_CHARS,
   type CardButton,
@@ -81,7 +81,7 @@ export {
   duration,
   clip,
   digestOf,
-} from "./feishu-card-builder.ts";
+} from "./card-builder.ts";
 export {
   writtenByApp,
   parseSteer,
@@ -108,7 +108,7 @@ export {
   addressedToUs,
   rejectionReason,
   wantsThread,
-} from "./feishu-parsing.ts";
+} from "./parsing.ts";
 export {
   collectBurst,
   type UserContent,
@@ -116,7 +116,7 @@ export {
   type TurnSlot,
   enqueueTurn,
   cancelQueuedTurns,
-} from "./feishu-turn-queue.ts";
+} from "./turn-queue.ts";
 export {
   isWithdrawnError,
   PAINT_BACKOFF_MS,
@@ -129,7 +129,7 @@ export {
   renderLive,
   FINAL_PATCH_BACKOFF,
   patchRetryDelay,
-} from "./feishu-live-card.ts";
+} from "./live-card.ts";
 
 /** Identity of this process for card delivery claims. */
 const BOOT_ID = `boot:${process.pid}:${Date.now()}:${Math.random().toString(36).slice(2)}`;

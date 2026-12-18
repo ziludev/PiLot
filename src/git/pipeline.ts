@@ -1,6 +1,6 @@
 import { classify, glab, type GlabFailure } from "./glab.ts";
-import { remoteInfo } from "./git-info.ts";
-import { log } from "./log.ts";
+import { remoteInfo } from "./info.ts";
+import { log } from "../log.ts";
 
 // CI pipelines for the branch a conversation is on, through the same glab the
 // merge requests use. Reading a pipeline is three API calls (the branch's latest,
