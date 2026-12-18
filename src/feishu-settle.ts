@@ -120,7 +120,7 @@ export function createFeishuSettler(deps: FeishuSettlerDeps) {
       await pingDone(chatId, replyTargetId, text, { thread: replyOptions.thread === true });
     };
     const modelInfo = await turnModelInfo(turnAgent);
-    const subtitle = (await turnContextLabel(convId, chatId, workDir).catch(() => undefined)) ?? contextLabel;
+    const subtitle = (await turnContextLabel(convId, chatId, workDir).catch((error: unknown) => { logError("feishu", "could not compute settle subtitle", error); return undefined; })) ?? contextLabel;
     const customModelTags: CardHeaderTag[] | undefined =
       modelInfo.customTag === undefined ? undefined : [{ text: modelInfo.customTag, color: "indigo" }];
     const promptExtra: Partial<CardExtras> = rawPrompt.length > 0 ? { prompt: rawPrompt } : {};
@@ -158,7 +158,7 @@ export function createFeishuSettler(deps: FeishuSettlerDeps) {
     if (settled.status === "done" && settled.answer !== undefined) {
       const answer = await runtime.answerText(conversation, settled.answer, answerEntry);
       log("feishu", "answer read", { chars: answer.length });
-      const after = await runtime.budget(chatId).catch(() => undefined);
+      const after = await runtime.budget(chatId).catch((error: unknown) => { logError("feishu", "could not read budget after turn", error); return undefined; });
       const cost = after === undefined ? 0 : Math.max(0, after.spentToday - budget.spentToday);
       const touched = treeMark === undefined ? [] : await touchedSince(workDir, treeMark).catch(() => []);
       // One line under the card, and only when it has something to say: what changed on disk.
@@ -255,7 +255,7 @@ export function createFeishuSettler(deps: FeishuSettlerDeps) {
     }
 
     if (settled.reason === "turn_limit") {
-      const spent = await runtime.budget(chatId).catch(() => undefined);
+      const spent = await runtime.budget(chatId).catch((error: unknown) => { logError("feishu", "could not read budget after turn_limit", error); return undefined; });
       await deliverAnswer(
         chatId,
         cardId,
@@ -279,7 +279,7 @@ export function createFeishuSettler(deps: FeishuSettlerDeps) {
     if (settled.reason === "aborted") {
       // A turn the owner stopped is not a turn that broke. Same grey card — the work did not
       // finish — but it should read as the stop working, not as a fault.
-      const spent = await runtime.budget(chatId).catch(() => undefined);
+      const spent = await runtime.budget(chatId).catch((error: unknown) => { logError("feishu", "could not read budget after abort", error); return undefined; });
       await deliverAnswer(
         chatId,
         cardId,
@@ -311,10 +311,10 @@ export function createFeishuSettler(deps: FeishuSettlerDeps) {
     if (reason === "unanswered") forgetWait(convId);
     const why =
       reason === "unanswered"
-        ? await failureLineOf(runtime.harness, convId, context).catch(() => undefined)
+        ? await failureLineOf(runtime.harness, convId, context).catch((error: unknown) => { logError("feishu", "could not read failure line", error); return undefined; })
         : undefined;
     const detailText = settled.detail === undefined ? "" : `${String(settled.detail)}\n\n`;
-    const spent = await runtime.budget(chatId).catch(() => undefined);
+    const spent = await runtime.budget(chatId).catch((error: unknown) => { logError("feishu", "could not read budget after failure", error); return undefined; });
     await deliverAnswer(
       chatId,
       cardId,

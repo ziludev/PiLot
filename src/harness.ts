@@ -202,7 +202,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
         doc.waits.push({ conversationId: wait.conversationId!, tool: wait.tool, start: wait.start, end: wait.end });
         if (doc.waits.length > 200) doc.waits.splice(0, doc.waits.length - 200);
       }, context)
-      .catch(() => {});
+      .catch((error: unknown) => logError("harness", "could not record wait metric", error));
   });
 
   // Keep one sampler alive: it turns cumulative usage into per-day history.
@@ -242,7 +242,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     cwd: string;
     maxTurns: number;
   }> {
-    const stored = await harness.snapshot(DefaultModel, context).catch(() => undefined);
+    const stored = await harness.snapshot(DefaultModel, context).catch((error: unknown) => { logError("harness", "could not snapshot default model", error); return undefined; });
     return {
       model: {
         provider: stored?.provider ?? config.model.provider,
@@ -266,8 +266,8 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     if (current !== projectPath && existsSync(join(current, ".git"))) return current;
     const made = await ensureWorktree(projectPath, conversationId, undefined, await branchOf(conversationId));
     if (made.status !== "ok") return undefined;
-    const conversation = await harness.conversation(toConversationId(conversationId), context).catch(() => undefined);
-    await conversation?.configure({ cwd: made.dir }, context).catch(() => {});
+    const conversation = await harness.conversation(toConversationId(conversationId), context).catch((error: unknown) => { logError("harness", "could not load conversation for worktree", error); return undefined; });
+    await conversation?.configure({ cwd: made.dir }, context).catch((error: unknown) => logError("harness", "could not configure worktree cwd", error));
     return made.dir;
   }
 
@@ -368,8 +368,8 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
 
   /** The directory a chat actually works in: its worktree, or the project itself. */
   async function cwdOf(conversationId: number): Promise<string> {
-    const conversation = await harness.conversation(toConversationId(conversationId), context).catch(() => undefined);
-    const agent = conversation === undefined ? undefined : await conversation.agent(context).catch(() => undefined);
+    const conversation = await harness.conversation(toConversationId(conversationId), context).catch((error: unknown) => { logError("harness", "could not load conversation for cwdOf", error); return undefined; });
+    const agent = conversation === undefined ? undefined : await conversation.agent(context).catch((error: unknown) => { logError("harness", "could not read agent for cwdOf", error); return undefined; });
     if (agent?.cwd !== undefined && agent.cwd.length > 0) return agent.cwd;
     return projectPathOf(conversationId);
   }
@@ -463,13 +463,13 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     // pointing at a directory that does not exist.
     let dir = project.path;
     let branch = origin;
-    await conversation.configure({ cwd: project.path }, context).catch(() => {});
+    await conversation.configure({ cwd: project.path }, context).catch((error: unknown) => logError("harness", "could not configure project cwd", error));
     if (config.worktree !== "off") {
       const worktree = await ensureWorktree(project.path, conversationId, base);
       if (worktree.status === "ok") {
         dir = worktree.dir;
         branch = worktree.branch;
-        await conversation.configure({ cwd: worktree.dir }, context).catch(() => {});
+        await conversation.configure({ cwd: worktree.dir }, context).catch((error: unknown) => logError("harness", "could not configure project worktree cwd", error));
       } else if (worktree.status === "error") {
         log("worktree", "chat has no isolation", { conversationId, message: worktree.message });
       }
@@ -485,7 +485,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
   }
 
   async function surfaceOf(conversationId: number): Promise<string | undefined> {
-    const mapping = await harness.snapshot(ChatsToken, context).catch(() => undefined);
+    const mapping = await harness.snapshot(ChatsToken, context).catch((error: unknown) => { logError("harness", "could not snapshot chats for surfaceOf", error); return undefined; });
     for (const [surfaceId, id] of Object.entries(mapping?.chats ?? {})) {
       if ((idNumber(id)) === conversationId) return surfaceId;
     }
@@ -493,7 +493,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
   }
 
   async function attachSurface(conversationId: number): Promise<void> {
-    const mapping = await harness.snapshot(ChatsToken, context).catch(() => undefined);
+    const mapping = await harness.snapshot(ChatsToken, context).catch((error: unknown) => { logError("harness", "could not snapshot chats for attachSurface", error); return undefined; });
     for (const [surfaceId, id] of Object.entries(mapping?.chats ?? {})) {
       if ((idNumber(id)) === conversationId) rememberSurface(conversationId, surfaceId);
     }
@@ -506,15 +506,15 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
    * lands on the new page.
    */
   async function turnPage(conversationId: number): Promise<number | undefined> {
-    const doc = await harness.snapshot(HandoffDoc, context).catch(() => undefined);
+    const doc = await harness.snapshot(HandoffDoc, context).catch((error: unknown) => { logError("harness", "could not snapshot handoff doc", error); return undefined; });
     const asked = takeRequest(doc, conversationId);
     if (asked === undefined) return undefined;
     const surfaceId = await surfaceOf(conversationId);
     if (surfaceId === undefined) return undefined;
-    const projectId = await projectOf(harness, context, conversationId).catch(() => undefined);
+    const projectId = await projectOf(harness, context, conversationId).catch((error: unknown) => { logError("harness", "could not read project for handoff", error); return undefined; });
     // The new page works where the old one did. A fresh worktree would leave the uncommitted half
     // of the work behind, which is the one thing a handoff must not do.
-    const cwd = await cwdOf(conversationId).catch(() => undefined);
+    const cwd = await cwdOf(conversationId).catch((error: unknown) => { logError("harness", "could not resolve cwd for handoff", error); return undefined; });
     const base = await agentChangeNow();
     const created = await harness.createConversation(
       { ownership: { kind: "ownerless" }, agent: cwd === undefined ? base : { ...base, cwd } },
@@ -522,7 +522,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     );
     const next = idNumber(created.id);
     if (projectId !== undefined) await bindProject(harness, context, next, projectId);
-    const branch = await chatBranchOf(harness, context, conversationId).catch(() => undefined);
+    const branch = await chatBranchOf(harness, context, conversationId).catch((error: unknown) => { logError("harness", "could not read branch for handoff", error); return undefined; });
     if (branch !== undefined) await setChatBranch(harness, context, next, branch);
     await harness.commit(async (tx) => {
       const chats = await tx.doc(ChatsToken);
@@ -533,7 +533,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
       delete handoff.byConversation[String(conversationId)];
     }, context);
     rememberSurface(next, surfaceId);
-    const previous = await harness.conversation(toConversationId(conversationId), context).catch(() => undefined);
+    const previous = await harness.conversation(toConversationId(conversationId), context).catch((error: unknown) => { logError("harness", "could not load previous conversation for handoff", error); return undefined; });
     if (previous !== undefined) {
       await note(previous, context, `已翻页：接着做的是会话 #${String(next)}（交接笔记已带过去）。`);
     }
@@ -717,7 +717,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     const live = liveConversationIds(config.dbPath);
     if (live === undefined) return empty;
     const busy = new Set<number>();
-    const inspection = await harness.inspect(context).catch(() => undefined);
+    const inspection = await harness.inspect(context).catch((error: unknown) => { logError("harness", "could not inspect harness tasks", error); return undefined; });
     for (const task of inspection?.tasks ?? []) {
       const convId = task.record.conversationId as unknown as number | undefined;
       if (convId !== undefined) busy.add(convId);
@@ -790,14 +790,14 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
       // them at the sandbox so the next tool call does not fail on a missing directory.
       if (result.status === "removed") {
         for (const conversationId of result.movedConversations) {
-          const conversation = await harness.conversation(toConversationId(conversationId), context).catch(() => undefined);
+          const conversation = await harness.conversation(toConversationId(conversationId), context).catch((error: unknown) => { logError("harness", "could not load moved conversation", error); return undefined; });
           if (conversation === undefined) continue;
           // Back to the sandbox, in its own worktree when there is one, so the chat keeps
           // its branch instead of landing on master.
           const worktree =
             config.worktree === "off" ? undefined : await ensureWorktree(builtin.path, conversationId);
           const dir = worktree !== undefined && worktree.status === "ok" ? worktree.dir : builtin.path;
-          await conversation.configure({ cwd: dir }, context).catch(() => {});
+          await conversation.configure({ cwd: dir }, context).catch((error: unknown) => logError("harness", "could not configure moved conversation cwd", error));
         }
       }
       return result;
@@ -813,7 +813,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     answerBlocks,
     memories: async (conversation) => {
       // `/memo` in a group topic shows the group's list, not the topic's empty one.
-      const policy = await harness.snapshot(ChatPolicy, conversation.id, context).catch(() => undefined);
+      const policy = await harness.snapshot(ChatPolicy, conversation.id, context).catch((error: unknown) => { logError("harness", "could not snapshot chat policy for memories", error); return undefined; });
       const owner = memoryOwnerOf(policy, idNumber(conversation.id));
       return {
         global: (await harness.snapshot(GlobalMemory, context))?.notes ?? [],
@@ -873,7 +873,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     },
     usageCalendar: async (days) => {
       // Sample first: the background sampler only runs every 10 minutes.
-      await sampleUsage(harness, context).catch(() => {});
+      await sampleUsage(harness, context).catch((error: unknown) => logError("harness", "could not sample usage before calendar", error));
       return usageCalendar(
         (ctx) => harness.snapshot(UsageDays, ctx) as Promise<
           | {
@@ -896,7 +896,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
         await toolbox.close();
         await mcp.close();
         // Drain and close the span store last: closing the harness settles the final spans.
-        await telemetry?.close().catch(() => {});
+        await telemetry?.close().catch((error: unknown) => logError("harness", "could not close telemetry", error));
       } finally {
         // Release only after storage is closed so a successor cannot open it concurrently.
         releaseStorageLock();
@@ -905,7 +905,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     mcp: mcp as McpRuntime,
   };
 
-  const chats = await harness.snapshot(ChatsToken, context).catch(() => undefined);
+  const chats = await harness.snapshot(ChatsToken, context).catch((error: unknown) => { logError("harness", "could not snapshot chats for prewarm", error); return undefined; });
   prewarmSurfaces(
     Object.entries(chats?.chats ?? {}).map(([surfaceId, id]) => [surfaceId, idNumber(id)]),
   );

@@ -169,7 +169,7 @@ export async function stopConversation(
     log("feishu", "stop took queued turns out of the line", { conversationId, cancelled });
     return { cancelled, aborted: false };
   }
-  const conversation = await runtime.harness.conversation(toConversationId(conversationId), context).catch(() => undefined);
+  const conversation = await runtime.harness.conversation(toConversationId(conversationId), context).catch((error: unknown) => { logError("feishu", "could not load conversation to stop", error); return undefined; });
   if (conversation === undefined) return { cancelled, aborted: false };
   await conversation.abort(context);
   if (cancelled > 0) log("feishu", "stop cleared the line and the run", { conversationId, cancelled });
@@ -321,7 +321,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
     limit: CHAT_INFO_LIMIT,
     lookup: chatInfo,
     store: async (chatId, info) => {
-      const meta = (await runtime.harness.snapshot(SurfaceMetaDoc, context).catch(() => undefined))?.surfaces[chatId];
+      const meta = (await runtime.harness.snapshot(SurfaceMetaDoc, context).catch((error: unknown) => { logError("feishu", "could not snapshot surface meta", error); return undefined; }))?.surfaces[chatId];
       topicChats.set(chatId, info.topic === true);
       unknownThreadLogged.delete(chatId);
       await updateSurfaceMeta(runtime.harness, context, chatId, {
@@ -411,7 +411,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
     const enriched: ApprovalRequest = surfaceInfo === undefined ? request : { ...request, chatTitle: surfaceInfo };
     // The owner answers in their own DM. A card in the group would show everyone what is about
     // to be deleted, and a group member could not answer it anyway.
-    const ownerChat = await ownerChatId(runtime.harness, context).catch(() => undefined);
+    const ownerChat = await ownerChatId(runtime.harness, context).catch((error: unknown) => { logError("feishu", "could not resolve owner chat for approval", error); return undefined; });
     const target = ownerChat ?? request.surfaceId;
     const sent = target.startsWith("oc_")
       ? await im.message
@@ -436,7 +436,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
       await sendText(
         request.surfaceId,
         `⚠️ 需要 ${config.feishu.ownerName} 确认才能继续（${request.tool}）。我还没记住 ${config.feishu.ownerName} 的私聊会话：请 ${config.feishu.ownerName} 在私聊里给我发一句任何话。`,
-      ).catch(() => {});
+      ).catch((error: unknown) => logError("feishu", "could not notify chat of missing owner DM", error));
     }
     const cardId = sent?.data?.message_id;
     if (target.startsWith("oc_") && cardId === undefined) {
@@ -522,7 +522,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
    * want of a chat id.
    */
   async function ownerDmTargetNow(): Promise<{ id: string; type: "chat_id" | "open_id" } | undefined> {
-    const chat = await ownerChatId(runtime.harness, context).catch(() => undefined);
+    const chat = await ownerChatId(runtime.harness, context).catch((error: unknown) => { logError("feishu", "could not resolve owner DM target", error); return undefined; });
     return ownerDmTarget(chat, config.feishu.allowedSenderIds);
   }
 
@@ -620,12 +620,12 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
       log("feishu", "added to a chat that is already open", { chatId });
       return;
     }
-    const info = await chatInfo(chatId).catch(() => undefined);
+    const info = await chatInfo(chatId).catch((error: unknown) => { logError("feishu", "could not read joined group info", error); return undefined; });
     const operator = data.operator_id?.open_id ?? "";
     const inviter =
       operator.length === 0
         ? "（事件里没带，可能是在开放平台后台加的）"
-        : senderLabel(await senderName(operator).catch(() => undefined), operator);
+        : senderLabel(await senderName(operator).catch((error: unknown) => { logError("feishu", "could not resolve group adder name", error); return undefined; }), operator);
     const members = info?.members;
     const { markdown, meta, buttons, memo } = botAddedCard({
       chatId,
@@ -754,7 +754,7 @@ async function chatInfo(
    * different path to the same app, so it keeps working while the gateway is the broken thing.
    */
   const tellOwnerDirect = async (text: string): Promise<void> => {
-    const chat = await ownerChatId(runtime.harness, context).catch(() => undefined);
+    const chat = await ownerChatId(runtime.harness, context).catch((error: unknown) => { logError("feishu", "could not resolve owner chat for direct notice", error); return undefined; });
     if (chat === undefined) return;
     await sendTextDirect(chat, text);
   };
@@ -831,7 +831,7 @@ async function chatInfo(
       ).catch((error: unknown) => logError("feishu", "could not report gateway outage", error));
     } else if (step.act === "recovered") {
       log("feishu", "feishu-gw is ready again");
-      await tellOwnerDirect("✅ 飞书网关恢复了，消息收发正常。").catch(() => {});
+      await tellOwnerDirect("✅ 飞书网关恢复了，消息收发正常。").catch((error: unknown) => logError("feishu", "could not send gateway recovery notice", error));
     }
   };
   const watchTimer = setInterval(() => void pollGateway(), 30_000);
@@ -844,7 +844,7 @@ async function chatInfo(
 
   return {
     async notifyOwner(text: string): Promise<void> {
-      const chat = await ownerChatId(runtime.harness, context).catch(() => undefined);
+      const chat = await ownerChatId(runtime.harness, context).catch((error: unknown) => { logError("feishu", "could not resolve owner chat for notifyOwner", error); return undefined; });
       if (chat === undefined) {
         // Before the owner has ever written, there is no chat to send to; the log is the only trace.
         log("feishu", "boot notice dropped: owner chat unknown");

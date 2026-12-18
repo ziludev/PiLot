@@ -159,7 +159,7 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
     const senderId = event.sender?.sender_id?.open_id ?? "?";
     // A stranger's open_id says nothing to the owner; the contact lookup already backs the
     // 「群成员 张三」 tags, so reuse it and keep the id alongside for copying.
-    const senderLabelText = senderLabel(await senderName(senderId).catch(() => undefined), senderId);
+    const senderLabelText = senderLabel(await senderName(senderId).catch((error: unknown) => { logError("feishu", "could not resolve stranger sender name", error); return undefined; }), senderId);
     const where = message.chat_type === "p2p" ? "私聊" : "群聊";
     const headline = message.chat_type === "p2p" ? "有人私聊 bot" : "有未授权的群在 @ bot";
     const body = text.replace(/[\n`]/g, " ").slice(0, 200);
@@ -225,7 +225,7 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
     if (level !== "closed" && message.chat_id.startsWith("oc_")) {
       // Awaited: whether this is a topic group decides where the answer goes, and the lookup is
       // cached after the chat's first message.
-      await rememberChatInfo(message.chat_id).catch(() => {});
+      await rememberChatInfo(message.chat_id).catch((error: unknown) => logError("feishu", "could not remember chat info", error));
     }
     const isGroupChat = level === "group";
     let reason = rejectionReason(event, parsed, level, isOwner);
@@ -236,9 +236,9 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
     // Where to send "someone is asking" — the stranger's chat cannot be the address. The owner's
     // own DM is level owner from its first message, so a card always has somewhere to go.
     if (isOwner && message.chat_type === "p2p") {
-      void rememberOwnerChat(runtime.harness, context, message.chat_id).catch(() => {});
+      void rememberOwnerChat(runtime.harness, context, message.chat_id).catch((error: unknown) => logError("feishu", "could not remember owner chat", error));
       if (level !== "owner") {
-        void setChatLevel(runtime.harness, context, message.chat_id, "owner").catch(() => {});
+        void setChatLevel(runtime.harness, context, message.chat_id, "owner").catch((error: unknown) => logError("feishu", "could not set owner chat level", error));
       }
     }
     // A chat the bot has never been opened in gets one card to the owner, with one button — but
@@ -251,7 +251,7 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
     // A chat pinned to the owner: the sender is told nothing in the group, which would read as the
     // bot taking sides; the owner hears it in the DM, where the decision actually belongs.
     if (reason === "owner-only") {
-      const who = senderLabel(await senderName(senderId).catch(() => undefined), senderId);
+      const who = senderLabel(await senderName(senderId).catch((error: unknown) => { logError("feishu", "could not resolve sender name", error); return undefined; }), senderId);
       const asked = await sendOwnerCard(
         `**有人在你专属的会话里 @ 我**\n- 会话：\`${message.chat_id}\`\n- 发送者：${who}\n- 内容：${text.replace(/[\n`]/g, " ").slice(0, 200) || "（非文字消息）"}\n\n现在这个会话只对你开放，所以我没有回答他。`,
         "对方没有收到回复",
@@ -278,7 +278,7 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
       });
       // The owner asked in a group that is not open yet. Asking back in the same group would show
       // everybody the authorization flow and the internal chat id, so the question goes to the DM.
-      const info = await chatInfo(message.chat_id).catch(() => undefined);
+      const info = await chatInfo(message.chat_id).catch((error: unknown) => { logError("feishu", "could not read chat info", error); return undefined; });
       const asked = await sendOwnerCard(
         `**这个群还没开通**\n- 群名：${info?.name ?? "（读不到）"}\n- 群号：\`${message.chat_id}\`\n- 你刚才的话：${text.replace(/[\n`]/g, " ").slice(0, 200) || "（非文字消息）"}\n\n点「开通本群」就等于以前在这里发 /allow。`,
         "你这条消息我没有处理",
@@ -392,7 +392,7 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
     // and a replay carries the original message id. That message already has its transcript entry,
     // so the turn is over: without this check the replay finds the finished submission, settles in
     // a second, and posts the old answer again as a brand-new card.
-    if ((await lookupMessage(runtime.harness, context, message.message_id).catch(() => undefined)) !== undefined) {
+    if ((await lookupMessage(runtime.harness, context, message.message_id).catch((error: unknown) => { logError("feishu", "could not check message index", error); return undefined; })) !== undefined) {
       log("feishu", "duplicate event ignored", { chatId, messageId: message.message_id });
       return undefined;
     }
@@ -405,7 +405,7 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
     log("feishu", "turn start", { chatId, conversationId: conversation.id, type: message.message_type, batched: burst.length });
     const replyOptions = { thread: await threadFor(message), mention: mentionFor(event, message) };
     const rawPrompt = (burst.length === 1 ? parsed.text : burst.map((entry) => entry.parsed.text).join(" / ")).trim();
-    const contextLabel = await turnContextLabel(convId, chatId).catch(() => undefined);
+    const contextLabel = await turnContextLabel(convId, chatId).catch((error: unknown) => { logError("feishu", "could not compute turn context label", error); return undefined; });
     const opening =
       parsed.audioKey !== undefined
         ? "🎧 听语音…"
@@ -442,7 +442,7 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
         replyTargetId,
         `卡片没建成功，这条${burst.length > 1 ? `（和后面 ${burst.length - 1} 条）` : ""}没跑，再发一次试试。`,
         { thread: await threadFor(message) },
-      ).catch(() => {});
+      ).catch((error: unknown) => logError("feishu", "could not notify user of failed card creation", error));
       return undefined;
     }
     log("feishu", "card created", cardId);
@@ -481,7 +481,7 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
           // later message in this chat waiting forever.
           slot.done();
           await card.finish();
-          await clearCardPending(runtime.harness, context, requestId).catch(() => {});
+          await clearCardPending(runtime.harness, context, requestId).catch((error: unknown) => logError("feishu", "could not clear cancelled pending card", error));
           await deliverAnswer(
             chatId,
             cardId,
@@ -503,8 +503,8 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
         // A group is shared, so its memory is its own for the whole conversation; who is asking
         // only changes the audit label now, not the tool surface. Reapplying it every turn also
         // replaces the old "heal an opened chat" step: nothing can go stale.
-        const topic = await chatTopicOf(runtime.harness, context, convId).catch(() => undefined);
-        await setIsolatedPolicy(runtime.harness, context, convId).catch(() => {});
+        const topic = await chatTopicOf(runtime.harness, context, convId).catch((error: unknown) => { logError("feishu", "could not read chat topic", error); return undefined; });
+        await setIsolatedPolicy(runtime.harness, context, convId).catch((error: unknown) => logError("feishu", "could not set isolated group policy", error));
         if (threadKey !== undefined) {
           const homeId = idNumber((await runtime.conversationFor(chatId)).id);
           if (homeId !== convId) {
@@ -556,15 +556,15 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
       const speaker =
         entry.message.chat_type === "p2p"
           ? undefined
-          : speakerTag(entryOwner, entry.senderId, entryOwner ? undefined : await senderName(entry.senderId).catch(() => undefined));
+          : speakerTag(entryOwner, entry.senderId, entryOwner ? undefined : await senderName(entry.senderId).catch((error: unknown) => { logError("feishu", "could not resolve burst sender name", error); return undefined; }));
       contents.push(await buildUserContent(entry.message, entry.parsed, speaker));
     }
     const userContent = mergeUserContent(contents);
     // Marked before the turn's first write, so the finished card can name what this turn changed
     // and not the uncommitted mess that was already in the tree when it started.
-    const turnAgent = await conversation.agent(context).catch(() => undefined);
+    const turnAgent = await conversation.agent(context).catch((error: unknown) => { logError("feishu", "could not read conversation agent", error); return undefined; });
     const workDir = turnAgent?.cwd ?? config.workspace;
-    const treeMark = await markTree(workDir).catch(() => undefined);
+    const treeMark = await markTree(workDir).catch((error: unknown) => { logError("feishu", "could not mark worktree before turn", error); return undefined; });
     turnStarted(convId);
     const submission = await conversation.submit({ type: "input", content: userContent, requestId }, context);
     await attachSubmission(runtime.harness, context, requestId, idNumber(submission.id)).catch((error) =>
@@ -594,7 +594,7 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
         await attachSubmission(runtime.harness, context, requestId, idNumber(continued.id)).catch((error) =>
           logError("feishu", "could not attach continued submission", error),
         );
-        const rest = await continued.wait(context).catch(() => undefined);
+        const rest = await continued.wait(context).catch((error: unknown) => { logError("feishu", "continued turn wait failed", error); return undefined; });
         if (rest !== undefined) {
           settled = rest;
           autoContinued = true;
@@ -745,7 +745,7 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
     } finally {
       prepared.slot.done();
       await prepared.card.finish();
-      if (ownsPending) await clearCardPending(runtime.harness, context, prepared.requestId).catch(() => {});
+      if (ownsPending) await clearCardPending(runtime.harness, context, prepared.requestId).catch((error: unknown) => logError("feishu", "could not clear pending card", error));
       if (reactionId !== undefined) await settleMark(inbound.replyTargetId, reactionId, answered);
       turnEnded(prepared.convId);
     }

@@ -508,12 +508,12 @@ header?: CardHeader,
     chatId: string,
     workDir?: string,
   ): Promise<string | undefined> {
-    const projectId = await runtime.projectOfConversation(conversationId).catch(() => undefined);
+    const projectId = await runtime.projectOfConversation(conversationId).catch((error: unknown) => { logError("feishu", "could not read project for context label", error); return undefined; });
     if (projectId !== undefined) {
       const project = (await runtime.projects().catch(() => [])).find((item) => item.id === projectId);
       if (project !== undefined && !project.builtin) return project.name;
     }
-    const chatTitle = (await runtime.harness.snapshot(SurfaceMetaDoc, context).catch(() => undefined))?.surfaces[chatId]?.title;
+    const chatTitle = (await runtime.harness.snapshot(SurfaceMetaDoc, context).catch((error: unknown) => { logError("feishu", "could not snapshot surface meta for context label", error); return undefined; }))?.surfaces[chatId]?.title;
     if (chatTitle !== undefined && chatTitle.trim().length > 0) return chatTitle.trim();
     const folder = workDir === undefined ? "" : basename(workDir);
     return folder.length > 0 && folder !== "workspace" ? folder : undefined;
@@ -526,7 +526,7 @@ header?: CardHeader,
     const modelId = turnAgent?.model?.modelId ?? config.model.modelId;
     const thinking = turnAgent?.thinkingLevel ?? config.thinkingLevel;
     const shortId = shortModelLabel(modelId);
-    const defaultModel = await runtime.defaultModel().catch(() => undefined);
+    const defaultModel = await runtime.defaultModel().catch((error: unknown) => { logError("feishu", "could not read default model for label", error); return undefined; });
     const defaultProvider = defaultModel?.provider ?? config.model.provider;
     const defaultId = defaultModel?.modelId ?? config.model.modelId;
     const defaultThinking = defaultModel?.thinkingLevel ?? config.thinkingLevel;
@@ -599,7 +599,7 @@ header?: CardHeader,
           "🗑️ 撤销",
           undefined,
           verdictHeader({ template: "grey", title: "已撤销" }, { subtitle: digest.slice(0, 80) }),
-        ).catch(() => undefined);
+        ).catch((error: unknown) => { logError("feishu", "could not deliver cancelled routine notice", error); return undefined; });
         return false;
       }
       card.clearStatus();
@@ -608,9 +608,9 @@ header?: CardHeader,
     try {
       // The key carries the scheduled instant, so a fire retried after a crash dedupes instead of
       // running the same routine twice.
-      const turnAgent = await conversation.agent(context).catch(() => undefined);
+      const turnAgent = await conversation.agent(context).catch((error: unknown) => { logError("feishu", "could not read agent for routine", error); return undefined; });
       const workDir = turnAgent?.cwd ?? config.workspace;
-      const treeMark = await markTree(workDir).catch(() => undefined);
+      const treeMark = await markTree(workDir).catch((error: unknown) => { logError("feishu", "could not mark worktree for routine", error); return undefined; });
       turnStarted(idNumber(conversation.id));
       const submission = await conversation.submit({ type: "input", content: instruction, requestId: key }, context);
       await card.start();
@@ -726,7 +726,7 @@ header?: CardHeader,
         undefined,
         undefined,
         { callout: "red-50" },
-      ).catch(() => undefined);
+      ).catch((error: unknown) => { logError("feishu", "could not deliver routine failure card", error); return undefined; });
       await pingDone(chatId, cardId, `❌ 定时任务失败：${(error as Error)?.message ?? String(error)}`.slice(0, 140), {
         thread: await threadForChat(chatId),
       });

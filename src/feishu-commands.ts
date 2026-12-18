@@ -275,7 +275,7 @@ export async function runCommands({
     // Owner only, because the approval lines name the owner's own tool calls.
     if (/^\/(ketchup|进度|怎么样了)$/i.test(command)) {
       if (!isOwner) {
-        await say(`只有 ${ownerName} 能看这个。`).catch(() => {});
+        await say(`只有 ${ownerName} 能看这个。`).catch((error: unknown) => logError("feishu", "could not send ketchup owner notice", error));
         return true;
       }
       const digest = await collectKetchup(runtime.harness, context);
@@ -287,7 +287,7 @@ export async function runCommands({
     }
     if (/^\/(digest|早报|昨晚)$/i.test(command)) {
       if (!isOwner) {
-        await say(`只有 ${ownerName} 能看这个。`).catch(() => {});
+        await say(`只有 ${ownerName} 能看这个。`).catch((error: unknown) => logError("feishu", "could not send digest owner notice", error));
         return true;
       }
       const body = await collectDigest(runtime.harness, context);
@@ -309,10 +309,10 @@ export async function runCommands({
     const modelAsk = /^\/(?:model|模型)(?:\s+([\s\S]*))?$/i.exec(command);
     if (modelAsk !== null) {
       if (!isOwner) {
-        await say(`只有 ${ownerName} 能换模型。`).catch(() => {});
+        await say(`只有 ${ownerName} 能换模型。`).catch((error: unknown) => logError("feishu", "could not send model owner notice", error));
         return true;
       }
-      const agent = await conversation.agent(context).catch(() => undefined);
+      const agent = await conversation.agent(context).catch((error: unknown) => { logError("feishu", "could not read agent for /model", error); return undefined; });
       const provider = agent?.model?.provider ?? config.model.provider;
       const modelId = agent?.model?.modelId ?? config.model.modelId;
       const thinking = agent?.thinkingLevel ?? config.thinkingLevel;
@@ -320,7 +320,7 @@ export async function runCommands({
       const ask = parseModelCommand(modelAsk[1] ?? "");
 
       if (ask.kind === "list") {
-        const defaultModel = await runtime.defaultModel().catch(() => undefined);
+        const defaultModel = await runtime.defaultModel().catch((error: unknown) => { logError("feishu", "could not read default model", error); return undefined; });
         const defaultId = defaultModel?.modelId;
         // Five buttons fit a card; the rest is `/model <id>`.
         const picks = pickModelChoices(catalog, provider, modelId, defaultId);
@@ -352,7 +352,7 @@ export async function runCommands({
       if (ask.kind === "default") {
         const entry = resolveModelPick(catalog, ask.modelId, provider);
         if (entry === undefined) {
-          await say(`没有这个模型：${ask.modelId}\n可用的有：${catalog.slice(0, 6).map((item) => item.id).join("、")}`).catch(() => {});
+          await say(`没有这个模型：${ask.modelId}\n可用的有：${catalog.slice(0, 6).map((item) => item.id).join("、")}`).catch((error: unknown) => logError("feishu", "could not reply unknown default model", error));
           return true;
         }
         await runtime.setDefaultModel({ provider: entry.provider, modelId: entry.id });
@@ -364,7 +364,7 @@ export async function runCommands({
         const currentEntry = resolveModelPick(catalog, `${provider}/${modelId}`, provider) ?? resolveModelPick(catalog, modelId, provider);
         const levels = currentEntry?.thinkingLevels ?? [];
         if (levels.length > 0 && !levels.includes(ask.level)) {
-          await say(`思考档位只能是：${levels.join(" / ")}`).catch(() => {});
+          await say(`思考档位只能是：${levels.join(" / ")}`).catch((error: unknown) => logError("feishu", "could not reply invalid thinking level", error));
           return true;
         }
         await runtime.setModel(conversation, { provider, modelId, thinkingLevel: ask.level });
@@ -374,7 +374,7 @@ export async function runCommands({
 
       const entry = resolveModelPick(catalog, ask.modelId, provider);
       if (entry === undefined) {
-        await say(`没有这个模型：${ask.modelId}\n可用的有：${catalog.slice(0, 6).map((item) => item.id).join("、")}`).catch(() => {});
+        await say(`没有这个模型：${ask.modelId}\n可用的有：${catalog.slice(0, 6).map((item) => item.id).join("、")}`).catch((error: unknown) => logError("feishu", "could not reply unknown model", error));
         return true;
       }
       await runtime.setModel(conversation, { provider: entry.provider, modelId: entry.id, thinkingLevel: thinking });
@@ -404,7 +404,7 @@ export async function runCommands({
         const speaker =
           message.chat_type === "p2p"
             ? undefined
-            : speakerTag(isOwner, senderId, isOwner ? undefined : await senderName(senderId).catch(() => undefined));
+            : speakerTag(isOwner, senderId, isOwner ? undefined : await senderName(senderId).catch((error: unknown) => { logError("feishu", "could not resolve steer sender name", error); return undefined; }));
         const content = await buildUserContent(message, { ...parsed, text: steerText }, speaker);
         // The request id is the message id, so a redelivered event steers once, not twice.
         const steered = await conversation.submit(
@@ -523,9 +523,9 @@ export async function runCommands({
       const currentProjectId = await runtime.projectOfConversation(idNumber(conversation.id));
       // The model belongs on this line: in a topic fork it can differ from the chat's, and
       // `fork: "asOf"` keeps it that way, so "which model answered here" needs an answer.
-      const chatMeta = (await runtime.harness.snapshot(SurfaceMetaDoc, context).catch(() => undefined))?.surfaces[chatId];
-      const selfName = await agentName(runtime.harness, context).catch(() => undefined);
-      const plan = await conversation.agent(context).catch(() => undefined);
+      const chatMeta = (await runtime.harness.snapshot(SurfaceMetaDoc, context).catch((error: unknown) => { logError("feishu", "could not snapshot surface meta for /id", error); return undefined; }))?.surfaces[chatId];
+      const selfName = await agentName(runtime.harness, context).catch((error: unknown) => { logError("feishu", "could not read agent name for /id", error); return undefined; });
+      const plan = await conversation.agent(context).catch((error: unknown) => { logError("feishu", "could not read agent plan for /id", error); return undefined; });
       const model = plan?.model === undefined ? `${config.model.provider}/${config.model.modelId}` : `${plan.model.provider}/${plan.model.modelId}`;
       const thinking = plan?.thinkingLevel ?? config.thinkingLevel;
       await sendText(

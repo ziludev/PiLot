@@ -88,7 +88,7 @@ export function createFeishuCardActions({
     try {
       // The index knows which conversation answered this message; a topic's fork is not the chat's
       // own conversation, so a missing entry is the only case that falls back to the chat.
-      const hit = await lookupMessage(runtime.harness, context, messageId).catch(() => undefined);
+      const hit = await lookupMessage(runtime.harness, context, messageId).catch((error: unknown) => { logError("feishu", "could not lookup message on card continue", error); return undefined; });
       const indexed =
         hit === undefined ? undefined : await runtime.harness.conversation(toConversationId(hit.conversationId), context);
       const conversation = indexed ?? (await runtime.conversationFor(chatId));
@@ -110,7 +110,7 @@ export function createFeishuCardActions({
       if (slot.cancelled()) {
         log("feishu", "queued card continue cancelled", { chatId, cardId });
         slot.done();
-        await clearCardPending(runtime.harness, context, requestId).catch(() => {});
+        await clearCardPending(runtime.harness, context, requestId).catch((error: unknown) => logError("feishu", "could not clear cancelled card continue", error));
         ownsPending = false;
         return;
       }
@@ -121,7 +121,7 @@ export function createFeishuCardActions({
         const topic = await chatTopicOf(runtime.harness, context, idNumber(conversation.id)).catch(
           () => undefined,
         );
-        await setIsolatedPolicy(runtime.harness, context, idNumber(conversation.id)).catch(() => {});
+        await setIsolatedPolicy(runtime.harness, context, idNumber(conversation.id)).catch((error: unknown) => logError("feishu", "could not set isolated policy on card continue", error));
         await conversation
           .configure({ compaction: { reserveTokens: 8_192 } }, context)
           .catch((error: unknown) => logError("feishu", "could not set group compaction", error));
@@ -132,9 +132,9 @@ export function createFeishuCardActions({
           (error: unknown) => logError("feishu", "could not mark the continue turn", error),
         );
       }
-      const turnAgent = await conversation.agent(context).catch(() => undefined);
+      const turnAgent = await conversation.agent(context).catch((error: unknown) => { logError("feishu", "could not read agent on card continue", error); return undefined; });
       const workDir = turnAgent?.cwd ?? config.workspace;
-      const subtitle = await turnContextLabel(idNumber(conversation.id), chatId, workDir).catch(() => undefined);
+      const subtitle = await turnContextLabel(idNumber(conversation.id), chatId, workDir).catch((error: unknown) => { logError("feishu", "could not compute card continue subtitle", error); return undefined; });
       // Same living card as a fresh turn: resuming an 80-step run behind a frozen "继续中…" hides the
       // seven minutes it takes, which is exactly when someone is watching for progress.
       card = liveCard(conversation, cardId, "", startedAt, subtitle);
@@ -162,7 +162,7 @@ export function createFeishuCardActions({
           await attachSubmission(runtime.harness, context, requestId, idNumber(continued.id)).catch(
             (error: unknown) => logError("feishu", "could not attach continued card submission", error),
           );
-          const rest = await continued.wait(context).catch(() => undefined);
+          const rest = await continued.wait(context).catch((error: unknown) => { logError("feishu", "continued card wait failed", error); return undefined; });
           if (rest !== undefined) {
             settled = rest;
             autoContinued = true;
@@ -253,7 +253,7 @@ export function createFeishuCardActions({
       } catch (error) {
         logError("feishu", "card continue finish failed", error);
       }
-      if (ownsPending) await clearCardPending(runtime.harness, context, requestId).catch(() => {});
+      if (ownsPending) await clearCardPending(runtime.harness, context, requestId).catch((error: unknown) => logError("feishu", "could not clear card continue pending", error));
     }
   }
 
@@ -275,7 +275,7 @@ export function createFeishuCardActions({
       if (!Number.isFinite(target) || modelId.length === 0) return { toast: { type: "error", content: "缺少模型或会话" } };
       const conversation = await runtime.harness
         .conversation(toConversationId(target), context)
-        .catch(() => undefined);
+        .catch((error: unknown) => { logError("feishu", "could not load conversation for set-model", error); return undefined; });
       if (conversation === undefined) return { toast: { type: "error", content: "会话不在了" } };
       await runtime.setModel(conversation, { provider, modelId });
       log("feishu", "model switched from a card", { conversationId: target, provider, modelId });
@@ -286,7 +286,7 @@ export function createFeishuCardActions({
       // "忽略" is an answer, not a dismissal of the card: the click says the owner saw the question.
       const messageId = payload.context?.open_message_id;
       if (messageId !== undefined) {
-        void patchCard(messageId, "已忽略", "什么都不变；需要时再说一声。").catch(() => {});
+        void patchCard(messageId, "已忽略", "什么都不变；需要时再说一声。").catch((error: unknown) => logError("feishu", "could not patch ignored card", error));
       }
       return { toast: { type: "info", content: "好，先不开通" } };
     }
@@ -306,7 +306,7 @@ export function createFeishuCardActions({
       // the owner — and isolation keeps the owner's memory out of it.
       await setChatLevel(runtime.harness, context, chatId, "group");
       const conversation = await runtime.conversationFor(chatId);
-      await setIsolatedPolicy(runtime.harness, context, idNumber(conversation.id)).catch(() => {});
+      await setIsolatedPolicy(runtime.harness, context, idNumber(conversation.id)).catch((error: unknown) => logError("feishu", "could not set isolated policy on open-chat", error));
       // A shared group does not need the owner's 16k of headroom: compacting earlier keeps every
       // group turn cheaper, and the transcript it summarizes is public to the group anyway.
       await conversation
@@ -339,7 +339,7 @@ export function createFeishuCardActions({
           cardMessageId,
           `✅ 已开放 ${chatId.slice(-6)}`,
           `所有人都能用：查代码 / 库 / 日志；写操作只有 ${ownerName} 能做${noted === undefined ? "" : `。\n群记忆：${noted.total} 条`}`,
-        ).catch(() => {});
+        ).catch((error: unknown) => logError("feishu", "could not patch open-chat card", error));
       }
       return {
         toast: {
@@ -473,7 +473,7 @@ export function createFeishuCardActions({
       if (!isOwnerOperator(operator)) return { toast: { type: "warning", content: `只有 ${ownerName} 能停` } };
       const target = Number(value["conversationId"]);
       if (!Number.isFinite(target)) return { toast: { type: "error", content: "缺少会话" } };
-      const stopped = await runtime.harness.conversation(toConversationId(target), context).catch(() => undefined);
+      const stopped = await runtime.harness.conversation(toConversationId(target), context).catch((error: unknown) => { logError("feishu", "could not load conversation for stop button", error); return undefined; });
       if (stopped === undefined) return { toast: { type: "error", content: "会话不在了" } };
       // Abort is a request, not an outcome: the run unwinds on its own clock and the settle path
       // repaints the card as 已中断. A message still in line is taken out instead — see

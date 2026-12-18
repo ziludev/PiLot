@@ -42,7 +42,7 @@ export async function runLeftoverCardRecovery({
           cardId: card.cardId,
           chatId: card.chatId,
         });
-        await clearCardPending(runtime.harness, context, card.requestId).catch(() => {});
+        await clearCardPending(runtime.harness, context, card.requestId).catch((error: unknown) => logError("feishu", "could not clear abandoned pending card", error));
         continue;
       }
       log("feishu", "unfinished card from previous process", { cardId: card.cardId, submissionId: card.submissionId });
@@ -77,9 +77,9 @@ export async function runLeftoverCardRecovery({
           undefined,
           true,
           { callout: "grey-50" },
-        ).catch(() => {});
+        ).catch((error: unknown) => logError("feishu", "could not patch unsubmitted leftover card", error));
         await settle(false);
-        await clearCardPending(runtime.harness, context, card.requestId).catch(() => {});
+        await clearCardPending(runtime.harness, context, card.requestId).catch((error: unknown) => logError("feishu", "could not clear unsubmitted pending card", error));
         continue;
       }
       const submissionId = card.submissionId;
@@ -97,7 +97,7 @@ export async function runLeftoverCardRecovery({
         undefined,
         false,
         { callout: "blue-50" },
-      ).catch(() => {});
+      ).catch((error: unknown) => logError("feishu", "could not patch recovering card", error));
       void (async () => {
         let shouldClear = false;
         try {
@@ -138,7 +138,7 @@ export async function runLeftoverCardRecovery({
             // record (12-17 15:01). Finish those two without posting the answer a second time.
             if (taken.found === "delivered") {
               await settle(card.answered === true);
-              await clearCardPending(runtime.harness, context, card.requestId).catch(() => {});
+              await clearCardPending(runtime.harness, context, card.requestId).catch((error: unknown) => logError("feishu", "could not clear delivered pending card", error));
             }
             return;
           }
@@ -180,7 +180,7 @@ export async function runLeftoverCardRecovery({
               replyCtx,
               { callout: "green-50" },
             );
-            await markCardDelivered(runtime.harness, context, card.requestId, true).catch(() => {});
+            await markCardDelivered(runtime.harness, context, card.requestId, true).catch((error: unknown) => logError("feishu", "could not mark recovered card delivered", error));
             log("feishu", "recovered answer delivered", { chatId: card.chatId, chars: answer.length, total });
             await ping(`✅ 答完了（重启后补发） · ${total}`);
             await settle(true);
@@ -203,7 +203,7 @@ export async function runLeftoverCardRecovery({
               replyCtx,
               { callout: settled.reason === "turn_limit" ? "orange-50" : "grey-50" },
             );
-            await markCardDelivered(runtime.harness, context, card.requestId, false).catch(() => {});
+            await markCardDelivered(runtime.harness, context, card.requestId, false).catch((error: unknown) => logError("feishu", "could not mark unfinished recovered card delivered", error));
             await ping(`❌ 没答完（重启后补发） · ${total}`);
             await settle(false);
           }
@@ -222,11 +222,11 @@ export async function runLeftoverCardRecovery({
             undefined,
             undefined,
             { callout: "red-50" },
-          ).catch(() => {});
-          await markCardDelivered(runtime.harness, context, card.requestId, false).catch(() => {});
+          ).catch((error: unknown) => logError("feishu", "could not deliver recovery failure notice", error));
+          await markCardDelivered(runtime.harness, context, card.requestId, false).catch((error: unknown) => logError("feishu", "could not mark failed recovery card delivered", error));
           await settle(false);
         } finally {
-          if (shouldClear) await clearCardPending(runtime.harness, context, card.requestId).catch(() => {});
+          if (shouldClear) await clearCardPending(runtime.harness, context, card.requestId).catch((error: unknown) => logError("feishu", "could not clear recovered pending card", error));
           turnEnded(idNumber(card.conversationId));
         }
       })();
