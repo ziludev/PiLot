@@ -9,6 +9,7 @@ import { ChatPolicy, isIsolatedPolicy, readRoots } from "./access.ts";
 import { config } from "./config.ts";
 import { log, logError } from "./log.ts";
 import { record } from "./audit.ts";
+import { idNumber } from "./ids.ts";
 
 /**
  * The two read-only capabilities a colleague needs to ask about a problem — search the code,
@@ -375,7 +376,7 @@ const projectSearch = defineTool({
     const pattern = typeof args["pattern"] === "string" ? args["pattern"].trim() : "";
     if (pattern.length === 0) return { output: [{ type: "text" as const, text: "pattern 不能为空" }] };
     if (pattern.length > 300) return { output: [{ type: "text" as const, text: "pattern 太长（上限 300 字符）" }] };
-    const roots = await readRoots(api, api.conversationId as unknown as number, context);
+    const roots = await readRoots(api, idNumber(api.conversationId), context);
     const root = searchRoot(args as Record<string, unknown>, roots);
     if (!root.ok) return { output: [{ type: "text" as const, text: root.reason }] };
     const max = Math.min(200, Math.max(1, Math.trunc(Number(args["max"] ?? 60)) || 60));

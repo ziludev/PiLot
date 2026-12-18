@@ -4,6 +4,7 @@ import { config } from "./config.ts";
 import { ConversationProjectDoc, ProjectsDoc } from "./projects.ts";
 import { log } from "./log.ts";
 import { record } from "./audit.ts";
+import { toConversationId } from "./ids.ts";
 
 /**
  * One state decides who may use a Feishu chat and at what level.
@@ -186,7 +187,7 @@ export async function setIsolatedPolicy(
   conversationId: number,
 ): Promise<void> {
   await harness.commit(async (tx) => {
-    const doc = await tx.doc(ChatPolicy, conversationId as never);
+    const doc = await tx.doc(ChatPolicy, toConversationId(conversationId));
     doc.isolated = true;
     // Drop the old spelling on write: one flag, one name, and a migrated doc reads the same.
     delete doc.guest;
@@ -204,7 +205,7 @@ export async function setChatTurn(
   turn: "owner" | "member",
 ): Promise<void> {
   await harness.commit(async (tx) => {
-    const doc = await tx.doc(ChatPolicy, conversationId as never);
+    const doc = await tx.doc(ChatPolicy, toConversationId(conversationId));
     doc.turn = turn;
   }, context);
 }
@@ -217,7 +218,7 @@ export async function setChatTopic(
   topic: string | undefined,
 ): Promise<void> {
   await harness.commit(async (tx) => {
-    const doc = await tx.doc(ChatPolicy, conversationId as never);
+    const doc = await tx.doc(ChatPolicy, toConversationId(conversationId));
     if (topic === undefined) delete doc.topic;
     else doc.topic = topic;
   }, context);
@@ -237,7 +238,7 @@ export async function proactiveOf(
   conversationId: number,
 ): Promise<ProactiveMode> {
   const mode = await harness.commit(
-    async (tx) => (await tx.doc(ChatPolicy, conversationId as never)).proactive,
+    async (tx) => (await tx.doc(ChatPolicy, toConversationId(conversationId))).proactive,
     context,
   );
   return mode === "off" || mode === "observe" ? mode : "auto";
@@ -250,7 +251,7 @@ export async function setProactive(
   mode: ProactiveMode,
 ): Promise<void> {
   await harness.commit(async (tx) => {
-    const doc = await tx.doc(ChatPolicy, conversationId as never);
+    const doc = await tx.doc(ChatPolicy, toConversationId(conversationId));
     // `auto` is the default: a default spelled out in every document is one more copy to keep in
     // sync, so writing it means deleting it.
     if (mode === "auto") delete doc.proactive;
@@ -271,7 +272,7 @@ export async function setMemoryFrom(
   memoryFrom: number | undefined,
 ): Promise<void> {
   await harness.commit(async (tx) => {
-    const doc = await tx.doc(ChatPolicy, conversationId as never);
+    const doc = await tx.doc(ChatPolicy, toConversationId(conversationId));
     if (memoryFrom === undefined || memoryFrom === conversationId) delete doc.memoryFrom;
     else doc.memoryFrom = memoryFrom;
   }, context);
@@ -290,7 +291,7 @@ export async function chatTopicOf(
   context: Context,
   conversationId: number,
 ): Promise<string | undefined> {
-  const policy = await harness.snapshot(ChatPolicy, conversationId as never, context).catch(() => undefined);
+  const policy = await harness.snapshot(ChatPolicy, toConversationId(conversationId), context).catch(() => undefined);
   return policy?.topic;
 }
 

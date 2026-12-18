@@ -14,6 +14,7 @@ import { SurfaceMetaDoc, type SurfaceMeta } from "./surface-meta.ts";
 import { config } from "./config.ts";
 import { settle } from "./settle.ts";
 import { log } from "./log.ts";
+import { idNumber } from "./ids.ts";
 
 /**
  * A title for a conversation, written once, after its first answer.
@@ -102,7 +103,7 @@ const TitleTask = defineTask<TitleInput, { phase: "run" }, string>({
 /** Asked once, after the first answer of a conversation that still has no title. */
 async function afterRun(run: RunSummary, api: HookApi, context: Context) {
   if (run.reason !== "answer") return undefined;
-  const conversationId = api.conversationId as unknown as number;
+  const conversationId = idNumber(api.conversationId);
   const recent = await api.entries({ order: "descending" }, 3, undefined, context).catch(() => undefined);
   if (recent === undefined || recent.items.filter((entry) => entry.kind === "pi.assistant").length > 1) {
     return undefined;

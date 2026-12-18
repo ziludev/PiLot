@@ -11,6 +11,7 @@ import type { Context } from "@earendil-works/chord/context";
 import type { Harness } from "@earendil-works/pi-durable";
 
 import { causeOf, causeText } from "./availability.ts";
+import { toConversationId } from "./ids.ts";
 
 /** The error text of the newest assistant message, when that message failed. */
 export function lastModelError(messages: readonly unknown[] | undefined): string | undefined {
@@ -43,7 +44,7 @@ export async function failureLineOf(
   conversationId: number,
   context: Context,
 ): Promise<string | undefined> {
-  const conversation = await harness.conversation(conversationId as never, context).catch(() => undefined);
+  const conversation = await harness.conversation(toConversationId(conversationId), context).catch(() => undefined);
   if (conversation === undefined) return undefined;
   const page = await conversation
     .entries({ order: "descending" }, ENTRIES, undefined, context)

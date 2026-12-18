@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import type { Message } from "@earendil-works/pi-ai";
 import { log } from "./log.ts";
 import { messageTokens } from "./tokens.ts";
+import { idNumber } from "./ids.ts";
 
 /**
  * Keep a long run's context from filling with tool output nobody reads again.
@@ -204,7 +205,7 @@ export const contextGuardExtension = defineExtension({
   hooks: [
     hook(GenerationTask, {
       beforeRequest: (request, api) => {
-        const conversationId = api.conversationId as unknown as number;
+        const conversationId = idNumber(api.conversationId);
         const { messages, elided } = elideOldToolOutputs(request.messages);
         const tokens = messages.reduce((sum, message) => sum + messageTokens(message), 0);
         recordRequestStats(conversationId, request.messages.length, tokens);
@@ -220,7 +221,7 @@ export const contextGuardExtension = defineExtension({
       // with every request too, and they are the part a compaction can never touch. Measure the
       // built body instead of guessing which half to trim.
       beforeProviderRequest: (request, api) => {
-        const conversationId = api.conversationId as unknown as number;
+        const conversationId = idNumber(api.conversationId);
         providerRequests += 1;
         const body = request.payload as { messages?: unknown; input?: unknown; tools?: unknown; system?: unknown };
         // A prompt cache is only worth anything if the prefix is byte-identical between requests.

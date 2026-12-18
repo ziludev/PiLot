@@ -1,5 +1,6 @@
 import { defineDoc, type Conversation, type EntryId, type Harness } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
+import { toEntryId } from "./ids.ts";
 
 /**
  * message id -> the transcript entry it produced. Needed to fork a reply at the
@@ -131,5 +132,5 @@ export async function forkAt(
   agent: Record<string, unknown>,
   context: Context,
 ): Promise<Conversation> {
-  return parent.fork(entryId as unknown as EntryId, { ownership: { kind: "ownerless" }, agent }, context);
+  return parent.fork(toEntryId(entryId), { ownership: { kind: "ownerless" }, agent }, context);
 }

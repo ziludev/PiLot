@@ -3,6 +3,7 @@ import { obj, opt, str } from "@earendil-works/pi-schema";
 import type { Harness } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
 import { ChatPolicy, isIsolatedPolicy, memoryOwnerOf } from "./access.ts";
+import { toConversationId } from "./ids.ts";
 
 /**
  * One remembered line, plus where it came from. The receipt matters: a fact the
@@ -163,7 +164,7 @@ const remember = defineTool({
           ? await tx.doc(GlobalMemory)
           : scope === "work"
             ? await tx.doc(WorkMemory)
-            : await tx.doc(ChatMemory, chatId as never);
+            : await tx.doc(ChatMemory, toConversationId(chatId));
       duplicate = doc.notes.some((note) => note.text.trim() === text);
       if (!duplicate) doc.notes.push({ at, text, source: chatSource(api.conversationId), ...(expires ? { expires } : {}) });
       total = doc.notes.length;
@@ -186,7 +187,7 @@ const remember = defineTool({
 /** Manual chat-memory editing from Feishu: `/memo add …` writes what the model will see. */
 export async function chatNotes(harness: Harness, context: Context, conversationId: number): Promise<Note[]> {
   const owner = await chatMemoryOwner(harness, context, conversationId);
-  const doc = await harness.snapshot(ChatMemory, owner as never, context).catch(() => undefined);
+  const doc = await harness.snapshot(ChatMemory, toConversationId(owner), context).catch(() => undefined);
   return doc?.notes ?? [];
 }
 
@@ -195,7 +196,7 @@ export async function chatNotes(harness: Harness, context: Context, conversation
  * forked from. `/memo` typed in a topic has to land where the group's memory already is.
  */
 async function chatMemoryOwner(harness: Harness, context: Context, conversationId: number): Promise<number> {
-  const policy = await harness.snapshot(ChatPolicy, conversationId as never, context).catch(() => undefined);
+  const policy = await harness.snapshot(ChatPolicy, toConversationId(conversationId), context).catch(() => undefined);
   return memoryOwnerOf(policy, conversationId);
 }
 
@@ -211,7 +212,7 @@ export async function addChatNote(
   let total = 0;
   const owner = await chatMemoryOwner(harness, context, conversationId);
   await harness.commit(async (tx) => {
-    const doc = await tx.doc(ChatMemory, owner as never);
+    const doc = await tx.doc(ChatMemory, toConversationId(owner));
     if (doc.notes.some((note) => note.text.trim() === trimmed)) {
       total = doc.notes.length;
       return;
@@ -233,7 +234,7 @@ export async function removeChatNote(
   let total = 0;
   const owner = await chatMemoryOwner(harness, context, conversationId);
   await harness.commit(async (tx) => {
-    const doc = await tx.doc(ChatMemory, owner as never);
+    const doc = await tx.doc(ChatMemory, toConversationId(owner));
     total = doc.notes.length;
     if (index < 1 || index > doc.notes.length) return;
     removed = doc.notes[index - 1]?.text;
@@ -247,7 +248,7 @@ export async function clearChatNotes(harness: Harness, context: Context, convers
   let removed = 0;
   const owner = await chatMemoryOwner(harness, context, conversationId);
   await harness.commit(async (tx) => {
-    const doc = await tx.doc(ChatMemory, owner as never);
+    const doc = await tx.doc(ChatMemory, toConversationId(owner));
     removed = doc.notes.length;
     doc.notes = [];
   }, context);

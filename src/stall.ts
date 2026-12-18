@@ -1,6 +1,7 @@
 import { defineExtension, hook, ToolTask } from "@earendil-works/pi-durable";
 import { log } from "./log.ts";
 import { onTurnFinally } from "./turn-lifecycle.ts";
+import { idNumber } from "./ids.ts";
 
 /**
  * Calls that change something — a file, the record, someone else's queue — as opposed to calls that
@@ -93,7 +94,7 @@ export const stallExtension = defineExtension({
   hooks: [
     hook(ToolTask, {
       afterTool: (call, result, api) => {
-        const { dry, warned } = noteCall(api.conversationId as unknown as number, call.name);
+        const { dry, warned } = noteCall(idNumber(api.conversationId), call.name);
         if (!warned) return undefined;
         log("stall", "told a dry run to wrap up", { tool: call.name, dry });
         // Appending to an error result still leaves it an error; a failed dry call reads the same

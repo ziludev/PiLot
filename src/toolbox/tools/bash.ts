@@ -3,6 +3,7 @@ import { defineTool, type ToolExecutionApi, type ToolExecutionResult, type ToolR
 import { requireCwd, toolboxError } from "./shared.ts";
 import { noteSlice, parseSliceRead, widenedNote } from "./bash-read.ts";
 import { abortedCall, type Toolbox, type ToolboxFailure } from "../client.ts";
+import { idNumber } from "../../ids.ts";
 
 /** The in-process tool: its schema, description, and result shape are the contract. */
 const reference: ToolRegistration = createBashTool();
@@ -138,7 +139,7 @@ export function createBashToolProxy(toolbox: Toolbox) {
       // file answers it and the next few. Falls through to the shell when the read itself fails.
       const slice = parseSliceRead(args.command);
       if (slice !== undefined) {
-        const count = noteSlice(api.conversationId as unknown as number, slice.path);
+        const count = noteSlice(idNumber(api.conversationId), slice.path);
         if (count > 1) {
           const read = await toolbox.call(
             "read",

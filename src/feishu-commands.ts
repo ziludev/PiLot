@@ -14,6 +14,7 @@ import type { AgentRuntime } from "./runtime-types.ts";
 import type { FeishuDelivery } from "./feishu-delivery.ts";
 import type { IncomingMessage, ParsedContent } from "./feishu-parsing.ts";
 import type { UserContent } from "./feishu-turn-queue.ts";
+import { idNumber } from "./ids.ts";
 
 export interface EarlyCommandDeps {
   groupInstructions: (topic?: string, viewer?: "owner" | "member") => string;
@@ -97,7 +98,7 @@ export async function runEarlyCommands({
     if (openMatch !== null && isOwner) {
       const topic = (openMatch[1] ?? "").trim();
       const conversation = await runtime.conversationFor(message.chat_id);
-      await setChatTopic(runtime.harness, context, conversation.id as unknown as number, topic.length > 0 ? topic : undefined);
+      await setChatTopic(runtime.harness, context, idNumber(conversation.id), topic.length > 0 ? topic : undefined);
       await openGroup(message.chat_id, groupInstructions(topic.length > 0 ? topic : undefined));
       await sendText(
         message.chat_id,
@@ -108,7 +109,7 @@ export async function runEarlyCommands({
     if (isOwner && text.trim().startsWith("/proactive")) {
       const arg = text.trim().split(/\s+/)[1] ?? "";
       const conversation = await runtime.conversationFor(message.chat_id);
-      const conversationId = conversation.id as unknown as number;
+      const conversationId = idNumber(conversation.id);
       if (arg === "") {
         const mode = await proactiveOf(runtime.harness, context, conversationId);
         await sendText(
@@ -297,7 +298,7 @@ export async function runCommands({
       return true;
     }
     if (/^\/(stop|abort|停止|中断)$/i.test(command)) {
-      const outcome = await stopConversation(runtime, conversation.id as unknown as number);
+      const outcome = await stopConversation(runtime, idNumber(conversation.id));
       await say(
         outcome.cancelled > 0
           ? `已撤销排队的 ${outcome.cancelled} 条消息，前面那轮继续跑。`
@@ -340,7 +341,7 @@ export async function runCommands({
               // The gateway routes by prefix (auto/, sitin-deepseek/, sitin-glm/) and the same model
               // name exists under several of them, so the whole id goes on the button.
               label: entry.provider === provider ? entry.id : `${entry.provider}/${entry.id}`,
-              value: { kind: "set-model", conversationId: conversation.id as unknown as number, provider: entry.provider, modelId: entry.id },
+              value: { kind: "set-model", conversationId: idNumber(conversation.id), provider: entry.provider, modelId: entry.id },
               type: entry.provider === provider && entry.id === modelId ? ("primary" as const) : ("default" as const),
             })),
           },
@@ -439,7 +440,7 @@ export async function runCommands({
     }
     if (/^\/(project|项目|projects?)(\s|$)/i.test(command)) {
       const wanted = command.replace(/^\/(project|项目|projects?)\s*/i, "").trim();
-      const conversationId = conversation.id as unknown as number;
+      const conversationId = idNumber(conversation.id);
       const projects = await runtime.projects();
       const currentId = await runtime.projectOfConversation(conversationId);
 
@@ -472,7 +473,7 @@ export async function runCommands({
     }
     if (/^\/(memo|群记忆|本群记忆)(\s|$)/i.test(command)) {
       const arg = command.replace(/^\/(memo|群记忆|本群记忆)\s*/i, "").trim();
-      const conversationId = conversation.id as unknown as number;
+      const conversationId = idNumber(conversation.id);
 
       if (arg.length === 0) {
         const notes = await chatNotes(runtime.harness, context, conversationId);
@@ -519,7 +520,7 @@ export async function runCommands({
       return true;
     }
     if (/^\/(id|会话)$/i.test(command)) {
-      const currentProjectId = await runtime.projectOfConversation(conversation.id as unknown as number);
+      const currentProjectId = await runtime.projectOfConversation(idNumber(conversation.id));
       // The model belongs on this line: in a topic fork it can differ from the chat's, and
       // `fork: "asOf"` keeps it that way, so "which model answered here" needs an answer.
       const chatMeta = (await runtime.harness.snapshot(SurfaceMetaDoc, context).catch(() => undefined))?.surfaces[chatId];

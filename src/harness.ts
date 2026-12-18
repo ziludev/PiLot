@@ -85,6 +85,7 @@ import { paths } from "./paths.ts";
 import { installExtensions, writeManifest } from "./extensions.ts";
 import { compactionPolicy } from "./compaction.ts";
 import { context, ChatsToken, type AgentRuntime, type BranchNameResult } from "./runtime-types.ts";
+import { idNumber, toConversationId, toEntryId } from "./ids.ts";
 
 export { context, ChatsToken };
 export type { AgentRuntime, BranchNameResult };
@@ -265,7 +266,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     if (current !== projectPath && existsSync(join(current, ".git"))) return current;
     const made = await ensureWorktree(projectPath, conversationId, undefined, await branchOf(conversationId));
     if (made.status !== "ok") return undefined;
-    const conversation = await harness.conversation(conversationId as never, context).catch(() => undefined);
+    const conversation = await harness.conversation(toConversationId(conversationId), context).catch(() => undefined);
     await conversation?.configure({ cwd: made.dir }, context).catch(() => {});
     return made.dir;
   }
@@ -283,12 +284,12 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     const known = mapping?.chats[surfaceId];
     if (known !== undefined) {
       const existing = await harness.conversation(
-        known as unknown as Parameters<typeof harness.conversation>[0],
+        toConversationId(known),
         context,
       );
       if (existing !== undefined) {
-        await ensureCheckout(existing.id as unknown as number);
-        rememberSurface(existing.id as unknown as number, surfaceId);
+        await ensureCheckout(idNumber(existing.id));
+        rememberSurface(idNumber(existing.id), surfaceId);
         return existing;
       }
     }
@@ -297,20 +298,20 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
       context,
     );
 
-    await bindProject(harness, context, created.id as unknown as number, builtin.id);
+    await bindProject(harness, context, idNumber(created.id), builtin.id);
     // Each conversation works in its own worktree so parallel sessions never fight
     // over the same files. The id only exists after creation, so cwd follows in a
     // second commit; without git this stays the shared workspace.
     if (config.worktree !== "off") {
-      const worktree = await ensureWorktree(builtin.path, created.id as unknown as number);
+      const worktree = await ensureWorktree(builtin.path, idNumber(created.id));
       if (worktree.status === "ok") await created.configure({ cwd: worktree.dir }, context);
       else if (worktree.status === "error") log("worktree", "chat has no isolation", { conversationId: created.id, message: worktree.message });
     }
     await harness.commit(async (tx) => {
       const doc = await tx.doc(ChatsToken);
-      doc.chats[surfaceId] = created.id as unknown as number;
+      doc.chats[surfaceId] = idNumber(created.id);
     }, context);
-    rememberSurface(created.id as unknown as number, surfaceId);
+    rememberSurface(idNumber(created.id), surfaceId);
     console.log(`[agent] new conversation ${created.id} for surface ${surfaceId}`);
     return created;
   }
@@ -326,25 +327,25 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
       },
       context,
     );
-    await bindProject(harness, context, created.id as unknown as number, project.id);
+    await bindProject(harness, context, idNumber(created.id), project.id);
     // The fork point is recorded even when the caller did not choose one, so a later
     // base change can say "that branch has commits this chat never touched".
     const origin = base ?? (await gitBranchOf(project.path)) ?? "HEAD";
-    await setOrigin(harness, context, created.id as unknown as number, origin);
+    await setOrigin(harness, context, idNumber(created.id), origin);
     if (branch !== undefined && branch.length > 0) {
-      await setChatBranch(harness, context, created.id as unknown as number, branch);
+      await setChatBranch(harness, context, idNumber(created.id), branch);
     }
     if (config.worktree !== "off") {
-      const worktree = await ensureWorktree(project.path, created.id as unknown as number, base, branch);
+      const worktree = await ensureWorktree(project.path, idNumber(created.id), base, branch);
       if (worktree.status === "ok") await created.configure({ cwd: worktree.dir }, context);
       else if (worktree.status === "error") log("worktree", "chat has no isolation", { conversationId: created.id, message: worktree.message });
     }
     await harness.commit(async (tx) => {
       const doc = await tx.doc(ChatsToken);
-      doc.chats[surfaceId] = created.id as unknown as number;
+      doc.chats[surfaceId] = idNumber(created.id);
     }, context);
-    rememberSurface(created.id as unknown as number, surfaceId);
-    log("agent", "new conversation", { surfaceId, conversationId: created.id as unknown as number });
+    rememberSurface(idNumber(created.id), surfaceId);
+    log("agent", "new conversation", { surfaceId, conversationId: idNumber(created.id) });
     return created;
   }
 
@@ -367,7 +368,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
 
   /** The directory a chat actually works in: its worktree, or the project itself. */
   async function cwdOf(conversationId: number): Promise<string> {
-    const conversation = await harness.conversation(conversationId as never, context).catch(() => undefined);
+    const conversation = await harness.conversation(toConversationId(conversationId), context).catch(() => undefined);
     const agent = conversation === undefined ? undefined : await conversation.agent(context).catch(() => undefined);
     if (agent?.cwd !== undefined && agent.cwd.length > 0) return agent.cwd;
     return projectPathOf(conversationId);
@@ -451,7 +452,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     const project = matched[0]!;
 
     await prepareProject(project.path);
-    const conversation = await harness.conversation(conversationId as never, context);
+    const conversation = await harness.conversation(toConversationId(conversationId), context);
     if (conversation === undefined) return { error: "会话不存在", candidates: names };
 
     await bindProject(harness, context, conversationId, project.id);
@@ -486,7 +487,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
   async function surfaceOf(conversationId: number): Promise<string | undefined> {
     const mapping = await harness.snapshot(ChatsToken, context).catch(() => undefined);
     for (const [surfaceId, id] of Object.entries(mapping?.chats ?? {})) {
-      if ((id as unknown as number) === conversationId) return surfaceId;
+      if ((idNumber(id)) === conversationId) return surfaceId;
     }
     return undefined;
   }
@@ -494,7 +495,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
   async function attachSurface(conversationId: number): Promise<void> {
     const mapping = await harness.snapshot(ChatsToken, context).catch(() => undefined);
     for (const [surfaceId, id] of Object.entries(mapping?.chats ?? {})) {
-      if ((id as unknown as number) === conversationId) rememberSurface(conversationId, surfaceId);
+      if ((idNumber(id)) === conversationId) rememberSurface(conversationId, surfaceId);
     }
   }
 
@@ -519,7 +520,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
       { ownership: { kind: "ownerless" }, agent: cwd === undefined ? base : { ...base, cwd } },
       context,
     );
-    const next = created.id as unknown as number;
+    const next = idNumber(created.id);
     if (projectId !== undefined) await bindProject(harness, context, next, projectId);
     const branch = await chatBranchOf(harness, context, conversationId).catch(() => undefined);
     if (branch !== undefined) await setChatBranch(harness, context, next, branch);
@@ -532,7 +533,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
       delete handoff.byConversation[String(conversationId)];
     }, context);
     rememberSurface(next, surfaceId);
-    const previous = await harness.conversation(conversationId as never, context).catch(() => undefined);
+    const previous = await harness.conversation(toConversationId(conversationId), context).catch(() => undefined);
     if (previous !== undefined) {
       await note(previous, context, `已翻页：接着做的是会话 #${String(next)}（交接笔记已带过去）。`);
     }
@@ -549,12 +550,12 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
       const known = await lookupThread(harness, context, threadKey);
       if (known !== undefined) {
         const existing = await harness.conversation(
-          known.conversationId as unknown as Parameters<typeof harness.conversation>[0],
+          toConversationId(known.conversationId),
           context,
         );
         if (existing !== undefined) {
-          await ensureCheckout(existing.id as unknown as number);
-          rememberSurface(existing.id as unknown as number, surfaceId);
+          await ensureCheckout(idNumber(existing.id));
+          rememberSurface(idNumber(existing.id), surfaceId);
           // A fork made before topics were named takes one from its next message, once.
           if (options.title !== undefined && known.title === undefined) {
             await recordThread(harness, context, threadKey, known.conversationId, undefined, surfaceId, options.title).catch(
@@ -571,7 +572,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
           : await lookupMessage(harness, context, options.parentMessageId);
       if (anchor !== undefined) {
         const parent = await harness.conversation(
-          anchor.conversationId as unknown as Parameters<typeof harness.conversation>[0],
+          toConversationId(anchor.conversationId),
           context,
         );
         if (parent !== undefined) {
@@ -582,12 +583,12 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
             harness,
             context,
             threadKey,
-            forked.id as unknown as number,
-            parent.id as unknown as number,
+            idNumber(forked.id),
+            idNumber(parent.id),
             surfaceId,
             options.title,
           );
-          rememberSurface(forked.id as unknown as number, surfaceId);
+          rememberSurface(idNumber(forked.id), surfaceId);
           console.log(`[agent] forked conversation ${forked.id} from ${parent.id} at entry ${anchor.entryId}`);
           return forked;
         }
@@ -601,12 +602,12 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     conversation: Conversation,
     entryId: number,
   ): Promise<void> {
-    await recordMessage(harness, context, messageId, conversation.id as unknown as number, entryId);
+    await recordMessage(harness, context, messageId, idNumber(conversation.id), entryId);
   }
 
   async function turnSteps(conversation: Conversation, from: number, to: number): Promise<ToolStep[]> {
     const page = await conversation.entries(
-      { minEntryId: from as unknown as EntryId, maxEntryId: to as unknown as EntryId, order: "ascending" },
+      { minEntryId: toEntryId(from), maxEntryId: toEntryId(to), order: "ascending" },
       200,
       undefined,
       context,
@@ -689,18 +690,18 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
       { ownership: { kind: "ownerless" }, agent: { ...(await agentChangeNow()), cwd: target.dir } },
       context,
     );
-    await bindProject(harness, context, created.id as unknown as number, project.id);
+    await bindProject(harness, context, idNumber(created.id), project.id);
     // The origin is the branch the checkout is on: that is what the work will be
     // compared against and merged back from.
-    await setOrigin(harness, context, created.id as unknown as number, target.branch);
+    await setOrigin(harness, context, idNumber(created.id), target.branch);
     await harness.commit(async (tx) => {
       const doc = await tx.doc(ChatsToken);
-      doc.chats[surfaceId] = created.id as unknown as number;
+      doc.chats[surfaceId] = idNumber(created.id);
     }, context);
-    rememberSurface(created.id as unknown as number, surfaceId);
+    rememberSurface(idNumber(created.id), surfaceId);
     log("worktree", "adopted stray checkout", {
       surfaceId,
-      conversationId: created.id as unknown as number,
+      conversationId: idNumber(created.id),
       dir: target.dir,
       branch: target.branch,
     });
@@ -789,7 +790,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
       // them at the sandbox so the next tool call does not fail on a missing directory.
       if (result.status === "removed") {
         for (const conversationId of result.movedConversations) {
-          const conversation = await harness.conversation(conversationId as never, context).catch(() => undefined);
+          const conversation = await harness.conversation(toConversationId(conversationId), context).catch(() => undefined);
           if (conversation === undefined) continue;
           // Back to the sandbox, in its own worktree when there is one, so the chat keeps
           // its branch instead of landing on master.
@@ -813,10 +814,10 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
     memories: async (conversation) => {
       // `/memo` in a group topic shows the group's list, not the topic's empty one.
       const policy = await harness.snapshot(ChatPolicy, conversation.id, context).catch(() => undefined);
-      const owner = memoryOwnerOf(policy, conversation.id as unknown as number);
+      const owner = memoryOwnerOf(policy, idNumber(conversation.id));
       return {
         global: (await harness.snapshot(GlobalMemory, context))?.notes ?? [],
-        chat: (await harness.snapshot(ChatMemory, owner as never, context))?.notes ?? [],
+        chat: (await harness.snapshot(ChatMemory, toConversationId(owner), context))?.notes ?? [],
       };
     },
     models: () =>
@@ -906,7 +907,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
 
   const chats = await harness.snapshot(ChatsToken, context).catch(() => undefined);
   prewarmSurfaces(
-    Object.entries(chats?.chats ?? {}).map(([surfaceId, id]) => [surfaceId, id as unknown as number]),
+    Object.entries(chats?.chats ?? {}).map(([surfaceId, id]) => [surfaceId, idNumber(id)]),
   );
   setRuntimeRef(runtime);
   return runtime;

@@ -21,6 +21,7 @@ import { defineExtension, GenerationTask, hook } from "@earendil-works/pi-durabl
 import { config } from "./config.ts";
 import { log, logError } from "./log.ts";
 import { onTurnFinally } from "./turn-lifecycle.ts";
+import { idNumber } from "./ids.ts";
 
 const SKIP_DIRS = new Set([
   ".git",
@@ -218,7 +219,7 @@ export const snapshotExtension = defineExtension({
   hooks: [
     hook(GenerationTask, {
       beforeRequest: (_request, api) => {
-        const conversationId = api.conversationId as unknown as number;
+        const conversationId = idNumber(api.conversationId);
         if (!claimTurnSnapshot(conversationId)) return undefined;
         void snapshotTree()
           .then(async (snapshot) => {

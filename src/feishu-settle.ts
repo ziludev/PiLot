@@ -21,6 +21,7 @@ import { log, logError } from "./log.ts";
 import { failureLineOf } from "./outage.ts";
 import { forget as forgetWait } from "./retry-notice.ts";
 import { context, type AgentRuntime } from "./runtime-types.ts";
+import { idNumber } from "./ids.ts";
 
 /**
  * Compact after the answer when the next request would carry more than this.
@@ -129,7 +130,7 @@ export function createFeishuSettler(deps: FeishuSettlerDeps) {
     const turnPanel = async (spentUsd: number): Promise<Omit<TurnDetails, "at"> | undefined> => {
       if (answerEntry === undefined) return undefined;
       const taken = await runtime
-        .turnSteps(conversation, answerEntry as unknown as number, settled.answer as unknown as number)
+        .turnSteps(conversation, idNumber(answerEntry), settled.answer as unknown as number)
         .catch(() => []);
       if (taken.length === 0 && decisions.length === 0) return undefined;
       return {
@@ -145,7 +146,7 @@ export function createFeishuSettler(deps: FeishuSettlerDeps) {
       // Remember where this message landed so a later reply can fork at it. The card is
       // indexed too: people reply to the answer, not to their own question, and a thread
       // rooted at the answer is what has to become its own conversation.
-      const entryId = answerEntry as unknown as number;
+      const entryId = idNumber(answerEntry);
       await runtime
         .recordMessage(message.message_id, conversation, entryId)
         .catch((error) => logError("feishu", "could not index message", error));

@@ -27,6 +27,7 @@ import { type CardButton, type CardHeaderTag, type CardHeader, type CardExtras, 
 import { touchedLine, larkClient } from "./feishu-parsing.ts";
 import { enqueueTurn } from "./feishu-turn-queue.ts";
 import { isWithdrawnError, patchBackoffMs, serializePatch, renderLive, patchRetryDelay } from "./feishu-live-card.ts";
+import { idNumber } from "./ids.ts";
 
 export interface FeishuDeliveryDeps {
   activeLiveCards: Map<number, { cardId: string; at: number; setStatus(text: string): void; clearStatus(): void }>;
@@ -583,7 +584,7 @@ header?: CardHeader,
 
     const card = liveCard(conversation, cardId, "", startedAt, digest.slice(0, 80));
     card.stall(300_000);
-    const slot = enqueueTurn(conversation.id as unknown as number);
+    const slot = enqueueTurn(idNumber(conversation.id));
     if (slot.queued) {
       card.setStatus("⏸️ 排队中 · 上一条还在跑");
       await slot.wait;
@@ -610,7 +611,7 @@ header?: CardHeader,
       const turnAgent = await conversation.agent(context).catch(() => undefined);
       const workDir = turnAgent?.cwd ?? config.workspace;
       const treeMark = await markTree(workDir).catch(() => undefined);
-      turnStarted(conversation.id as unknown as number);
+      turnStarted(idNumber(conversation.id));
       const submission = await conversation.submit({ type: "input", content: instruction, requestId: key }, context);
       await card.start();
       const settled = await submission.wait(context);
@@ -732,7 +733,7 @@ header?: CardHeader,
       return false;
     } finally {
       slot.done();
-      turnEnded(conversation.id as unknown as number);
+      turnEnded(idNumber(conversation.id));
     }
   }
 
@@ -820,7 +821,7 @@ header?: CardHeader,
       if (missing.length > 0) {
         let found: Record<string, string> = {};
         try {
-          found = callHints(config.dbPath, conversation.id as unknown as number, missing);
+          found = callHints(config.dbPath, idNumber(conversation.id), missing);
         } catch {
           // A card that cannot read the arguments is still a card; it just says `bash`.
         }
@@ -840,7 +841,7 @@ header?: CardHeader,
       const now = Date.now();
       if (now - stagesAt < 2_000) return;
       stagesAt = now;
-      stages = subAgentStagesSince(config.dbPath, conversation.id as unknown as number, startedAt)
+      stages = subAgentStagesSince(config.dbPath, idNumber(conversation.id), startedAt)
         .filter((agent) => agent.state !== "pending")
         .slice(-5)
         .map((agent) => stageLine(agent, now));
@@ -874,7 +875,7 @@ header?: CardHeader,
     // Stopping used to mean finding the input box and typing /stop, on a phone, while the run kept
     // going. The card is where the progress lives, so the way to stop lives there too.
     const stopButtons = (): CardButton[] => [
-      { label: "停止", value: { kind: "stop", conversationId: conversation.id as unknown as number }, type: "danger" },
+      { label: "停止", value: { kind: "stop", conversationId: idNumber(conversation.id) }, type: "danger" },
     ];
     // Feishu redraws the whole card on every patch and a token is not a frame: a fast model used to
     // re-upload the card several times a second, which is where the `2200` stream errors came from.
@@ -947,7 +948,7 @@ header?: CardHeader,
         paint();
       },
     };
-    const conversationIdNum = conversation.id as unknown as number;
+    const conversationIdNum = idNumber(conversation.id);
 
     return {
       /** Open the tap: steps land as they happen, and the clock ticks even when nothing does. */

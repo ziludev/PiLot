@@ -55,6 +55,7 @@ import { context, type AgentRuntime } from "./runtime-types.ts";
 import { lookupMessage, topicTitle } from "./threads.ts";
 import { turnEnded, turnStarted } from "./turn-lifecycle.ts";
 import { recordVerdict } from "./verdicts.ts";
+import { idNumber } from "./ids.ts";
 
 export type ChatInfoSummary = {
   name?: string;
@@ -396,7 +397,7 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
       return undefined;
     }
 
-    const convId = conversation.id as unknown as number;
+    const convId = idNumber(conversation.id);
     // One thought split over two messages is one turn (see collectBurst).
     const burst = await collectBurst(convId, { message, parsed, senderId, isOwner });
     if (burst === undefined) return undefined;
@@ -505,7 +506,7 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
         const topic = await chatTopicOf(runtime.harness, context, convId).catch(() => undefined);
         await setIsolatedPolicy(runtime.harness, context, convId).catch(() => {});
         if (threadKey !== undefined) {
-          const homeId = (await runtime.conversationFor(chatId)).id as unknown as number;
+          const homeId = idNumber((await runtime.conversationFor(chatId)).id);
           if (homeId !== convId) {
             await setMemoryFrom(runtime.harness, context, convId, homeId).catch((error: unknown) =>
               logError("feishu", "could not share the group's memory with this topic", error),
@@ -566,7 +567,7 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
     const treeMark = await markTree(workDir).catch(() => undefined);
     turnStarted(convId);
     const submission = await conversation.submit({ type: "input", content: userContent, requestId }, context);
-    await attachSubmission(runtime.harness, context, requestId, submission.id as unknown as number).catch((error) =>
+    await attachSubmission(runtime.harness, context, requestId, idNumber(submission.id)).catch((error) =>
       logError("feishu", "could not attach submission", error),
     );
     log("feishu", "submitted", requestId);
@@ -590,7 +591,7 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
           return undefined;
         });
       if (continued !== undefined) {
-        await attachSubmission(runtime.harness, context, requestId, continued.id as unknown as number).catch((error) =>
+        await attachSubmission(runtime.harness, context, requestId, idNumber(continued.id)).catch((error) =>
           logError("feishu", "could not attach continued submission", error),
         );
         const rest = await continued.wait(context).catch(() => undefined);

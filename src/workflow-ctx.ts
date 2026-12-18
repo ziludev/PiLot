@@ -1,6 +1,7 @@
 import type { Harness } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
 import { listProjects, projectOf } from "./projects.ts";
+import { toConversationId } from "./ids.ts";
 
 // The two directories a stage report needs: the checkout a chat works in, and the
 // repository it belongs to. Both are read from what the chat already stores, never
@@ -11,7 +12,7 @@ export async function dirForConversation(
   context: Context,
   conversationId: number,
 ): Promise<string> {
-  const conversation = await harness.conversation(conversationId as never, context).catch(() => undefined);
+  const conversation = await harness.conversation(toConversationId(conversationId), context).catch(() => undefined);
   const agent = conversation === undefined ? undefined : await conversation.agent(context).catch(() => undefined);
   return agent?.cwd ?? process.cwd();
 }

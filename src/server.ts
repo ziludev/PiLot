@@ -34,6 +34,7 @@ import { handleTasksRoutes } from "./server-tasks.ts";
 import { handleGitRoutes } from "./server-git.ts";
 import { handleAdminRoutes } from "./server-admin.ts";
 import { attachWebSocketServer } from "./server-ws.ts";
+import { toConversationId } from "./ids.ts";
 
 /**
  * Local HTTP + WebSocket bridge so a desktop client is just another watcher.
@@ -80,7 +81,7 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
 
   const resolveConversation = async (id: number | undefined): Promise<Conversation | undefined> => {
     if (id === undefined) return undefined;
-    const conversation = await runtime.harness.conversation(id as never, context);
+    const conversation = await runtime.harness.conversation(toConversationId(id), context);
     // A client submission must still resolve its surface, or an approval raised by
     // that run would have nowhere to go.
     if (conversation !== undefined) await runtime.attachSurface(id).catch(() => {});
@@ -105,7 +106,7 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
 
   /** How many human turns a chat has had, for "average cost per turn". */
   const countTurns = async (conversationId: number): Promise<number> => {
-    const conversation = await runtime.harness.conversation(conversationId as never, context).catch(() => undefined);
+    const conversation = await runtime.harness.conversation(toConversationId(conversationId), context).catch(() => undefined);
     if (conversation === undefined) return 0;
     let cursor: unknown;
     let turns = 0;

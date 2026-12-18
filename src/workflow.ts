@@ -9,6 +9,7 @@ import { dirForConversation, projectPathOf } from "./workflow-ctx.ts";
 import { gitBranchOf } from "./git-info.ts";
 import { log } from "./log.ts";
 import { appendRule } from "./rules.ts";
+import { idNumber } from "./ids.ts";
 
 // The team's review cap, enforced where it can still stop something: a merge
 // request that has used its rounds of machine review cannot be merged from a tool
@@ -67,7 +68,7 @@ const workflowStatus = defineTool({
   parameters: obj({}),
   replay: "safe",
   execute: async (_args, api) => {
-    const report = await stagesFor(api.conversationId as unknown as number);
+    const report = await stagesFor(idNumber(api.conversationId));
     const lines = report.stages.map((stage) => {
       const head = `${stage.state === "done" ? "✓" : stage.state === "blocked" ? "✗" : stage.state === "active" ? "→" : "·"} ${stage.label}`;
       const parts = [head, stage.detail ?? "", stage.blockedBy ?? "", stage.nextAction ?? ""].filter((part) => part.length > 0);
@@ -90,7 +91,7 @@ export const workflowExtension = defineExtension({
         const args = (call.arguments ?? {}) as Record<string, unknown>;
         const command = typeof args["command"] === "string" ? (args["command"] as string) : "";
         if (!/glab\s+mr\s+merge/.test(command)) return undefined;
-        const conversationId = api.conversationId as unknown as number;
+        const conversationId = idNumber(api.conversationId);
         const report = await stagesFor(conversationId).catch(() => undefined);
         if (report === undefined) return undefined;
         const refusal = reviewCapRefusal(report);

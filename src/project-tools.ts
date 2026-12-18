@@ -4,6 +4,7 @@ import type { Context } from "@earendil-works/chord/context";
 import { getRuntime } from "./runtime-ref.ts";
 import { ConversationProjectDoc, ProjectsDoc } from "./projects.ts";
 import { log } from "./log.ts";
+import { idNumber } from "./ids.ts";
 
 /**
  * Feishu has one conversation per group and no project picker, so the model needs a way
@@ -26,7 +27,7 @@ const openProject = defineTool({
       return { output: [{ type: "text" as const, text: "运行时还没就绪，稍后再试" }] };
     }
     const projects = await runtime.projects();
-    const currentId = await runtime.projectOfConversation(api.conversationId as unknown as number);
+    const currentId = await runtime.projectOfConversation(idNumber(api.conversationId));
 
     if (args.project === undefined || args.project.trim().length === 0) {
       const lines = projects.map(
@@ -44,7 +45,7 @@ const openProject = defineTool({
     }
 
     const result = await runtime.switchProject(
-      api.conversationId as unknown as number,
+      idNumber(api.conversationId),
       args.project,
       args.base,
     );
@@ -59,7 +60,7 @@ const openProject = defineTool({
       };
     }
     log("project", "open_project", {
-      conversationId: api.conversationId as unknown as number,
+      conversationId: idNumber(api.conversationId),
       project: result.project.id,
       dir: result.dir,
     });

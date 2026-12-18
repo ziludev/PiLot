@@ -29,6 +29,7 @@ import { buildTask } from "./wire.ts";
 import { taskTitle } from "./task-title.ts";
 import { execGit, readJson, reply } from "./http-util.ts";
 import type { ServerRouteContext } from "./server-context.ts";
+import { toTaskId } from "./ids.ts";
 
 
 export async function handleTasksRoutes(c: ServerRouteContext): Promise<boolean> {
@@ -139,7 +140,7 @@ if (req.method === "GET" && path === "/api/task") {
   // One task in detail: what it is doing, what it was asked, and where it lives.
   const id = Number(url.searchParams.get("id"));
   if (!Number.isFinite(id)) return reply(res, 400, { error: "id required" });
-  const record = await runtime.harness.getTask(id as never, context);
+  const record = await runtime.harness.getTask(toTaskId(id), context);
   if (record === undefined) return reply(res, 404, { error: "no such task" });
   const state = record.state as unknown as { status?: string; kind?: string; phase?: string; until?: number };
   return reply(res, 200, {
@@ -167,7 +168,7 @@ if (req.method === "GET" && path === "/api/task/log") {
   // and the child's chat is not in the rail. Read-only: the store is the record.
   const id = Number(url.searchParams.get("id"));
   if (!Number.isFinite(id)) return reply(res, 400, { error: "id required" });
-  const record = await runtime.harness.getTask(id as never, context);
+  const record = await runtime.harness.getTask(toTaskId(id), context);
   if (record === undefined) return reply(res, 404, { error: "no such task" });
   const conversationId = (record as unknown as { conversationId?: number }).conversationId;
   return reply(res, 200, { id, stages: taskLog(config.dbPath, id, conversationId ?? null) });
@@ -179,7 +180,7 @@ if (req.method === "POST" && path === "/api/task/cancel") {
   const body = await readJson(req);
   const id = Number(body["id"]);
   if (!Number.isFinite(id)) return reply(res, 400, { error: "id required" });
-  await runtime.harness.abortTask(id as never, context);
+  await runtime.harness.abortTask(toTaskId(id), context);
   log("http", "task cancelled", { id });
   return reply(res, 200, { ok: true, id });
 }
@@ -198,7 +199,7 @@ if (req.method === "POST" && path === "/api/task/reschedule") {
   const body = await readJson(req);
   const id = Number(body["id"]);
   if (!Number.isFinite(id)) return reply(res, 400, { error: "id required" });
-  const record = await runtime.harness.getTask(id as never, context);
+  const record = await runtime.harness.getTask(toTaskId(id), context);
   if (record === undefined) return reply(res, 404, { error: "no such task" });
   if (record.kind !== "app.routine") return reply(res, 400, { error: "only a routine has a schedule" });
   const state = record.state as unknown as { status?: string; kind?: string };
@@ -210,7 +211,7 @@ if (req.method === "POST" && path === "/api/task/reschedule") {
   if (typeof schedule === "string") return reply(res, 400, { error: schedule });
   const input = record.input as Record<string, unknown>;
   const conversationId = record.conversationId;
-  await runtime.harness.abortTask(id as never, context);
+  await runtime.harness.abortTask(toTaskId(id), context);
   const newId = await runtime.harness.commit(
     (tx) =>
       tx.createTask(Routine, { ...input, schedule, anchor: Date.now() } as never, {

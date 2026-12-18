@@ -27,6 +27,7 @@ import {
   type GateStage,
 } from "./gate.ts";
 import { ContractDoc, contractHashes, contractNotice, parseContractPaths, type ContractHashes } from "./contract.ts";
+import { idNumber, toConversationId, toTaskId } from "./ids.ts";
 
 const ROLE_NAMES = Object.keys(ROLES) as RoleName[];
 /** How many times a stage is asked for the rest of its work before the pipeline gives up on it. */
@@ -65,7 +66,7 @@ async function configureChild(
   // the child's own id, so without it a child hired inside a shared group would see the owner's
   // global memory — the isolation that hid it from the group would stop at the subagent boundary.
   if (isolated) {
-    const doc = await tx.doc(ChatPolicy, id as never);
+    const doc = await tx.doc(ChatPolicy, toConversationId(id));
     doc.isolated = true;
   }
 }
@@ -93,7 +94,7 @@ export async function ensureChild(
   // One memo key per child: parallel delegate_parallel calls used to read-modify-write the same
   // map and overwrite each other's entries, losing children on replay.
   const known = await api.memo<number>(`${CHILD_MAP}:${key}`, context);
-  if (known !== undefined) return known as unknown as ConversationId;
+  if (known !== undefined) return toConversationId(known);
 
   const parentPolicy = await api
     .snapshot(ChatPolicy, api.conversationId, context)
@@ -103,15 +104,15 @@ export async function ensureChild(
   const created = await api.commit(async (tx) => {
     const conversation = await tx.createConversation({ ownership: { kind: "task", taskId: api.taskId } });
     await configureChild(tx, conversation.id, role, isolated);
-    return conversation.id as unknown as number;
+    return idNumber(conversation.id);
   }, context);
 
   // First write wins: a retry after a crash keeps the child that already exists.
   await api.memo(`${CHILD_MAP}:${key}`, created, context);
   // So the child's spans can be traced back to the conversation that asked for it.
-  linkChildSession(created, api.conversationId as unknown as number);
+  linkChildSession(created, idNumber(api.conversationId));
   log("subagent", `spawned ${role}`, { key, conversationId: created });
-  return created as unknown as ConversationId;
+  return toConversationId(created);
 }
 
 type StageSettled = {
@@ -177,7 +178,7 @@ async function executeChildStage(
       return { ok: false, error: `子会话 ${conversationId} 丢失`, conversationId };
     }
     const stageCwd =
-      params.gate === undefined ? undefined : await stageCwdOf(conversationId as unknown as ConversationId, ops.context);
+      params.gate === undefined ? undefined : await stageCwdOf(toConversationId(conversationId), ops.context);
     const beforeKey = `stage-before:${params.key}`;
     let before: Awaited<ReturnType<typeof collectSnapshot>> | undefined;
     if (stageCwd !== undefined) {
@@ -189,7 +190,7 @@ async function executeChildStage(
     }
     if (frozenPaths.length > 0) {
       await ops.commit(async (tx) => {
-        const doc = await tx.doc(ContractDoc, conversationId as never);
+        const doc = await tx.doc(ContractDoc, toConversationId(conversationId));
         doc.paths = frozenPaths;
       });
     }
@@ -344,8 +345,8 @@ async function runChild(
     context,
     logTag: "subagent",
     ensureChild: async (childKey, childRole) =>
-      (await ensureChild(api, context, childKey, childRole)) as unknown as number,
-    child: async (id) => (await api.conversation(id as never, context)) as unknown as StageChild | undefined,
+      idNumber(await ensureChild(api, context, childKey, childRole)),
+    child: async (id) => (await api.conversation(toConversationId(id), context)) as unknown as StageChild | undefined,
     memo: (name) => api.memo(name, context) as Promise<unknown>,
     remember: async (name, value) => {
       await api.memo(name, value as never, context);
@@ -496,17 +497,17 @@ const FeatureTask = defineTask<FeatureInput, { phase: "run" }, string>({
           let created = 0;
           await runtime.commit(async (tx) => {
             const conversation = await tx.createConversation({
-              ownership: { kind: "task", taskId: task.id as never },
+              ownership: { kind: "task", taskId: toTaskId(task.id) },
             });
             await configureChild(tx, conversation.id, role, isIsolatedPolicy(parentPolicy));
-            created = conversation.id as unknown as number;
+            created = idNumber(conversation.id);
             return undefined;
           }, context);
           await runtime.memo(`child:${key}`, created, context);
           log("feature", `spawned ${role}`, { key, conversationId: created });
           return created;
         },
-        child: async (id) => (await runtime.conversation(id as never, context)) as unknown as StageChild | undefined,
+        child: async (id) => (await runtime.conversation(toConversationId(id), context)) as unknown as StageChild | undefined,
         memo: (name) => runtime.memo(name, context) as Promise<unknown>,
         remember: async (name, value) => {
           await runtime.memo(name, value as never, context);
@@ -643,7 +644,7 @@ async function report(
   // Land it in the parent transcript so the conversation remembers what happened,
   // then push one message: the owner should not have to poll.
   await runtime.commit(async (tx) => {
-    await tx.appendEntry(task.input.parentConversationId as never, {
+    await tx.appendEntry(toConversationId(task.input.parentConversationId), {
       kind: "app.feature-report",
       data: { text: cutAtLine(text, 4000) } as never,
     });
@@ -685,7 +686,7 @@ const buildFeature = defineTool({
         {
           spec: args.spec,
           surfaceId,
-          parentConversationId: api.conversationId as unknown as number,
+          parentConversationId: idNumber(api.conversationId),
           skipTests: args.skipTests === "1",
           skipReview: args.skipReview === "1",
         },
@@ -693,7 +694,7 @@ const buildFeature = defineTool({
         { ownership: { kind: "conversation" }, background: true },
         context,
       );
-      await api.memo("feature-task", taskId as unknown as number, context);
+      await api.memo("feature-task", idNumber(taskId), context);
       log("feature", "background task created", { taskId, surfaceId });
       return {
         output: [
@@ -713,8 +714,8 @@ const buildFeature = defineTool({
       spec: args.spec,
       stages: featureStages(args.skipTests === "1", args.skipReview === "1"),
       continueOnFailure: (key) => key === "feature-test" || key === "feature-review",
-      ensureChild: async (key, role) => (await ensureChild(api, context, key, role)) as unknown as number,
-      child: async (id) => (await api.conversation(id as never, context)) as unknown as StageChild | undefined,
+      ensureChild: async (key, role) => idNumber(await ensureChild(api, context, key, role)),
+      child: async (id) => (await api.conversation(toConversationId(id), context)) as unknown as StageChild | undefined,
       memo: (name) => api.memo(name, context) as Promise<unknown>,
       remember: async (name, value) => {
         await api.memo(name, value as never, context);
@@ -771,7 +772,7 @@ const taskStatus = defineTool({
       return { output: [{ type: "text" as const, text: "拿不到 harness 句柄" }], isError: true };
     }
     if (typeof args.taskId === "string" && args.taskId.length > 0) {
-      const record = await harness.getTask(args.taskId as never, context);
+      const record = await harness.getTask(toTaskId(args.taskId), context);
       if (record === undefined) {
         return { output: [{ type: "text" as const, text: `没有 task ${args.taskId}（可能已经结束并被清理）` }] };
       }
@@ -814,7 +815,7 @@ const cancelTask = defineTool({
     if (harness === undefined) {
       return { output: [{ type: "text" as const, text: "拿不到 harness 句柄" }], isError: true };
     }
-    const result = await harness.abortTask(args.taskId as never, context);
+    const result = await harness.abortTask(toTaskId(args.taskId), context);
     log("subagent", "cancel requested", { taskId: args.taskId, result });
     return {
       output: [

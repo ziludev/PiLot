@@ -6,6 +6,7 @@ import { textOfEntry } from "./curator.ts";
 import { HandoffDoc } from "./handoff.ts";
 import { getHarness, getSessionContext } from "./runtime-ref.ts";
 import { logError } from "./log.ts";
+import { idNumber, toConversationId } from "./ids.ts";
 
 /**
  * Reading a chat's own past instead of carrying it.
@@ -74,13 +75,13 @@ const historyTool = defineTool({
     if (harness === undefined) return { output: [{ type: "text" as const, text: "运行时还没就绪，稍后再试" }] };
     const limit = Math.max(1, Math.min(args.limit ?? 20, 60));
     const query = args.query ?? "";
-    const start = api.conversationId as unknown as number;
+    const start = idNumber(api.conversationId);
     const doc = await harness.snapshot(HandoffDoc, session).catch(() => undefined);
     const chain = pageChain(doc?.byConversation, start);
     const lines: string[] = [];
     for (const page of chain) {
       if (lines.length >= limit) break;
-      const conversation = await harness.conversation(page as never, session).catch(() => undefined);
+      const conversation = await harness.conversation(toConversationId(page), session).catch(() => undefined);
       if (conversation === undefined) continue;
       const entries = await conversation
         .entries({ order: "descending" }, MAX_ENTRIES, undefined, session)

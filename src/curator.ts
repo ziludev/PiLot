@@ -5,6 +5,7 @@ import { ChatPolicy, isIsolatedPolicy } from "./access.ts";
 import { log, logError } from "./log.ts";
 import { isDuplicate } from "./similar.ts";
 import { config } from "./config.ts";
+import { toConversationId } from "./ids.ts";
 
 export type Suggestion = { text: string; scope: "global" | "work" | "chat"; reason?: string };
 export type CurateResult = {
@@ -72,9 +73,9 @@ async function digests(harness: Harness, context: Context, hours: number) {
 
   for (const id of conversations) {
     if (scanned >= MAX_CONVERSATIONS) break;
-    const policy = await harness.snapshot(ChatPolicy, id as never, context).catch(() => undefined);
+    const policy = await harness.snapshot(ChatPolicy, toConversationId(id), context).catch(() => undefined);
     if (isIsolatedPolicy(policy)) continue;
-    const conversation = await harness.conversation(id as never, context);
+    const conversation = await harness.conversation(toConversationId(id), context);
     if (conversation === undefined) continue;
     const page = await conversation.entries({ order: "descending" }, MAX_ENTRIES, undefined, context).catch(() => undefined);
     if (page === undefined) continue;

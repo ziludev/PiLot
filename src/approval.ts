@@ -10,6 +10,7 @@ import { hasGrant } from "./grants.ts";
 import { getHarness, getSessionContext } from "./runtime-ref.ts";
 import { APPROVAL_EVENT, noteTaskEvent } from "./task-events.ts";
 import { appendRule } from "./rules.ts";
+import { idNumber } from "./ids.ts";
 
 /**
  * Commands that can destroy work or reach outside the sandbox. Kept short on purpose.
@@ -410,8 +411,8 @@ export const guardExtension = defineExtension({
             void noteTaskEvent(
               getHarness(),
               getSessionContext(),
-              api.conversationId as unknown as number,
-              api.taskId as unknown as number,
+              idNumber(api.conversationId),
+              idNumber(api.taskId),
               APPROVAL_EVENT,
               `${call.name}：${denied} → 已拒绝（群里不批写操作）`,
             );
@@ -430,13 +431,13 @@ export const guardExtension = defineExtension({
         // One surface the rest of the way: what a call *does* matters, so the risk list below
         // (and the approval card it triggers) is the gate — the owner's own turns go through it.
         const allowedRoots = WRITE_TOOLS.has(call.name)
-          ? await readRoots(api, api.conversationId as unknown as number, context).catch(() => [config.workspace])
+          ? await readRoots(api, idNumber(api.conversationId), context).catch(() => [config.workspace])
           : [config.workspace];
         const need = approvalReason(call.name, args, allowedRoots);
         if (need === undefined) return undefined;
         const { reason, key } = need;
         // "本会话内全部允许" already covered this class of call.
-        if (hasGrant(api.conversationId as unknown as number, key)) {
+        if (hasGrant(idNumber(api.conversationId), key)) {
           console.log(`[guard] ${call.name} allowed by session grant (${key})`);
           return undefined;
         }
@@ -454,7 +455,7 @@ export const guardExtension = defineExtension({
         const summary = summarize(call.name, args);
         const decision = await requestApproval({
           callId: call.id,
-          conversationId: api.conversationId as unknown as number,
+          conversationId: idNumber(api.conversationId),
           grantKey: key,
           tool: call.name,
           summary,
@@ -483,8 +484,8 @@ export const guardExtension = defineExtension({
         void noteTaskEvent(
           getHarness(),
           getSessionContext(),
-          api.conversationId as unknown as number,
-          api.taskId as unknown as number,
+          idNumber(api.conversationId),
+          idNumber(api.taskId),
           APPROVAL_EVENT,
           `${call.name}${summary === "" ? "" : `：${summary}`} → ${verdict}`,
         );

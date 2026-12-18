@@ -30,6 +30,7 @@ import { taskTitle } from "./task-title.ts";
 import { turnEnded, turnStarted } from "./turn-lifecycle.ts";
 import { conversationIdOf, entryText, readJson, reply } from "./http-util.ts";
 import type { ServerRouteContext } from "./server-context.ts";
+import { idNumber, toConversationId } from "./ids.ts";
 
 
 export async function handleChatRoutes(c: ServerRouteContext): Promise<boolean> {
@@ -66,7 +67,7 @@ if (req.method === "GET" && path === "/api/state") {
     entries.map(async ([surfaceId, conversationId]) => {
       const kind = surfaceId.startsWith("oc_") ? "feishu" : surfaceId.startsWith("client:") ? "client" : "other";
       const conversation = await runtime.harness
-        .conversation(conversationId as never, context)
+        .conversation(toConversationId(conversationId), context)
         .catch(() => undefined);
       const title =
         conversation === undefined
@@ -97,7 +98,7 @@ if (req.method === "GET" && path === "/api/state") {
         chatType: own?.chatType,
         topic: own?.topic === true,
         projectId: projectByConv[String(conversationId)],
-        lastStop: stops.get(conversationId as unknown as number),
+        lastStop: stops.get(idNumber(conversationId)),
       });
     }),
   );
@@ -109,7 +110,7 @@ if (req.method === "GET" && path === "/api/state") {
     const conversationId = Number(id);
     if (listed.has(conversationId) || info.surfaceId === undefined) continue;
     const conversation = await runtime.harness
-      .conversation(conversationId as never, context)
+      .conversation(toConversationId(conversationId), context)
       .catch(() => undefined);
     if (conversation === undefined) continue;
     // A topic is named by the message that opened it, recorded when it forked. Forks made
@@ -166,7 +167,7 @@ if (req.method === "POST" && path === "/api/conversations") {
   // worktree then checks out the same name.
   const branch = typeof body["branch"] === "string" ? (body["branch"] as string).trim() : "";
   const conversation = await runtime.newConversation(surfaceId, projectId, undefined, branch.length > 0 ? branch : undefined);
-  return reply(res, 200, { conversationId: conversation.id as unknown as number, surfaceId });
+  return reply(res, 200, { conversationId: idNumber(conversation.id), surfaceId });
 }
 if (req.method === "GET" && path === "/api/conversation") {
   const id = Number(url.searchParams.get("id"));
@@ -190,19 +191,19 @@ if (req.method === "GET" && path === "/api/conversation") {
   const hasMore = page.items.length > limit;
   const newestFirst = [...page.items.slice(0, limit)].reverse();
   const agent = await conversation.agent(context).catch(() => undefined);
-  const waits = await runtime.approvalWaits(conversation.id as unknown as number).catch(() => []);
-  const spend = await usageOf(conversation.id as unknown as number).catch(() => ({ cost: 0, tokens: 0 }));
+  const waits = await runtime.approvalWaits(idNumber(conversation.id)).catch(() => []);
+  const spend = await usageOf(idNumber(conversation.id)).catch(() => ({ cost: 0, tokens: 0 }));
   return reply(res, 200, {
-    conversationId: conversation.id as unknown as number,
+    conversationId: idNumber(conversation.id),
     // Another page waits behind this one: the client offers to read it.
     hasMore,
     approvalWaits: waits,
-    usage: { ...spend, turns: await countTurns(conversation.id as unknown as number) },
+    usage: { ...spend, turns: await countTurns(idNumber(conversation.id)) },
     model: agent?.model ?? null,
     thinkingLevel: agent?.thinkingLevel ?? null,
     entries: newestFirst.map((entry) =>
       buildEntry({
-        id: entry.id as unknown as number,
+        id: idNumber(entry.id),
         kind: entry.kind,
         model: entry.model,
         data: entry.data,
@@ -235,7 +236,7 @@ if (req.method === "POST" && path === "/api/submit") {
   // The client sends one id per user action: a retried POST then returns the submission it
   // already created instead of writing a second one (pi-durable dedupes on requestId).
   const requestId = typeof body["requestId"] === "string" ? body["requestId"].trim().slice(0, 64) : "";
-  const conversationIdNum = conversation.id as unknown as number;
+  const conversationIdNum = idNumber(conversation.id);
   turnStarted(conversationIdNum);
   let submission: Awaited<ReturnType<typeof conversation.submit>>;
   try {
@@ -257,7 +258,7 @@ if (req.method === "POST" && path === "/api/submit") {
           ? await runtime.answerText(conversation, settled.answer, settled.entry)
           : "";
       return reply(res, 200, {
-        submissionId: submission.id as unknown as number,
+        submissionId: idNumber(submission.id),
         status: settled.status,
         reason: settled.reason ?? null,
         answer,
@@ -270,7 +271,7 @@ if (req.method === "POST" && path === "/api/submit") {
     () => turnEnded(conversationIdNum),
     () => turnEnded(conversationIdNum),
   );
-  return reply(res, 200, { submissionId: submission.id as unknown as number });
+  return reply(res, 200, { submissionId: idNumber(submission.id) });
 }
 if (req.method === "POST" && (path === "/api/hook" || path.startsWith("/api/hook/"))) {
   const body = await readJson(req);

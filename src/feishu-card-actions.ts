@@ -21,6 +21,7 @@ import type { PendingAsks } from "./pending-ask.ts";
 import type { IncomingMessage } from "./feishu-parsing.ts";
 import type { AgentRuntime as Runtime } from "./runtime-types.ts";
 import type { FeishuIm } from "./feishu-gw.ts";
+import { idNumber, toConversationId } from "./ids.ts";
 
 export interface FeishuCardActionsDeps {
   BOOT_ID: string;
@@ -89,7 +90,7 @@ export function createFeishuCardActions({
       // own conversation, so a missing entry is the only case that falls back to the chat.
       const hit = await lookupMessage(runtime.harness, context, messageId).catch(() => undefined);
       const indexed =
-        hit === undefined ? undefined : await runtime.harness.conversation(hit.conversationId as never, context);
+        hit === undefined ? undefined : await runtime.harness.conversation(toConversationId(hit.conversationId), context);
       const conversation = indexed ?? (await runtime.conversationFor(chatId));
       const threads = await runtime.threads().catch(() => ({} as Record<string, { key?: string }>));
       const inThread =
@@ -98,12 +99,12 @@ export function createFeishuCardActions({
       await markCardPending(runtime.harness, context, requestId, {
         cardId,
         chatId,
-        conversationId: conversation.id as unknown as number,
+        conversationId: idNumber(conversation.id),
         messageId: messageId || cardId,
         thread: inThread,
       }).catch((error: unknown) => logError("feishu", "could not record pending continue card", error));
       ownsPending = true;
-      const slot = enqueueTurn(conversation.id as unknown as number);
+      const slot = enqueueTurn(idNumber(conversation.id));
       try {
       if (slot.queued) await slot.wait;
       if (slot.cancelled()) {
@@ -117,34 +118,34 @@ export function createFeishuCardActions({
       if (levelOf(chatId, access, config.feishu.allowedChatIds) === "group") {
         // A card continue is owner-only, so restore the owner turn state before resuming; otherwise
         // a previous member turn would leave the conversation on member instructions.
-        const topic = await chatTopicOf(runtime.harness, context, conversation.id as unknown as number).catch(
+        const topic = await chatTopicOf(runtime.harness, context, idNumber(conversation.id)).catch(
           () => undefined,
         );
-        await setIsolatedPolicy(runtime.harness, context, conversation.id as unknown as number).catch(() => {});
+        await setIsolatedPolicy(runtime.harness, context, idNumber(conversation.id)).catch(() => {});
         await conversation
           .configure({ compaction: { reserveTokens: 8_192 } }, context)
           .catch((error: unknown) => logError("feishu", "could not set group compaction", error));
         await conversation
           .configure({ instructions: groupInstructions(topic, "owner") }, context)
           .catch((error: unknown) => logError("feishu", "could not set group instructions", error));
-        await setChatTurn(runtime.harness, context, conversation.id as unknown as number, "owner").catch(
+        await setChatTurn(runtime.harness, context, idNumber(conversation.id), "owner").catch(
           (error: unknown) => logError("feishu", "could not mark the continue turn", error),
         );
       }
       const turnAgent = await conversation.agent(context).catch(() => undefined);
       const workDir = turnAgent?.cwd ?? config.workspace;
-      const subtitle = await turnContextLabel(conversation.id as unknown as number, chatId, workDir).catch(() => undefined);
+      const subtitle = await turnContextLabel(idNumber(conversation.id), chatId, workDir).catch(() => undefined);
       // Same living card as a fresh turn: resuming an 80-step run behind a frozen "继续中…" hides the
       // seven minutes it takes, which is exactly when someone is watching for progress.
       card = liveCard(conversation, cardId, "", startedAt, subtitle);
       card.stall(300_000);
       await card.start();
-      turnStarted(conversation.id as unknown as number);
+      turnStarted(idNumber(conversation.id));
       const submission = await conversation.submit(
         { type: "continue", requestId },
         context,
       );
-      await attachSubmission(runtime.harness, context, requestId, submission.id as unknown as number).catch(
+      await attachSubmission(runtime.harness, context, requestId, idNumber(submission.id)).catch(
         (error: unknown) => logError("feishu", "could not attach continue submission", error),
       );
       let settled = await submission.wait(context);
@@ -158,7 +159,7 @@ export function createFeishuCardActions({
             return undefined;
           });
         if (continued !== undefined) {
-          await attachSubmission(runtime.harness, context, requestId, continued.id as unknown as number).catch(
+          await attachSubmission(runtime.harness, context, requestId, idNumber(continued.id)).catch(
             (error: unknown) => logError("feishu", "could not attach continued card submission", error),
           );
           const rest = await continued.wait(context).catch(() => undefined);
@@ -227,7 +228,7 @@ export function createFeishuCardActions({
       }
       } finally {
         slot.done();
-        turnEnded(conversation.id as unknown as number);
+        turnEnded(idNumber(conversation.id));
       }
     } catch (error) {
       logError("feishu", "card continue failed", error);
@@ -273,7 +274,7 @@ export function createFeishuCardActions({
       const modelId = typeof value["modelId"] === "string" ? value["modelId"] : "";
       if (!Number.isFinite(target) || modelId.length === 0) return { toast: { type: "error", content: "缺少模型或会话" } };
       const conversation = await runtime.harness
-        .conversation(target as never, context)
+        .conversation(toConversationId(target), context)
         .catch(() => undefined);
       if (conversation === undefined) return { toast: { type: "error", content: "会话不在了" } };
       await runtime.setModel(conversation, { provider, modelId });
@@ -305,7 +306,7 @@ export function createFeishuCardActions({
       // the owner — and isolation keeps the owner's memory out of it.
       await setChatLevel(runtime.harness, context, chatId, "group");
       const conversation = await runtime.conversationFor(chatId);
-      await setIsolatedPolicy(runtime.harness, context, conversation.id as unknown as number).catch(() => {});
+      await setIsolatedPolicy(runtime.harness, context, idNumber(conversation.id)).catch(() => {});
       // A shared group does not need the owner's 16k of headroom: compacting earlier keeps every
       // group turn cheaper, and the transcript it summarizes is public to the group anyway.
       await conversation
@@ -316,7 +317,7 @@ export function createFeishuCardActions({
       const memo = formMemo(payload.action?.form_value);      const noted =
         memo.length === 0
           ? undefined
-          : await addChatNote(runtime.harness, context, conversation.id as unknown as number, memo).catch((error: unknown) => {
+          : await addChatNote(runtime.harness, context, idNumber(conversation.id), memo).catch((error: unknown) => {
               logError("feishu", "could not keep the note typed on the card", error);
               return undefined;
             });
@@ -472,7 +473,7 @@ export function createFeishuCardActions({
       if (!isOwnerOperator(operator)) return { toast: { type: "warning", content: `只有 ${ownerName} 能停` } };
       const target = Number(value["conversationId"]);
       if (!Number.isFinite(target)) return { toast: { type: "error", content: "缺少会话" } };
-      const stopped = await runtime.harness.conversation(target as never, context).catch(() => undefined);
+      const stopped = await runtime.harness.conversation(toConversationId(target), context).catch(() => undefined);
       if (stopped === undefined) return { toast: { type: "error", content: "会话不在了" } };
       // Abort is a request, not an outcome: the run unwinds on its own clock and the settle path
       // repaints the card as 已中断. A message still in line is taken out instead — see

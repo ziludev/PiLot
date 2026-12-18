@@ -26,6 +26,7 @@ import { readFile } from "node:fs/promises";
 import { buildStray } from "./wire.ts";
 import { conversationIdOf, entryText, execGit, readJson, reply, resolveWorkspaceFile } from "./http-util.ts";
 import type { ServerRouteContext } from "./server-context.ts";
+import { idNumber } from "./ids.ts";
 
 
 export async function handleGitRoutes(c: ServerRouteContext): Promise<boolean> {
@@ -77,7 +78,7 @@ if (req.method === "POST" && path === "/api/worktrees/adopt") {
   const adopted = await runtime.adoptWorktree(surfaceId, projectId, dir);
   if ("error" in adopted) return reply(res, 400, { error: adopted.error });
   return reply(res, 200, {
-    conversationId: adopted.conversation.id as unknown as number,
+    conversationId: idNumber(adopted.conversation.id),
     surfaceId,
     dir: adopted.dir,
     branch: adopted.branch,
@@ -142,7 +143,7 @@ if (req.method === "GET" && path === "/api/search") {
       if (at === -1) continue;
       hits.push({
         conversationId: id,
-        entryId: entry.id as unknown as number,
+        entryId: idNumber(entry.id),
         kind: entry.kind,
         snippet: text.slice(Math.max(0, at - 60), at + 120).replace(/\s+/g, " ").trim(),
       });

@@ -1,5 +1,6 @@
 import type { Harness } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
+import { toConversationId } from "./ids.ts";
 
 export const APPROVAL_EVENT = "app.approval";
 export const DONE_EVENT = "app.done";
@@ -26,7 +27,7 @@ export async function noteTaskEvent(
   if (body.length === 0) return;
   await harness
     .commit(async (tx) => {
-      await tx.appendEntry(conversationId as never, {
+      await tx.appendEntry(toConversationId(conversationId), {
         kind,
         data: { taskId, text: body.slice(0, 600), at: Date.now() } as never,
       });

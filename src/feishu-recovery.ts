@@ -9,6 +9,7 @@ import { WORKING_HEADER, CARD_BRAND, verdictHeader, standaloneHeader, shouldPing
 import type { FeishuDelivery } from "./feishu-delivery.ts";
 import type { FeishuCardActions } from "./feishu-card-actions.ts";
 import type { AgentRuntime } from "./runtime-types.ts";
+import { idNumber, toConversationId, toSubmissionId } from "./ids.ts";
 
 export interface FeishuRecoveryDeps {
   BOOT_ID: string;
@@ -81,6 +82,7 @@ export async function runLeftoverCardRecovery({
         await clearCardPending(runtime.harness, context, card.requestId).catch(() => {});
         continue;
       }
+      const submissionId = card.submissionId;
       await patchCard(
         card.cardId,
         `🔁 进程重启过，这条任务已在后台恢复。\n\n开始于 ${startedAt}，已跑 ${elapsed}，结果会写进这张卡片。`,
@@ -109,7 +111,7 @@ export async function runLeftoverCardRecovery({
             return;
           }
           const submission = await runtime.harness.submission(
-            card.submissionId as unknown as Parameters<typeof runtime.harness.submission>[0],
+            toSubmissionId(submissionId),
             context,
           );
           if (submission === undefined) {
@@ -118,7 +120,7 @@ export async function runLeftoverCardRecovery({
           }
           const settled = await submission.wait(context);
           const conversation = await runtime.harness.conversation(
-            card.conversationId as unknown as Parameters<typeof runtime.harness.conversation>[0],
+            toConversationId(card.conversationId),
             context,
           );
           const elapsedMs = Date.now() - card.at;
@@ -154,7 +156,7 @@ export async function runLeftoverCardRecovery({
           const recoveredDetails = async (): Promise<Omit<TurnDetails, "at"> | undefined> => {
             if (conversation === undefined || settled.entry === undefined) return undefined;
             const steps = await runtime
-              .turnSteps(conversation, settled.entry as unknown as number, settled.answer as unknown as number)
+              .turnSteps(conversation, idNumber(settled.entry), settled.answer as unknown as number)
               .catch(() => []);
             if (steps.length === 0) return undefined;
             return { steps, seconds: Math.round(elapsedMs / 100) / 10, costUsd: 0, decisions: [] };
@@ -225,7 +227,7 @@ export async function runLeftoverCardRecovery({
           await settle(false);
         } finally {
           if (shouldClear) await clearCardPending(runtime.harness, context, card.requestId).catch(() => {});
-          turnEnded(card.conversationId as unknown as number);
+          turnEnded(idNumber(card.conversationId));
         }
       })();
     }

@@ -28,6 +28,7 @@ import { probeModel } from "./model-probe.ts";
 
 import { conversationIdOf, readJson, reply } from "./http-util.ts";
 import type { ServerRouteContext } from "./server-context.ts";
+import { toConversationId } from "./ids.ts";
 
 
 export async function handleAdminRoutes(c: ServerRouteContext): Promise<boolean> {
@@ -178,11 +179,11 @@ if (req.method === "GET" && path === "/api/memory") {
   // A group topic reads the group's notes: the same list `/memo` edits and the model sees.
   const policy =
     Number.isFinite(id) && id > 0
-      ? await runtime.harness.snapshot(ChatPolicy, id as never, context).catch(() => undefined)
+      ? await runtime.harness.snapshot(ChatPolicy, toConversationId(id), context).catch(() => undefined)
       : undefined;
   const owner = Number.isFinite(id) && id > 0 ? memoryOwnerOf(policy, id) : undefined;
   const chat =
-    owner === undefined ? undefined : await runtime.harness.snapshot(ChatMemory, owner as never, context);
+    owner === undefined ? undefined : await runtime.harness.snapshot(ChatMemory, toConversationId(owner), context);
   return reply(res, 200, {
     global: global?.notes ?? [],
     work: work?.notes ?? [],

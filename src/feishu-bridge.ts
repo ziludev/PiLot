@@ -31,6 +31,7 @@ import { log, logError } from "./log.ts";
 import { drain as drainOutbox, hold as holdForRetry } from "./outbox.ts";
 import { createPendingAsks } from "./pending-ask.ts";
 import { SurfaceMetaDoc, updateSurfaceMeta } from "./surface-meta.ts";
+import { idNumber, toConversationId } from "./ids.ts";
 
 export { gatewayWatchStep, sniff } from "./feishu-metadata.ts";
 export {
@@ -168,7 +169,7 @@ export async function stopConversation(
     log("feishu", "stop took queued turns out of the line", { conversationId, cancelled });
     return { cancelled, aborted: false };
   }
-  const conversation = await runtime.harness.conversation(conversationId as never, context).catch(() => undefined);
+  const conversation = await runtime.harness.conversation(toConversationId(conversationId), context).catch(() => undefined);
   if (conversation === undefined) return { cancelled, aborted: false };
   await conversation.abort(context);
   if (cancelled > 0) log("feishu", "stop cleared the line and the run", { conversationId, cancelled });
@@ -645,7 +646,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
     // and the memory isolation read.
     await setChatLevel(runtime.harness, context, chatId, "group");
     const conv = await runtime.conversationFor(chatId);
-    await setIsolatedPolicy(runtime.harness, context, conv.id as unknown as number);
+    await setIsolatedPolicy(runtime.harness, context, idNumber(conv.id));
     await conv.configure({ instructions }, context);
     log("feishu", "group opened", { chatId });
   }

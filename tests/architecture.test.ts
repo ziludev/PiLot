@@ -18,7 +18,7 @@ import { test } from "node:test";
 const SRC = fileURLToPath(new URL("../src", import.meta.url));
 
 /** Modules everything may depend on precisely because they depend on nothing here. */
-const LEAVES = ["log.ts", "paths.ts", "card-text.ts", "claims.ts", "alerts.ts", "ledger.ts", "anticheat.ts"];
+const LEAVES = ["log.ts", "paths.ts", "ids.ts", "card-text.ts", "claims.ts", "alerts.ts", "ledger.ts", "anticheat.ts"];
 
 /** The assembly layer: importing it loads the runtime, the models and every extension. */
 const ASSEMBLY: Record<string, string[]> = {
@@ -112,4 +112,22 @@ test("source files stay within the line-count ratchet", () => {
 test("no source file imports the deprecated src/feishu.ts shim", () => {
   const offenders = FILES.filter((file) => file !== "feishu.ts" && relativeImports(file).includes("feishu.ts"));
   assert.deepEqual(offenders, [], `src 内部改用 ./feishu-bridge.ts，不再依赖 ./feishu.ts 壳文件：${offenders.join(", ")}`);
+});
+
+/**
+ * Unsafe-cast ratchet: branded IDs convert through src/ids.ts instead of `as never` / `as unknown as`.
+ * Ceiling only moves down.
+ */
+const MAX_UNSAFE_CASTS = 90;
+
+test("unsafe type casts stay within the ratchet", () => {
+  let total = 0;
+  for (const file of FILES) {
+    const text = readFileSync(join(SRC, file), "utf8");
+    total += text.match(/\bas\s+(?:unknown\s+as|never)\b/g)?.length ?? 0;
+  }
+  assert.ok(
+    total <= MAX_UNSAFE_CASTS,
+    `src/ 中 as unknown as / as never 强转数 (${total}) 超过上限 ${MAX_UNSAFE_CASTS}，品牌 ID 请用 src/ids.ts`,
+  );
 });

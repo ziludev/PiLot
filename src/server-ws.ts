@@ -4,6 +4,7 @@ import type { Conversation } from "@earendil-works/pi-durable";
 import { type context as HarnessContext } from "./runtime-types.ts";
 import { bearer, tokenMatches } from "./http-util.ts";
 import { log, logError } from "./log.ts";
+import { idNumber } from "./ids.ts";
 
 export type ServerWsDeps = {
   context: typeof HarnessContext;
@@ -105,7 +106,7 @@ export function attachWebSocketServer(
       return;
     }
     watches.set(ws, stop);
-    log("http", "client attached", { conversationId: conversation.id as unknown as number });
+    log("http", "client attached", { conversationId: idNumber(conversation.id) });
   }
 
   return {

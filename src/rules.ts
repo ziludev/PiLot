@@ -5,6 +5,7 @@ import { defineExtension, hook, GenerationTask } from "@earendil-works/pi-durabl
 
 import { config } from "./config.ts";
 import { log } from "./log.ts";
+import { idNumber } from "./ids.ts";
 
 /**
  * A refusal that is only ever seen once teaches nothing: the next turn, or the next session, asks
@@ -114,7 +115,7 @@ export const rulesExtension = defineExtension({
   hooks: [
     hook(GenerationTask, {
       beforeRequest: (request, api) => {
-        const text = ruleReminder(api.conversationId as unknown as number);
+        const text = ruleReminder(idNumber(api.conversationId));
         if (text === undefined) return undefined;
         // Trailing user message for the same reason batching uses one: the cached prefix stays put.
         return { messages: [...request.messages, { role: "user" as const, content: text, timestamp: Date.now() }] };

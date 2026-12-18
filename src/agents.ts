@@ -28,6 +28,7 @@ import { config } from "./config.ts";
 import { log, logError } from "./log.ts";
 import { ROLES, toolsFor, type RoleName } from "./roles.ts";
 import { settle } from "./settle.ts";
+import { idNumber, toConversationId, toTaskId } from "./ids.ts";
 
 const ROLE_NAMES = Object.keys(ROLES) as RoleName[];
 /** How many times an agent is asked for the rest of its work before we call it stuck. */
@@ -89,7 +90,7 @@ async function configureAgent(
   // Same rule as a stage child: a colleague hired from an isolated conversation must not become
   // a window onto the owner's memory. Its own history stays private anyway; only the flag is new.
   if (isolated) {
-    const doc = await tx.doc(ChatPolicy, id as never);
+    const doc = await tx.doc(ChatPolicy, toConversationId(id));
     doc.isolated = true;
   }
 }
@@ -117,7 +118,7 @@ const AgentTurn = defineTask<AgentInput, { phase: "turn" }, string>({
   phases: {
     turn: async (task, runtime, context) => {
       const { conversationId, name, message, role } = task.input;
-      const child = await runtime.conversation(conversationId as never, context);
+      const child = await runtime.conversation(toConversationId(conversationId), context);
       if (child === undefined) {
         await mark(runtime, task, context, { status: "idle", current: null });
         await finish(runtime, task, context, `❌ ${name} 的会话 ${conversationId} 找不到了`);
@@ -218,7 +219,7 @@ async function finish(
   text: string,
 ): Promise<void> {
   await runtime.commit(async (tx) => {
-    await tx.appendEntry(task.input.parentConversationId as never, {
+    await tx.appendEntry(toConversationId(task.input.parentConversationId), {
       kind: "app.agent-report",
       data: { name: task.input.name, text } as never,
     });
@@ -260,7 +261,7 @@ async function hire(
         name,
         role: record.role,
         conversationId: record.conversationId,
-        parentConversationId: api.conversationId as unknown as number,
+        parentConversationId: idNumber(api.conversationId),
         message,
         interrupt,
       },
@@ -296,7 +297,7 @@ async function reconciled(
   context: Context,
 ): Promise<AgentRecord> {
   if (record.status !== "working" || record.taskId === undefined) return record;
-  const task = await api.getTask(record.taskId as never, context).catch(() => undefined);
+  const task = await api.getTask(toTaskId(record.taskId), context).catch(() => undefined);
   if (taskAlive(task)) return record;
   const outcome = task !== undefined && task.state.status === "terminal"
     ? (task.state as { outcome?: { status?: string } }).outcome?.status
@@ -356,11 +357,11 @@ const spawnAgent = defineTool({
       const doc = await tx.doc(Agents, api.conversationId);
       doc.agents[name] = {
         role,
-        conversationId: conversation.id as unknown as number,
+        conversationId: idNumber(conversation.id),
         status: "working",
         updatedAt: Date.now(),
       };
-      created = conversation.id as unknown as number;
+      created = idNumber(conversation.id);
       return undefined;
     }, context);
 
@@ -456,7 +457,7 @@ const stopAgent = defineTool({
     const doc = await api.snapshot(Agents, api.conversationId, context).catch(() => undefined);
     const record = doc?.agents?.[args.name];
     if (record === undefined) return { output: [{ type: "text" as const, text: `没有叫 ${args.name} 的 agent。` }] };
-    const handle = await api.conversation(record.conversationId as never, context);
+    const handle = await api.conversation(toConversationId(record.conversationId), context);
     if (handle === undefined) return { output: [{ type: "text" as const, text: `${args.name} 的会话不见了。` }] };
     await handle.abort(context);
     await api.commit(async (tx) => {

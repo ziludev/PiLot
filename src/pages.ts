@@ -8,6 +8,7 @@ import { config } from "./config.ts";
 import { notify } from "./channel.ts";
 import { log, logError } from "./log.ts";
 import { getRuntime } from "./runtime-ref.ts";
+import { idNumber } from "./ids.ts";
 
 /**
  * A one-time page for the one thing a chat must not carry: a password, a verification code.
@@ -199,7 +200,7 @@ const askPage = defineTool({
   execute: async (args, api, context: Context) => {
     const runtime = getRuntime();
     if (runtime === undefined) return { output: [{ type: "text" as const, text: "运行时还没就绪，稍后再试" }] };
-    const surface = await runtime.surfaceOf(api.conversationId as unknown as number).catch(() => undefined);
+    const surface = await runtime.surfaceOf(idNumber(api.conversationId)).catch(() => undefined);
     const request = openPage({
       title: args.title,
       hint: args.hint ?? "填好后派多多接着做；这个值不会进聊天记录。",

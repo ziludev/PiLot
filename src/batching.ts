@@ -2,6 +2,7 @@ import { defineExtension, hook, GenerationTask, LiveDoc, ToolTask } from "@earen
 import { PROGRESS_TOOLS } from "./stall.ts";
 import { log } from "./log.ts";
 import { onTurnFinally } from "./turn-lifecycle.ts";
+import { idNumber } from "./ids.ts";
 
 /**
  * Six reads in a row, each in its own request: the file for the config, then the log for the error,
@@ -179,7 +180,7 @@ export const batchingExtension = defineExtension({
   hooks: [
     hook(ToolTask, {
       beforeTool: (call, api) => {
-        const conversationId = api.conversationId as unknown as number;
+        const conversationId = idNumber(api.conversationId);
         const reason = blockSerialRead(conversationId, call.name);
         if (reason === undefined) return undefined;
         log("batching", "refused a single read after a long serial run", {
@@ -189,7 +190,7 @@ export const batchingExtension = defineExtension({
         return { block: reason };
       },
       afterTool: async (call, result, api, context) => {
-        const conversationId = api.conversationId as unknown as number;
+        const conversationId = idNumber(api.conversationId);
         if (isBlocked(result)) return undefined;
         // The round's slots are still live while its calls settle: their count is how many calls the
         // request carried, which is the difference between one read after another and one of several.
@@ -205,14 +206,14 @@ export const batchingExtension = defineExtension({
     }),
     hook(GenerationTask, {
       beforeRequest: (request, api) => {
-        const text = serialReminder(serialReads(api.conversationId as unknown as number));
+        const text = serialReminder(serialReads(idNumber(api.conversationId)));
         if (text === undefined) return undefined;
         // A trailing user message, not an edit of the system prompt: the prefix stays byte-identical
         // so the prompt cache still hits, and the note sits after the last result the model read.
         return { messages: [...request.messages, { role: "user" as const, content: text, timestamp: Date.now() }] };
       },
       afterTools: (_assistant, results, api) => {
-        noteRound(api.conversationId as unknown as number, results.length);
+        noteRound(idNumber(api.conversationId), results.length);
         return undefined;
       },
     }),

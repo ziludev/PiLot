@@ -3,6 +3,7 @@ import { bool, obj, str } from "@earendil-works/pi-schema";
 import { getHarness, getSessionContext } from "./runtime-ref.ts";
 import { DONE_EVENT, noteTaskEvent } from "./task-events.ts";
 import { onTurnFinally } from "./turn-lifecycle.ts";
+import { idNumber } from "./ids.ts";
 
 /**
  * A turn that ends is not a turn that worked. "✅ 答完了" only means the submission settled; the
@@ -56,8 +57,8 @@ const reportDone = defineTool({
     void noteTaskEvent(
       getHarness(),
       getSessionContext(),
-      api.conversationId as unknown as number,
-      api.taskId as unknown as number,
+      idNumber(api.conversationId),
+      idNumber(api.taskId),
       DONE_EVENT,
       `${
         args.met ? "目标达成" : "目标未达成"

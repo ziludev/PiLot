@@ -10,6 +10,7 @@
  */
 
 import { AssistantEntry, type ConversationId, type Cursor, type EntryId, type Tx } from "@earendil-works/pi-durable";
+import { idNumber } from "./ids.ts";
 
 /** An entry as stored by pi-durable: the messages a step appended, if it appended any. */
 export type AnswerEntry = { readonly model?: unknown };
@@ -157,8 +158,8 @@ export async function answerTextInTx(
   answerId: EntryId,
   fromId: EntryId | undefined,
 ): Promise<string> {
-  const last = answerId as unknown as number;
-  const first = fromId === undefined ? undefined : (fromId as unknown as number);
+  const last = idNumber(answerId);
+  const first = fromId === undefined ? undefined : (idNumber(fromId));
   if (first === undefined || first >= last) {
     const entry = await tx.entry(AssistantEntry, answerId);
     return textPartsOf(entry as unknown as AnswerEntry);
@@ -173,8 +174,8 @@ async function entriesInTx(
   answerId: EntryId,
   fromId: EntryId,
 ): Promise<AnswerEntry[]> {
-  const last = answerId as unknown as number;
-  const first = fromId as unknown as number;
+  const last = idNumber(answerId);
+  const first = idNumber(fromId);
   const entries: AnswerEntry[] = [];
   let cursor: Cursor | undefined;
   for (let page = 0; page < 100; page += 1) {
@@ -198,8 +199,8 @@ export async function answerBlocksInTx(
   answerId: EntryId,
   fromId: EntryId | undefined,
 ): Promise<AnswerBlock[]> {
-  const last = answerId as unknown as number;
-  if (fromId === undefined || (fromId as unknown as number) >= last) {
+  const last = idNumber(answerId);
+  if (fromId === undefined || (idNumber(fromId)) >= last) {
     const entry = await tx.entry(AssistantEntry, answerId);
     return answerBlocksOf([entry as unknown as AnswerEntry]);
   }
