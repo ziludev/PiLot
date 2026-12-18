@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  CLARIFY_CARD_MAX,
+  CLARIFY_CARD_TTL_MS,
   CLARIFY_INPUT,
   MAX_OPTION_CHARS,
   MAX_OPTIONS,
@@ -197,4 +199,34 @@ test("clarify card context is keyed per card and per chat for stale-card settlem
   const ctx = takeClarifyCard("om_card");
   assert.equal(ctx?.chatId, "oc_9");
   assert.equal(takeClarifyCard("om_card"), undefined);
+});
+
+test("clarify card entries expire after CLARIFY_CARD_TTL_MS in both maps", () => {
+  const base = 1_000_000;
+  rememberClarifyCard("om_ttl", { chatId: "oc_ttl", question: "过期？", options: ["A", "B"] }, base);
+  assert.equal(takeClarifyCard("om_ttl", base + CLARIFY_CARD_TTL_MS), undefined);
+  assert.equal(takePendingClarify("oc_ttl", base + CLARIFY_CARD_TTL_MS), undefined);
+});
+
+test("evicting an old clarify card also evicts its pending chat entry", () => {
+  const base = 2_000_000;
+  for (let i = 0; i <= CLARIFY_CARD_MAX; i++) {
+    rememberClarifyCard(`om_cap_${i}`, { chatId: `oc_cap_${i}`, question: `Q${i}`, options: ["A", "B"] }, base + i);
+  }
+  assert.equal(takeClarifyCard("om_cap_0", base + CLARIFY_CARD_MAX + 1), undefined);
+  assert.equal(takePendingClarify("oc_cap_0", base + CLARIFY_CARD_MAX + 1), undefined);
+  assert.equal(takeClarifyCard(`om_cap_${CLARIFY_CARD_MAX}`, base + CLARIFY_CARD_MAX + 1)?.chatId, `oc_cap_${CLARIFY_CARD_MAX}`);
+});
+
+test("taking an older clarify card does not clear a newer pending card in the same chat", () => {
+  const base = 3_000_000;
+  rememberClarifyCard("om_same_1", { chatId: "oc_same", question: "Q1", options: ["A", "B"] }, base);
+  rememberClarifyCard("om_same_2", { chatId: "oc_same", question: "Q2", options: ["C", "D"] }, base + 1);
+  assert.equal(takeClarifyCard("om_same_1", base + 2)?.question, "Q1");
+  assert.deepEqual(takePendingClarify("oc_same", base + 2), {
+    cardId: "om_same_2",
+    question: "Q2",
+    options: ["C", "D"],
+  });
+  assert.equal(takeClarifyCard("om_same_2", base + 2)?.question, "Q2");
 });

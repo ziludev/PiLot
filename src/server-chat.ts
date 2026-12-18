@@ -1,7 +1,7 @@
 
 import { type EntryId } from "@earendil-works/pi-durable";
 import { ChatsToken } from "./runtime-types.ts";
-import { getFeishuStatus, stopConversation } from "./feishu.ts";
+import { getFeishuStatus, stopConversation } from "./feishu-bridge.ts";
 import { startTurn } from "./channel.ts";
 import { log, logError } from "./log.ts";
 import { config } from "./config.ts";

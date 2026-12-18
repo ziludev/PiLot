@@ -64,12 +64,14 @@ export const contractSuite: Suite = {
   title: "config.ts ↔ .env.example ↔ README",
   async run(): Promise<Result[]> {
     const results: Result[] = [];
-    const [configSource, exampleSource, readme, feishu] = await Promise.all([
+    const [configSource, exampleSource, readme, feishuCommands, feishuBridge] = await Promise.all([
       read("src/config.ts"),
       read(".env.example"),
       read("README.md"),
-      read("src/feishu.ts"),
+      read("src/feishu-commands.ts"),
+      read("src/feishu-bridge.ts"),
     ]);
+    const feishu = `${feishuCommands}\n${feishuBridge}`;
 
     const files = await sourceFiles();
     const allKeys = new Set<string>();
@@ -133,8 +135,8 @@ export const contractSuite: Suite = {
     for (const command of [...commands].sort()) {
       results.push(
         new RegExp(`\\b${command}\\b`).test(feishu)
-          ? { id: `readme/cmd:${command}`, status: "pass", detail: `/${command} handled in src/feishu.ts` }
-          : { id: `readme/cmd-gone:${command}`, status: "fail", detail: `README documents /${command}, src/feishu.ts does not handle it` },
+          ? { id: `readme/cmd:${command}`, status: "pass", detail: `/${command} handled in src/feishu-commands.ts / src/feishu-bridge.ts` }
+          : { id: `readme/cmd-gone:${command}`, status: "fail", detail: `README documents /${command}, neither src/feishu-commands.ts nor src/feishu-bridge.ts handles it` },
       );
     }
 

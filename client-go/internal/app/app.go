@@ -147,11 +147,9 @@ type App struct {
 	hoverTask *ui.Signal[int]
 	hoverMsg  *ui.Signal[string]
 	// seamX is where the pointer held the seam last, so a move knows its step
-	zzBuilds    int
-	zzThemeDark bool
-	menus       map[string]*ui.Signal[bool]
-	tips        map[string]*ui.Signal[bool]
-	seamX       float32
+	menus map[string]*ui.Signal[bool]
+	tips  map[string]*ui.Signal[bool]
+	seamX float32
 	// anchorRail and anchorThread are where the two lists stood when the last
 	// build began: a build makes new elements, and a list that is new starts at
 	// its top, so where the reader was is put back afterwards.

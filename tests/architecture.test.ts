@@ -89,3 +89,28 @@ test("no source file reaches outside src", () => {
   }
   assert.deepEqual(offenders, [], `src 里的文件不许往仓库其他目录伸手：${offenders.join(" | ")}`);
 });
+
+/**
+ * File-size ratchet: new or normal files stay at or under MAX_FILE_LINES; the two existing
+ * oversized files carry an explicit ceiling that can only shrink until they drop below the cap.
+ */
+const MAX_FILE_LINES = 1000;
+const LINE_CEILINGS: Record<string, number> = {
+  "feishu-bridge.ts": 1773,
+  "feishu-card-builder.ts": 1013,
+};
+
+test("source files stay within the line-count ratchet", () => {
+  const offenders: string[] = [];
+  for (const file of FILES) {
+    const lines = readFileSync(join(SRC, file), "utf8").split("\n").length - 1;
+    const limit = LINE_CEILINGS[file] ?? MAX_FILE_LINES;
+    if (lines > limit) offenders.push(`${file}: ${lines} > ${limit}`);
+  }
+  assert.deepEqual(offenders, [], `文件行数超限（只许往下压，不许继续膨胀）：${offenders.join(" | ")}`);
+});
+
+test("no source file imports the deprecated src/feishu.ts shim", () => {
+  const offenders = FILES.filter((file) => file !== "feishu.ts" && relativeImports(file).includes("feishu.ts"));
+  assert.deepEqual(offenders, [], `src 内部改用 ./feishu-bridge.ts，不再依赖 ./feishu.ts 壳文件：${offenders.join(", ")}`);
+});

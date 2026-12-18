@@ -4,15 +4,18 @@ import { card, verdictHeader, type CardButton, type CardExtras } from "./feishu-
 import { onTurnFinally } from "./turn-lifecycle.ts";
 
 /**
- * A clarification is not a pending question waiting on a click: the options ride in the card's
- * button values, so a restart keeps every choice pressable. This module only remembers what the
- * current turn's card should show, and the settlement reads it once.
+ * Option buttons on a clarification card are stateless: everything needed to resume rides in each
+ * button's value, so a restart keeps every button pressable. Free-text form submits and stale-card
+ * auto-freezing use bounded in-memory lookup maps with a 24h TTL because Feishu form callbacks do
+ * not carry button values.
  */
 
 export const MIN_OPTIONS = 2;
 export const MAX_OPTIONS = 4;
 export const MAX_OPTION_CHARS = 24;
 export const MAX_QUESTION_CHARS = 200;
+export const CLARIFY_CARD_MAX = 64;
+export const CLARIFY_CARD_TTL_MS = 24 * 60 * 60 * 1000;
 
 export type Clarify = { question: string; options: string[]; at: number };
 
@@ -41,30 +44,69 @@ export type ClarifyCardContext = {
   thread?: boolean;
 };
 
-const CLARIFY_CARDS = new Map<string, ClarifyCardContext>();
-const PENDING_BY_CHAT = new Map<string, { cardId: string; question: string; options: string[] }>();
+type StoredClarifyCard = ClarifyCardContext & { at: number };
+type PendingClarifyEntry = { cardId: string; question: string; options: string[]; at: number };
 
-export function rememberClarifyCard(cardId: string, context: ClarifyCardContext): void {
-  CLARIFY_CARDS.set(cardId, context);
-  if (CLARIFY_CARDS.size > 64) CLARIFY_CARDS.delete(CLARIFY_CARDS.keys().next().value as string);
-  PENDING_BY_CHAT.set(context.chatId, { cardId, question: context.question, options: context.options });
+const CLARIFY_CARDS = new Map<string, StoredClarifyCard>();
+const PENDING_BY_CHAT = new Map<string, PendingClarifyEntry>();
+
+function pruneExpiredClarifyCards(now: number): void {
+  for (const [id, entry] of CLARIFY_CARDS) {
+    if (now - entry.at >= CLARIFY_CARD_TTL_MS) {
+      CLARIFY_CARDS.delete(id);
+      if (PENDING_BY_CHAT.get(entry.chatId)?.cardId === id) PENDING_BY_CHAT.delete(entry.chatId);
+    }
+  }
+  for (const [chatId, entry] of PENDING_BY_CHAT) {
+    if (now - entry.at >= CLARIFY_CARD_TTL_MS) PENDING_BY_CHAT.delete(chatId);
+  }
+}
+
+export function rememberClarifyCard(cardId: string, context: ClarifyCardContext, now = Date.now()): void {
+  pruneExpiredClarifyCards(now);
+  CLARIFY_CARDS.delete(cardId);
+  CLARIFY_CARDS.set(cardId, { ...context, at: now });
+  while (CLARIFY_CARDS.size > CLARIFY_CARD_MAX) {
+    const oldestId = CLARIFY_CARDS.keys().next().value;
+    if (oldestId === undefined) break;
+    const oldest = CLARIFY_CARDS.get(oldestId);
+    CLARIFY_CARDS.delete(oldestId);
+    if (oldest !== undefined && PENDING_BY_CHAT.get(oldest.chatId)?.cardId === oldestId) {
+      PENDING_BY_CHAT.delete(oldest.chatId);
+    }
+  }
+  PENDING_BY_CHAT.delete(context.chatId);
+  PENDING_BY_CHAT.set(context.chatId, { cardId, question: context.question, options: context.options, at: now });
+  while (PENDING_BY_CHAT.size > CLARIFY_CARD_MAX) {
+    const oldestChat = PENDING_BY_CHAT.keys().next().value;
+    if (oldestChat === undefined) break;
+    PENDING_BY_CHAT.delete(oldestChat);
+  }
 }
 
 /** Reads and clears the free-text context; tells a stale-card freeze there is nothing left to settle. */
-export function takeClarifyCard(cardId: string): ClarifyCardContext | undefined {
+export function takeClarifyCard(cardId: string, now = Date.now()): ClarifyCardContext | undefined {
+  pruneExpiredClarifyCards(now);
   const found = CLARIFY_CARDS.get(cardId);
   CLARIFY_CARDS.delete(cardId);
-  if (found !== undefined) PENDING_BY_CHAT.delete(found.chatId);
-  return found;
+  if (found !== undefined && PENDING_BY_CHAT.get(found.chatId)?.cardId === cardId) {
+    PENDING_BY_CHAT.delete(found.chatId);
+  }
+  if (found === undefined) return undefined;
+  const { at: _at, ...context } = found;
+  return context;
 }
 
 /** The latest unanswered clarify card in a chat; a typed chat reply settles it like a pick would. */
 export function takePendingClarify(
   chatId: string,
+  now = Date.now(),
 ): { cardId: string; question: string; options: string[] } | undefined {
+  pruneExpiredClarifyCards(now);
   const pending = PENDING_BY_CHAT.get(chatId);
   PENDING_BY_CHAT.delete(chatId);
-  return pending;
+  if (pending === undefined) return undefined;
+  return { cardId: pending.cardId, question: pending.question, options: pending.options };
 }
 
 export function forgetPendingClarify(chatId: string): void {

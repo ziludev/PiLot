@@ -1,6 +1,6 @@
 import { config, requireFeishuOwner } from "./config.ts";
 import { openRuntime } from "./harness.ts";
-import { startFeishuBridge } from "./feishu.ts";
+import { startFeishuBridge } from "./feishu-bridge.ts";
 import { drainGateway } from "./feishu-gw.ts";
 import { startAgentServer } from "./server.ts";
 import { bootNews, clearBoot, hasRestartNote, markBoot } from "./restart.ts";

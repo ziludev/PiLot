@@ -1,55 +1,17 @@
 import { spawn } from "node:child_process";
 import { readdir } from "node:fs/promises";
 import { homedir } from "node:os";
-import { createFeishuDelivery } from "./feishu-delivery.ts";
-import { createFeishuCardActions } from "./feishu-card-actions.ts";
-import { runEarlyCommands, runCommands } from "./feishu-commands.ts";
-import { runLeftoverCardRecovery } from "./feishu-recovery.ts";
 import { join } from "node:path";
 import * as Lark from "@larksuiteoapi/node-sdk";
-import { elapsed } from "./ketchup.ts";
-
-
-import { config, requireFeishuCredentials, requireFeishuOwner } from "./config.ts";
-import { markTree, touchedSince } from "./changes.ts";
-import { drainGateway, gatewayClient, gatewayEndpoint, type FeishuIm } from "./feishu-gw.ts";
-import { context, type AgentRuntime } from "./harness.ts";
-import { failureLineOf } from "./outage.ts";
-import { forget as forgetWait } from "./retry-notice.ts";
-
-
+import { adoptChatLevels, chatAccess, chatTopicOf, levelOf, ownerChatId, rememberOwnerChat, setChatLevel, setChatTurn, setIsolatedPolicy, setMemoryFrom, type ChatLevel } from "./access.ts";
 import { composeAnswer, type AnswerBlock } from "./answer.ts";
-import { setApprovalDecider, setNotifier, setTurnStarter, type ApprovalDecision, type ApprovalRequest } from "./channel.ts";
-import { log, logError } from "./log.ts";
+import { dropAllApprovals, registerApproval } from "./approvals.ts";
+import { transcribeAudio } from "./asr.ts";
 import { record } from "./audit.ts";
 import { sentCardText } from "./card-text.ts";
-import { recordVerdict } from "./verdicts.ts";
-import { createPendingAsks } from "./pending-ask.ts";
-import { firstDelivery } from "./inbound-dedupe.ts";
-import { lastRequestMessages, lastRequestTokens } from "./context-guard.ts";
-import { drain as drainOutbox, hold as holdForRetry } from "./outbox.ts";
-
-/**
- * Compact after the answer when the next request would carry more than this.
- *
- * Message count alone is a bad proxy: a chat with short messages reaches ~18 tokens each (1600
- * messages in 30k tokens), a chat full of tool output and quoted cards reaches ~235. The same 400
- * means 7k tokens in one and 94k in the other, so both limits stand — whichever trips first.
- */
-const COMPACT_ABOVE_TOKENS = 30_000;
-
-/** ...and the message count, for the chat whose messages are cheap. Long context is slow per step. */
-const COMPACT_AFTER_MESSAGES = 400;
-/** Identity of this process for card delivery claims. */
-const BOOT_ID = `boot:${process.pid}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
-import { SurfaceMetaDoc, updateSurfaceMeta } from "./surface-meta.ts";
-import { transcribeAudio } from "./asr.ts";
 import { attachReaction, attachSubmission, claimForDelivery, clearCardPending, markCardPending } from "./cards.ts";
-import { lookupMessage, topicTitle } from "./threads.ts";
-import { saveTurnDetails, type TurnDetails } from "./details.ts";
-import { noteDecision, takeDecisions } from "./decisions.ts";
-
-import { doneVerdict, takeDone } from "./done.ts";
+import { markTree, touchedSince } from "./changes.ts";
+import { setApprovalDecider, setNotifier, setTurnStarter, type ApprovalDecision, type ApprovalRequest } from "./channel.ts";
 import {
   CLARIFY_INPUT,
   clarifyButtons,
@@ -58,32 +20,43 @@ import {
   takeClarify,
   takePendingClarify,
 } from "./clarify.ts";
-import { turnEnded, turnStarted } from "./turn-lifecycle.ts";
-import { adoptChatLevels, chatAccess, chatTopicOf, levelOf, ownerChatId, rememberOwnerChat, setChatLevel, setChatTurn, setIsolatedPolicy, setMemoryFrom, type ChatLevel } from "./access.ts";
-import { dropAllApprovals, registerApproval } from "./approvals.ts";
-
-
-import { gatewayWatchStep } from "./feishu-metadata.ts";
-export { gatewayWatchStep, sniff } from "./feishu-metadata.ts";
-
-const HELP = [
-  "**命令**",
-  "- `/new` 换新上下文（历史不删，记忆保留）",
-  "- `/stop` 中断当前任务",
-  "- `/steer 内容` 插话：不排队，直接插进正在跑的那一轮（空闲时就是一条普通消息）",
-  "- `/cost` 今日花费",
-  "- `/memory` 看记忆内容",
-  "- `/memo` 看本群专属记忆；`/memo add 内容` 添加；`/memo del 3` 删第 3 条；`/memo clear` 清空",
-  "- `/project` 看/切换工作仓库（带参数即切换）",
-  "- `/id` 当前 chat / conversation / 模型（话题里会显示该话题用的模型）",
-  "- `/ketchup`（或 `/进度`）自上次以来的动静 + 等你决定的事",
-  "- `/digest`（或 `/早报`）过夜那一轮汇总：哪些没达成、审批发生了什么",
-  "- `/model` 换本会话模型（卡片按钮）；`/model <id>`、`/model thinking high`、`/model default <id>`",
-  "",
-  "直接说话就行：能查文件、跑命令、定时提醒、记长期记忆。",
-].join("\n");
-
+import { config, requireFeishuCredentials, requireFeishuOwner } from "./config.ts";
+import { lastRequestMessages, lastRequestTokens } from "./context-guard.ts";
+import { noteDecision, takeDecisions } from "./decisions.ts";
+import { saveTurnDetails, type TurnDetails } from "./details.ts";
+import { doneVerdict, takeDone } from "./done.ts";
+import { createFeishuCardActions } from "./feishu-card-actions.ts";
 import { type CardButton, continueButton, type CardHeaderTag, type CardExtras, GROUP_MEMO_INPUT, WORKING_HEADER, CARD_BRAND, verdictHeader, stopReason, card, shouldPingDone, type ApprovalOutcome, approvalVerdict, approvalCard } from "./feishu-card-builder.ts";
+import { runEarlyCommands, runCommands } from "./feishu-commands.ts";
+import { createFeishuDelivery } from "./feishu-delivery.ts";
+import { drainGateway, gatewayClient, gatewayEndpoint, type FeishuIm } from "./feishu-gw.ts";
+import { isWithdrawnError } from "./feishu-live-card.ts";
+import { gatewayWatchStep } from "./feishu-metadata.ts";
+import { type IncomingMessage, type CardAction, writtenByApp, type ParsedContent, parseContent, touchedLine, type Quoted, quotedCache, QUOTED_TTL_MS, QUOTED_CACHE_MAX, quoteText, quotedParentId, threadDigest, quoteBlock, speakerTag, getBotOpenId, setBotOpenId, setLarkClient, senderLabel, ownerDmTarget, botAddedCard, senderName, addressedToUs, rejectionReason, wantsThread } from "./feishu-parsing.ts";
+import { runLeftoverCardRecovery } from "./feishu-recovery.ts";
+import {
+  createChatInfoCache,
+  createThreadReadGuard,
+  markFeishuDisconnected,
+  markFeishuNotReady,
+  markFeishuReady,
+  type FeishuStatus,
+} from "./feishu-state.ts";
+import { collectBurst, type UserContent, mergeUserContent, enqueueTurn, cancelQueuedTurns } from "./feishu-turn-queue.ts";
+import { context, type AgentRuntime } from "./harness.ts";
+import { firstDelivery } from "./inbound-dedupe.ts";
+import { elapsed } from "./ketchup.ts";
+import { log, logError } from "./log.ts";
+import { failureLineOf } from "./outage.ts";
+import { drain as drainOutbox, hold as holdForRetry } from "./outbox.ts";
+import { createPendingAsks } from "./pending-ask.ts";
+import { forget as forgetWait } from "./retry-notice.ts";
+import { SurfaceMetaDoc, updateSurfaceMeta } from "./surface-meta.ts";
+import { lookupMessage, topicTitle } from "./threads.ts";
+import { turnEnded, turnStarted } from "./turn-lifecycle.ts";
+import { recordVerdict } from "./verdicts.ts";
+
+export { gatewayWatchStep, sniff } from "./feishu-metadata.ts";
 export {
   MAX_CARD_CHARS,
   type CardButton,
@@ -132,7 +105,6 @@ export {
   clip,
   digestOf,
 } from "./feishu-card-builder.ts";
-import { type IncomingMessage, type CardAction, writtenByApp, type ParsedContent, parseContent, touchedLine, type Quoted, quotedCache, QUOTED_TTL_MS, QUOTED_CACHE_MAX, quoteText, quotedParentId, threadDigest, quoteBlock, speakerTag, getBotOpenId, setBotOpenId, setLarkClient, senderLabel, ownerDmTarget, botAddedCard, senderName, addressedToUs, rejectionReason, wantsThread } from "./feishu-parsing.ts";
 export {
   writtenByApp,
   parseSteer,
@@ -160,8 +132,6 @@ export {
   rejectionReason,
   wantsThread,
 } from "./feishu-parsing.ts";
-
-import { collectBurst, type UserContent, mergeUserContent, enqueueTurn, cancelQueuedTurns } from "./feishu-turn-queue.ts";
 export {
   collectBurst,
   type UserContent,
@@ -170,16 +140,6 @@ export {
   enqueueTurn,
   cancelQueuedTurns,
 } from "./feishu-turn-queue.ts";
-
-import { isWithdrawnError } from "./feishu-live-card.ts";
-import {
-  createChatInfoCache,
-  createThreadReadGuard,
-  markFeishuDisconnected,
-  markFeishuNotReady,
-  markFeishuReady,
-  type FeishuStatus,
-} from "./feishu-state.ts";
 export {
   isWithdrawnError,
   PAINT_BACKOFF_MS,
@@ -193,6 +153,37 @@ export {
   FINAL_PATCH_BACKOFF,
   patchRetryDelay,
 } from "./feishu-live-card.ts";
+
+/**
+ * Compact after the answer when the next request would carry more than this.
+ *
+ * Message count alone is a bad proxy: a chat with short messages reaches ~18 tokens each (1600
+ * messages in 30k tokens), a chat full of tool output and quoted cards reaches ~235. The same 400
+ * means 7k tokens in one and 94k in the other, so both limits stand — whichever trips first.
+ */
+const COMPACT_ABOVE_TOKENS = 30_000;
+
+/** ...and the message count, for the chat whose messages are cheap. Long context is slow per step. */
+const COMPACT_AFTER_MESSAGES = 400;
+/** Identity of this process for card delivery claims. */
+const BOOT_ID = `boot:${process.pid}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
+
+const HELP = [
+  "**命令**",
+  "- `/new` 换新上下文（历史不删，记忆保留）",
+  "- `/stop` 中断当前任务",
+  "- `/steer 内容` 插话：不排队，直接插进正在跑的那一轮（空闲时就是一条普通消息）",
+  "- `/cost` 今日花费",
+  "- `/memory` 看记忆内容",
+  "- `/memo` 看本群专属记忆；`/memo add 内容` 添加；`/memo del 3` 删第 3 条；`/memo clear` 清空",
+  "- `/project` 看/切换工作仓库（带参数即切换）",
+  "- `/id` 当前 chat / conversation / 模型（话题里会显示该话题用的模型）",
+  "- `/ketchup`（或 `/进度`）自上次以来的动静 + 等你决定的事",
+  "- `/digest`（或 `/早报`）过夜那一轮汇总：哪些没达成、审批发生了什么",
+  "- `/model` 换本会话模型（卡片按钮）；`/model <id>`、`/model thinking high`、`/model default <id>`",
+  "",
+  "直接说话就行：能查文件、跑命令、定时提醒、记长期记忆。",
+].join("\n");
 
 /**
  * One stop button, two meanings, decided by what is actually in the line: a message still waiting is
@@ -557,22 +548,6 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
     });
   });
 
-  /**
-   * The living half of a card a run is filling: the step trail, the clock in the subtitle, and the
-   * patches that carry them. Both the message path and the continue button own one — the continue
-   * button used to patch "继续中…" once and then sit blank for seven minutes, because the only
-   * thing that knew how to draw progress was inlined in the other path.
-   */
-
-/** Cards with a continue already running, so a double tap cannot start two turns at once. */
-
-  /**
-   * The 「继续」 button under a card that did not finish. Submitted with no new user message, so it
-   * replays the same context, and the answer lands in the card that asked for it: the turn reads as
-   * one answer instead of a second card after the first.
-   */
-  /** Renders the answer via structured blocks when available so tool steps stay folded consistently. */
-
   /** The second button on every "do you want to open this chat" card: nothing happens, on purpose. */
   const ignoreButton: CardButton = { label: "忽略", value: { kind: "ignore" }, type: "default" };
 
@@ -774,7 +749,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
         return true;
       });
       if (!first) {
-        console.log(`[feishu] duplicate delivery msg=${message.message_id}, ignored`);
+        log("feishu", "duplicate delivery ignored", { messageId: message.message_id });
         return;
       }
     }
@@ -841,9 +816,11 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
     }
     if (reason === "chat-not-allowed" && isOwner) {
       // Log the text: if /allow did not match, seeing what arrived is the whole diagnosis.
-      console.log(
-        `[feishu] unknown chat ${message.chat_id}, asking owner to authorize text=${JSON.stringify(text.slice(0, 40))} type=${message.message_type}`,
-      );
+      log("feishu", "unknown chat, asking owner to authorize", {
+        chatId: message.chat_id,
+        text: text.slice(0, 40),
+        type: message.message_type,
+      });
       // The owner asked in a group that is not open yet. Asking back in the same group would show
       // everybody the authorization flow and the internal chat id, so the question goes to the DM.
       const info = await chatInfo(message.chat_id).catch(() => undefined);
@@ -863,13 +840,18 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
       log("feishu", `ignored (${reason})`, summary);
       return;
     }
-    console.log(
-      `[feishu] accepted ${summary} msg=${message.message_id} type=${message.message_type} images=${
-        parsed.imageKeys.length
-      } thread=${message.thread_id ?? "-"} root=${message.root_id ?? "-"} parent=${message.parent_id ?? "-"} text=${JSON.stringify(
-        text.slice(0, 60),
-      )}`,
-    );
+    log("feishu", "accepted", {
+      chat: message.chat_id,
+      chatType: message.chat_type ?? "?",
+      sender: event.sender?.sender_id?.open_id ?? "?",
+      msg: message.message_id,
+      type: message.message_type,
+      images: parsed.imageKeys.length,
+      thread: message.thread_id ?? "-",
+      root: message.root_id ?? "-",
+      parent: message.parent_id ?? "-",
+      text: text.slice(0, 60),
+    });
     // Replying in chat is also an answer to the last clarify card: freeze its buttons so a later tap
     // cannot submit a second, conflicting choice. Synthetic clarify replies settle the card themselves.
     if (!message.message_id.startsWith("clarify:")) {
@@ -1597,7 +1579,7 @@ async function chatInfo(
     for (const key of parsed.imageKeys.slice(0, 3)) {
       const image = await downloadImage(message.message_id ?? "", key);
       if (image !== undefined) images.push({ type: "image" as const, ...image });
-      else console.warn(`[feishu] image ${key} could not be downloaded`);
+      else log("feishu", "image could not be downloaded", { key });
     }
     if (images.length === 0) {
       return withQuote(`${parsed.text}\n（图片下载失败，只看到文字）`.trim());
@@ -1621,7 +1603,7 @@ async function chatInfo(
           log("feishu", "message withdrawn before reply", { messageId: data.message?.message_id });
           return;
         }
-        console.error("[feishu] handler failed", error);
+        logError("feishu", "handler failed", error);
       });
     },
     "im.chat.member.bot.added_v1": (data: BotAddedEvent) => {
@@ -1633,16 +1615,16 @@ async function chatInfo(
       try {
         return await handleCardAction(data);
       } catch (error) {
-        console.error("[feishu] card action failed", error);
+        logError("feishu", "card action failed", error);
         return {};
       }
     },
   });
 
   if (config.feishu.allowedChatIds.length === 0 && config.feishu.allowedSenderIds.length === 0) {
-    console.warn(
-      "[feishu] no allowlist configured: anyone who can reach this bot can run read/write/edit/bash. " +
-        "Send one message, then copy the logged chat/sender ids into FEISHU_ALLOWED_CHAT_IDS / FEISHU_ALLOWED_SENDER_IDS.",
+    log(
+      "feishu",
+      "no allowlist configured: anyone who can reach this bot can run read/write/edit/bash; send one message then copy chat/sender ids into FEISHU_ALLOWED_CHAT_IDS / FEISHU_ALLOWED_SENDER_IDS",
     );
   }
 

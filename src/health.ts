@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Context } from "@earendil-works/chord/context";
-import { getFeishuStatus } from "./feishu.ts";
+import { getFeishuStatus } from "./feishu-bridge.ts";
 import { ChatsToken, type AgentRuntime } from "./harness.ts";
 import { buildHealth } from "./wire.ts";
 
