@@ -3,58 +3,34 @@ import { readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import * as Lark from "@larksuiteoapi/node-sdk";
-import { adoptChatLevels, chatAccess, chatTopicOf, levelOf, ownerChatId, rememberOwnerChat, setChatLevel, setChatTurn, setIsolatedPolicy, setMemoryFrom, type ChatLevel } from "./access.ts";
-import { composeAnswer, type AnswerBlock } from "./answer.ts";
+import { adoptChatLevels, chatAccess, levelOf, ownerChatId, setChatLevel, setIsolatedPolicy, type ChatLevel } from "./access.ts";
 import { dropAllApprovals, registerApproval } from "./approvals.ts";
-import { transcribeAudio } from "./asr.ts";
-import { record } from "./audit.ts";
-import { sentCardText } from "./card-text.ts";
-import { attachReaction, attachSubmission, claimForDelivery, clearCardPending, markCardPending } from "./cards.ts";
-import { markTree, touchedSince } from "./changes.ts";
 import { setApprovalDecider, setNotifier, setTurnStarter, type ApprovalDecision, type ApprovalRequest } from "./channel.ts";
-import {
-  CLARIFY_INPUT,
-  clarifyButtons,
-  rememberClarifyCard,
-  settledClarifyCard,
-  takeClarify,
-  takePendingClarify,
-} from "./clarify.ts";
 import { config, requireFeishuCredentials, requireFeishuOwner } from "./config.ts";
-import { lastRequestMessages, lastRequestTokens } from "./context-guard.ts";
-import { noteDecision, takeDecisions } from "./decisions.ts";
-import { saveTurnDetails, type TurnDetails } from "./details.ts";
-import { doneVerdict, takeDone } from "./done.ts";
+import { noteDecision } from "./decisions.ts";
 import { createFeishuCardActions } from "./feishu-card-actions.ts";
-import { type CardButton, continueButton, type CardHeaderTag, type CardExtras, GROUP_MEMO_INPUT, WORKING_HEADER, CARD_BRAND, verdictHeader, stopReason, card, shouldPingDone, type ApprovalOutcome, approvalVerdict, approvalCard } from "./feishu-card-builder.ts";
-import { runEarlyCommands, runCommands } from "./feishu-commands.ts";
+import { type CardButton, type CardExtras, card, type ApprovalOutcome, approvalVerdict, approvalCard } from "./feishu-card-builder.ts";
 import { createFeishuDelivery } from "./feishu-delivery.ts";
 import { drainGateway, gatewayClient, gatewayEndpoint, type FeishuIm } from "./feishu-gw.ts";
+import { createFeishuInbound } from "./feishu-inbound.ts";
 import { isWithdrawnError } from "./feishu-live-card.ts";
 import { gatewayWatchStep } from "./feishu-metadata.ts";
-import { type IncomingMessage, type CardAction, writtenByApp, type ParsedContent, parseContent, touchedLine, type Quoted, quotedCache, QUOTED_TTL_MS, QUOTED_CACHE_MAX, quoteText, quotedParentId, threadDigest, quoteBlock, speakerTag, getBotOpenId, setBotOpenId, setLarkClient, senderLabel, ownerDmTarget, botAddedCard, senderName, addressedToUs, rejectionReason, wantsThread } from "./feishu-parsing.ts";
+import { type IncomingMessage, type CardAction, getBotOpenId, setBotOpenId, setLarkClient, senderLabel, ownerDmTarget, botAddedCard, senderName } from "./feishu-parsing.ts";
 import { runLeftoverCardRecovery } from "./feishu-recovery.ts";
 import {
   createChatInfoCache,
-  createThreadReadGuard,
   markFeishuDisconnected,
   markFeishuNotReady,
   markFeishuReady,
   type FeishuStatus,
 } from "./feishu-state.ts";
-import { collectBurst, type UserContent, mergeUserContent, enqueueTurn, cancelQueuedTurns } from "./feishu-turn-queue.ts";
+import { cancelQueuedTurns } from "./feishu-turn-queue.ts";
 import { context, type AgentRuntime } from "./harness.ts";
-import { firstDelivery } from "./inbound-dedupe.ts";
 import { elapsed } from "./ketchup.ts";
 import { log, logError } from "./log.ts";
-import { failureLineOf } from "./outage.ts";
 import { drain as drainOutbox, hold as holdForRetry } from "./outbox.ts";
 import { createPendingAsks } from "./pending-ask.ts";
-import { forget as forgetWait } from "./retry-notice.ts";
 import { SurfaceMetaDoc, updateSurfaceMeta } from "./surface-meta.ts";
-import { lookupMessage, topicTitle } from "./threads.ts";
-import { turnEnded, turnStarted } from "./turn-lifecycle.ts";
-import { recordVerdict } from "./verdicts.ts";
 
 export { gatewayWatchStep, sniff } from "./feishu-metadata.ts";
 export {
@@ -154,17 +130,6 @@ export {
   patchRetryDelay,
 } from "./feishu-live-card.ts";
 
-/**
- * Compact after the answer when the next request would carry more than this.
- *
- * Message count alone is a bad proxy: a chat with short messages reaches ~18 tokens each (1600
- * messages in 30k tokens), a chat full of tool output and quoted cards reaches ~235. The same 400
- * means 7k tokens in one and 94k in the other, so both limits stand — whichever trips first.
- */
-const COMPACT_ABOVE_TOKENS = 30_000;
-
-/** ...and the message count, for the chat whose messages are cheap. Long context is slow per step. */
-const COMPACT_AFTER_MESSAGES = 400;
 /** Identity of this process for card delivery claims. */
 const BOOT_ID = `boot:${process.pid}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
 
@@ -288,7 +253,6 @@ export async function handleGatewayEvent(payload: GatewayEvent): Promise<unknown
 
 const CHAT_INFO_TTL_MS = 24 * 60 * 60 * 1000;
 const CHAT_INFO_LIMIT = 500;
-const THREAD_UNSUPPORTED_TTL_MS = 24 * 60 * 60 * 1000;
 
 const feishuStatus: FeishuStatus = { ready: false, connectedAt: Date.now(), downSince: Date.now(), flaps: 0 };
 let feishuStarted = false;
@@ -390,7 +354,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
     return topicChats.get(chatId) === true;
   };
   const feishuDelivery = createFeishuDelivery({ activeLiveCards, im, runtime, threadForChat });
-  const { sendText, sendTextDirect, patchCardContent, patchCard, pingDone, deliverAnswer, replyCard, replyText, markWorking, settleMark, downloadResource, downloadImage, sendNotice, turnContextLabel, turnModelInfo, runRoutineTurn, sendHeld, liveCard } = feishuDelivery;
+  const { sendText, sendTextDirect, patchCardContent, patchCard, pingDone, deliverAnswer, settleMark, sendNotice, turnContextLabel, runRoutineTurn, sendHeld, liveCard } = feishuDelivery;
 
 
 
@@ -577,6 +541,24 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
    * ignored the first ask. One slot per chat; see `src/pending-ask.ts` for the expiry.
    */
   const pendingAsks = createPendingAsks<IncomingMessage>();
+  const { handle } = createFeishuInbound({
+    bootId: BOOT_ID,
+    client,
+    im,
+    runtime,
+    delivery: feishuDelivery,
+    pendingAsks,
+    helpText: HELP,
+    ignoreButton,
+    groupInstructions,
+    mentionFor,
+    stopConversation,
+    threadForChat,
+    rememberChatInfo,
+    chatInfo,
+    sendOwnerCard,
+    openGroup,
+  });
   const feishuCardActions = createFeishuCardActions({ BOOT_ID, continuing, deliverAnswer, groupInstructions, handle, im, liveCard, patchCard, pendingAsks, pendingChatCards, pingDone, runtime, stopConversation, threadForChat, topicChats, turnContextLabel });
   const { renderAnswerBody, handleCardAction } = feishuCardActions;
 
@@ -655,43 +637,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
     log("feishu", "bot added to a chat", { chatId, informed: sent });
   }
 
-  /**
-   * Someone the bot has never met is talking to it. Silence would look like a broken bot, so
-   * the owner gets one card with one button: open this chat to the people in it.
-   */
-  async function notifyOwnerOfStranger(
-    event: IncomingMessage,
-    message: NonNullable<IncomingMessage["message"]>,
-    text: string,
-  ): Promise<void> {
-    const senderId = event.sender?.sender_id?.open_id ?? "?";
-    // A stranger's open_id says nothing to the owner; the contact lookup already backs the
-    // 「群成员 张三」 tags, so reuse it and keep the id alongside for copying.
-    const senderLabelText = senderLabel(await senderName(senderId).catch(() => undefined), senderId);
-    const where = message.chat_type === "p2p" ? "私聊" : "群聊";
-    const headline = message.chat_type === "p2p" ? "有人私聊 bot" : "有未授权的群在 @ bot";
-    const body = text.replace(/[\n`]/g, " ").slice(0, 200);
-    const cardBody =
-      `**${headline}**\n` +
-      `- 来源：${where}\n` +
-      `- 会话：\`${message.chat_id}\`\n` +
-      `- 发送者：${senderLabelText}\n` +
-      `- 内容：${body.length > 0 ? body : "（非文字消息）"}\n`;
-    const buttons: CardButton[] = [
-      { label: "开放此会话", value: { kind: "open-chat", chatId: message.chat_id ?? "" }, type: "primary" },
-      ignoreButton,
-    ];
-    if (!(await sendOwnerCard(cardBody, "对方没有收到回复", buttons))) return;
-    log("feishu", "stranger reported to owner", { chat: message.chat_id, chatType: message.chat_type });
-    // Kept from here on: opening the chat answers this instead of waiting for a second @.
-    pendingAsks.remember(message.chat_id ?? "", event, text);
-    void record(runtime.harness, context, {
-      kind: "report",
-      who: senderId.slice(-6),
-      chat: message.chat_id,
-      detail: message.chat_type === "p2p" ? "p2p stranger" : "unopened group",
-    });
-  }
+
 
   /** Every step a shared group needs: remember it is open, and give its conversation the rules. */
   async function openGroup(chatId: string, instructions: string): Promise<void> {
@@ -704,716 +650,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
     log("feishu", "group opened", { chatId });
   }
 
-  /** Replies in a topic group belong inside the topic, whoever started it. */
-  const threadFor = async (message: NonNullable<IncomingMessage["message"]>): Promise<boolean> =>
-    wantsThread(message, await threadForChat(message.chat_id ?? ""));
 
-  /** Parent messages already checked for "was this a reply to us", keyed by message id. */
-  const quotedFromUs = new Map<string, boolean>();
-  /**
-   * A reply to one of our own messages is somebody talking to us; in a group that is how people
-   * answer without re-typing an @. Only a real quote reply has a parent (in a topic the parent is
-   * the topic root), so this stays a cheap check.
-   */
-  async function quoteIsOurs(parentId: string | undefined): Promise<boolean> {
-    if (parentId === undefined) return false;
-    const known = quotedFromUs.get(parentId);
-    if (known !== undefined) return known;
-    let ours = false;
-    try {
-      const response = await im.message.get({ path: { message_id: parentId } });
-      const sender = response?.data?.items?.[0]?.sender as
-        | { id?: string; open_bot_id?: string; sender_type?: string }
-        | undefined;
-      ours = writtenByApp(sender, config.feishu.appId, getBotOpenId());
-    } catch {
-      return false;
-    }
-    if (quotedFromUs.size > 200) quotedFromUs.clear();
-    quotedFromUs.set(parentId, ours);
-    return ours;
-  }
-
-  async function handle(event: IncomingMessage, options: { replay?: boolean } = {}): Promise<void> {
-    const message = event.message;
-    if (message?.message_id === undefined || message.chat_id === undefined) return;
-    // First thing: the same message must never start two turns, however often it is delivered.
-    // A replay is that one exception — it is the same message on purpose, run because the access
-    // it was waiting for has just been granted.
-    // The id is recorded in a document, not only in memory: the platform redelivers after a
-    // reconnect, and a restart used to empty the in-memory set, so one message could start a
-    // second turn. A guard that cannot be written must not drop a real message, so it fails open.
-    if (options.replay !== true) {
-      const first = await firstDelivery(runtime.harness, context, message.message_id).catch((error: unknown) => {
-        logError("feishu", "could not record inbound message, answering anyway", error);
-        return true;
-      });
-      if (!first) {
-        log("feishu", "duplicate delivery ignored", { messageId: message.message_id });
-        return;
-      }
-    }
-    /** Command answers belong in the topic the command was typed in, not at the group's root. */
-    const replyTargetId = message.message_id.startsWith("clarify:")
-      ? (message.parent_id ?? message.message_id.slice("clarify:".length))
-      : message.message_id;
-    const say = async (text: string): Promise<void> =>
-      replyText(replyTargetId, text, { thread: await threadFor(message) });
-    const parsed = parseContent(message);
-    const text = parsed.text;
-    const owner = config.feishu.allowedSenderIds;
-    const senderId = event.sender?.sender_id?.open_id ?? "";
-    // The bridge refuses to start without an owner, so an empty list here means nobody is one.
-    const isOwner = owner.length > 0 && owner.includes(senderId);
-    const access = await chatAccess(runtime.harness, context).catch(() => ({}) as Record<string, ChatLevel>);
-    const level = levelOf(message.chat_id, access, config.feishu.allowedChatIds);
-    // A group's own name belongs in the rail; the event never carries it, so ask once.
-    if (level !== "closed" && message.chat_id.startsWith("oc_")) {
-      // Awaited: whether this is a topic group decides where the answer goes, and the lookup is
-      // cached after the chat's first message.
-      await rememberChatInfo(message.chat_id).catch(() => {});
-    }
-    const isGroupChat = level === "group";
-    let reason = rejectionReason(event, parsed, level, isOwner);
-    // Quoting our answer is a person addressing us, in a group too — no second @ needed.
-    if (reason === "group-message-without-mention" && (await quoteIsOurs(message.parent_id))) {
-      reason = undefined;
-    }
-    // Where to send "someone is asking" — the stranger's chat cannot be the address. The owner's
-    // own DM is level owner from its first message, so a card always has somewhere to go.
-    if (isOwner && message.chat_type === "p2p") {
-      void rememberOwnerChat(runtime.harness, context, message.chat_id).catch(() => {});
-      if (level !== "owner") {
-        void setChatLevel(runtime.harness, context, message.chat_id, "owner").catch(() => {});
-      }
-    }
-    // A chat the bot has never been opened in gets one card to the owner, with one button — but
-    // only when the stranger is talking to us. A closed group keeps talking to its own members and
-    // to other bots, and forwarding that reads as if we had been asked and stayed silent.
-    if (level === "closed" && !isOwner && addressedToUs(message.chat_type, message.mentions)) {
-      await notifyOwnerOfStranger(event, message, text);
-    }
-    const ownerName = config.feishu.ownerName;
-    // A chat pinned to the owner: the sender is told nothing in the group, which would read as the
-    // bot taking sides; the owner hears it in the DM, where the decision actually belongs.
-    if (reason === "owner-only") {
-      const senderId = event.sender?.sender_id?.open_id ?? "";
-      const who = senderLabel(await senderName(senderId).catch(() => undefined), senderId);
-      const asked = await sendOwnerCard(
-        `**有人在你专属的会话里 @ 我**\n- 会话：\`${message.chat_id}\`\n- 发送者：${who}\n- 内容：${text.replace(/[\n`]/g, " ").slice(0, 200) || "（非文字消息）"}\n\n现在这个会话只对你开放，所以我没有回答他。`,
-        "对方没有收到回复",
-        [{ label: "开放给所有人", value: { kind: "open-chat", chatId: message.chat_id ?? "" }, type: "primary" }, ignoreButton],
-      ).catch(() => false);
-      if (asked) pendingAsks.remember(message.chat_id ?? "", event, text);
-    }
-
-    // Self-service onboarding: the owner authorizes a new group from the group. A group is
-    // shared, so /allow opens it in one step — its members then need no per-person card, and
-    if (await runEarlyCommands({ groupInstructions, isOwner, message: message as NonNullable<IncomingMessage["message"]> & { message_id: string; chat_id: string }, openGroup, ownerName, runtime, sendHeld, sendText, text })) return;
-    // none of them sees the owner's memory.
-    if (isGroupChat && !isOwner) {
-      log("feishu", "member turn", { chatId: message.chat_id, sender: senderId.slice(-6) });
-    }
-    if (reason === "chat-not-allowed" && isOwner) {
-      // Log the text: if /allow did not match, seeing what arrived is the whole diagnosis.
-      log("feishu", "unknown chat, asking owner to authorize", {
-        chatId: message.chat_id,
-        text: text.slice(0, 40),
-        type: message.message_type,
-      });
-      // The owner asked in a group that is not open yet. Asking back in the same group would show
-      // everybody the authorization flow and the internal chat id, so the question goes to the DM.
-      const info = await chatInfo(message.chat_id).catch(() => undefined);
-      const asked = await sendOwnerCard(
-        `**这个群还没开通**\n- 群名：${info?.name ?? "（读不到）"}\n- 群号：\`${message.chat_id}\`\n- 你刚才的话：${text.replace(/[\n`]/g, " ").slice(0, 200) || "（非文字消息）"}\n\n点「开通本群」就等于以前在这里发 /allow。`,
-        "你这条消息我没有处理",
-        [{ label: "开通本群", value: { kind: "open-chat", chatId: message.chat_id }, type: "primary" }, ignoreButton],
-        GROUP_MEMO_INPUT,
-      ).catch(() => false);
-      if (asked) pendingAsks.remember(message.chat_id, event, text);
-      return;
-    }
-    const summary = `chat=${message.chat_id} chat_type=${message.chat_type ?? "?"} sender=${
-      event.sender?.sender_id?.open_id ?? "?"
-    }`;
-    if (reason !== undefined) {
-      log("feishu", `ignored (${reason})`, summary);
-      return;
-    }
-    log("feishu", "accepted", {
-      chat: message.chat_id,
-      chatType: message.chat_type ?? "?",
-      sender: event.sender?.sender_id?.open_id ?? "?",
-      msg: message.message_id,
-      type: message.message_type,
-      images: parsed.imageKeys.length,
-      thread: message.thread_id ?? "-",
-      root: message.root_id ?? "-",
-      parent: message.parent_id ?? "-",
-      text: text.slice(0, 60),
-    });
-    // Replying in chat is also an answer to the last clarify card: freeze its buttons so a later tap
-    // cannot submit a second, conflicting choice. Synthetic clarify replies settle the card themselves.
-    if (!message.message_id.startsWith("clarify:")) {
-      const pendingClarify = takePendingClarify(message.chat_id);
-      if (pendingClarify !== undefined) {
-        const frozen = settledClarifyCard(pendingClarify.question, pendingClarify.options, text.trim());
-        void patchCardContent(pendingClarify.cardId, JSON.stringify(frozen), `已回复：${text.trim()}`).catch(
-          (error: unknown) => logError("feishu", "could not freeze answered clarify card", error),
-        );
-      }
-    }
-    const chatId = message.chat_id;
-    const startedAt = Date.now();
-    // Quoting a message is how alex asks a follow-up; it is not a request for a new branch.
-    // Forking on `parent_id`/`root_id` scattered one chat across dozens of conversations, each
-    // looking empty from the client. Only a real Feishu topic (thread_id) starts a new one.
-    const threadKey =
-      message.thread_id !== undefined && message.thread_id !== message.message_id
-        ? message.thread_id
-        : undefined;
-    const parentMessageId = message.parent_id ?? message.root_id;
-    // The message that opens a topic names it, so the rail reads like the question.
-    const title = topicTitle(text);
-    const conversation =
-      threadKey === undefined
-        ? await runtime.conversationFor(chatId)
-        : await runtime.conversationForThread(chatId, {
-            threadKey,
-            parentMessageId,
-            title: title.length === 0 ? undefined : title,
-          });
-    // A conversation remembers the turn limit it was created with, so a raised default never
-    // reached the chats that already exist. This is a Feishu-driven conversation, its limit is
-    // the global one, not a subagent role's.
-    await conversation
-      .configure({ maxTurns: config.maxTurns }, context)
-      .catch((error: unknown) => logError("feishu", "could not set the turn limit", error));
-    // Commands must survive a mention that could not be resolved to the bot: "@agent /stop"
-    if (await runCommands({ text, HELP, buildUserContent, chatId, conversation, event, isOwner, mentionFor, message: message as NonNullable<IncomingMessage["message"]> & { message_id: string; chat_id: string }, ownerName, parsed, replyCard, runtime, say, sendText, senderId, stopConversation, threadFor, threadKey })) return;
-    // and a leftover "@ /stop" both have to reach the /stop branch.
-
-    const budget = await runtime.budget(chatId);
-    if (!budget.allowed) {
-      await sendText(
-        chatId,
-        `今日额度已用完（$${budget.spentToday.toFixed(2)} / $${budget.limit.toFixed(2)}）。明天自动重置，或调大 AGENT_DAILY_BUDGET_USD。`,
-      );
-      return;
-    }
-
-    // Feishu redelivers an event whose ack was lost (a long-connection reconnection, a restart),
-    // and a replay carries the original message id. That message already has its transcript entry,
-    // so the turn is over: without this check the replay finds the finished submission, settles in
-    // a second, and posts the old answer again as a brand-new card.
-    if ((await lookupMessage(runtime.harness, context, message.message_id).catch(() => undefined)) !== undefined) {
-      log("feishu", "duplicate event ignored", { chatId, messageId: message.message_id });
-      return;
-    }
-
-    // One thought split over two messages is one turn (see collectBurst).
-    const burst = await collectBurst(conversation.id as unknown as number, { message, parsed, senderId, isOwner });
-    if (burst === undefined) return;
-
-    log("feishu", "turn start", { chatId, conversationId: conversation.id, type: message.message_type, batched: burst.length });
-    const replyOptions = { thread: await threadFor(message), mention: mentionFor(event, message) };
-    const rawPrompt = (burst.length === 1 ? parsed.text : burst.map((entry) => entry.parsed.text).join(" / ")).trim();
-    const convId = conversation.id as unknown as number;
-    const contextLabel = await turnContextLabel(convId, chatId).catch(() => undefined);
-    const opening =
-      parsed.audioKey !== undefined
-        ? "🎧 听语音…"
-        : parsed.imageKeys.length > 0
-          ? "🖼️ 看图…"
-          : "🤔 收到，处理中…";
-    // A throw here used to skip the branch below entirely: the turn went to `handler failed` and the
-    // user heard nothing at all. Returning undefined routes it to the notice that says so.
-    const cardId = await replyCard(
-      replyTargetId,
-      opening,
-      undefined,
-      // The card carries its status from the first frame, so it never starts as a bare message and
-      // then grows a header when it settles.
-      {
-        ...replyOptions,
-        header: {
-          ...WORKING_HEADER,
-          title: `${CARD_BRAND} · 处理中`,
-          ...(contextLabel === undefined ? {} : { subtitle: contextLabel }),
-          tags: [{ text: "准备中", color: "blue" }],
-        },
-        ...(rawPrompt.length > 0 ? { extras: { prompt: rawPrompt } } : {}),
-      },
-    ).catch((error: unknown) => {
-      logError("feishu", "could not create the reply card", error);
-      return undefined;
-    });
-    if (cardId === undefined) {
-      log("feishu", "reply card creation failed, asked the user to resend");
-      // Silence used to be the answer here. With a burst, silence now covers the other messages
-      // folded into this turn as well, and nobody can tell a lost message from a slow one.
-      await replyText(
-        replyTargetId,
-        `卡片没建成功，这条${burst.length > 1 ? `（和后面 ${burst.length - 1} 条）` : ""}没跑，再发一次试试。`,
-        { thread: await threadFor(message) },
-      ).catch(() => {});
-      return;
-    }
-    log("feishu", "card created", cardId);
-    const requestId = `feishu:${message.message_id}`;
-    await markCardPending(runtime.harness, context, requestId, {
-      cardId,
-      chatId,
-      conversationId: conversation.id as unknown as number,
-      messageId: replyTargetId,
-      thread: await threadFor(message),
-      chatType: message.chat_type,
-    }).catch((error) =>
-      logError("feishu", "could not record pending card", error),
-    );
-
-    // If the run stalls (provider hang, restart mid-run), say so instead of spinning forever.
-    const card = liveCard(conversation, cardId, rawPrompt, startedAt, contextLabel);
-    card.stall(300_000);
-
-    // The card's own life, as one value instead of a flag per concern: only a live card may be
-    // patched, and settling is a transition rather than "set finished, then remember to check it in
-    // every callback that can still fire". A late watcher or heartbeat therefore cannot put
-    // "思考中…" back on a finished card, and a new patch site cannot forget the rule.
-    const slot = enqueueTurn(conversation.id as unknown as number);
-    try {
-    if (slot.queued) {
-      // `pi.live` describes one run per conversation — whatever is running now. A card that starts
-      // watching while its own turn is still in line therefore renders the *previous* turn's steps,
-      // and two cards show the same work. A queued card only says it is in line; it starts watching
-      // when its own turn starts.
-      card.setStatus(`⏸️ 排队中 · 上一条还在跑`);
-      await slot.wait;
-      if (slot.cancelled()) {
-        // Stopped lands on the message it was pressed for. This one never ran, so there is nothing
-        // to recover: the card says so and the turn does not touch the conversation.
-        log("feishu", "queued turn cancelled", { chatId, requestId });
-        // Released before painting: the card patch can fail, and a lost patch must not leave every
-        // later message in this chat waiting forever.
-        slot.done();
-        await card.finish();
-        await clearCardPending(runtime.harness, context, requestId).catch(() => {});
-        await deliverAnswer(
-          chatId,
-          cardId,
-          "这条排队时被撤掉了，前面那轮继续跑。要它的话，再发一次。",
-          "🗑️ 撤销",
-          undefined,
-          { template: "grey", title: "🗑️ 已撤销" },
-        );
-        return;
-      }
-      card.clearStatus();
-    }
-
-    // Group permissions are set only now that this turn owns the conversation: applying them when
-    // the message arrived let a later owner message rewrite instructions mid-run for a member turn.
-    // Any non-owner message in the burst downgrades the whole turn to member (least privilege).
-    const turnIsOwner = burst.every((entry) => entry.isOwner !== false) && isOwner;
-    if (isGroupChat) {
-      // A group is shared, so its memory is its own for the whole conversation; who is asking
-      // only changes the audit label now, not the tool surface. Reapplying it every turn also
-      // replaces the old "heal an opened chat" step: nothing can go stale.
-      const topic = await chatTopicOf(runtime.harness, context, conversation.id as unknown as number).catch(
-        () => undefined,
-      );
-      await setIsolatedPolicy(runtime.harness, context, conversation.id as unknown as number).catch(() => {});
-      if (threadKey !== undefined) {
-        const homeId = (await runtime.conversationFor(chatId)).id as unknown as number;
-        const topicId = conversation.id as unknown as number;
-        if (homeId !== topicId) {
-          await setMemoryFrom(runtime.harness, context, topicId, homeId).catch((error: unknown) =>
-            logError("feishu", "could not share the group's memory with this topic", error),
-          );
-        }
-      }
-      await conversation
-        .configure({ compaction: { reserveTokens: 8_192 } }, context)
-        .catch((error: unknown) => logError("feishu", "could not set group compaction", error));
-      await conversation
-        .configure({ instructions: groupInstructions(topic, turnIsOwner ? "owner" : "member") }, context)
-        .catch((error: unknown) => logError("feishu", "could not set group instructions", error));
-      await setChatTurn(runtime.harness, context, conversation.id as unknown as number, turnIsOwner ? "owner" : "member").catch(
-        (error: unknown) => logError("feishu", "could not mark the turn", error),
-      );
-    }
-
-    } catch (error) {
-      slot.done();
-      throw error;
-    }
-
-    // The two marks on the message this turn answers: 👀 while it runs, ✅ once it lands. Declared
-    // outside the try so the finally can settle them on every exit, including a throw.
-    let answered = false;
-    let ownsPending = true;
-    let reactionId: string | undefined;
-
-    try {
-      reactionId = await markWorking(replyTargetId);
-      // Written down before the turn can die: the mark has to come off the message even when this
-      // process never reaches its own finally. Recovery reads it from the same card record.
-      if (reactionId !== undefined) {
-        await attachReaction(runtime.harness, context, requestId, reactionId).catch((error) =>
-          logError("feishu", "could not record the mark", error),
-        );
-      }
-      const contents: UserContent[] = [];
-      for (const entry of burst) {
-        const entryOwner = owner.includes(entry.senderId);
-        const speaker =
-          entry.message.chat_type === "p2p"
-            ? undefined
-            : speakerTag(entryOwner, entry.senderId, entryOwner ? undefined : await senderName(entry.senderId).catch(() => undefined));
-        contents.push(await buildUserContent(entry.message, entry.parsed, speaker));
-      }
-      const userContent = mergeUserContent(contents);
-      // Marked before the turn's first write, so the finished card can name what this turn changed
-      // and not the uncommitted mess that was already in the tree when it started.
-      const turnAgent = await conversation.agent(context).catch(() => undefined);
-      const workDir = turnAgent?.cwd ?? config.workspace;
-      const treeMark = await markTree(workDir).catch(() => undefined);
-      turnStarted(conversation.id as unknown as number);
-      const submission = await conversation.submit(
-        { type: "input", content: userContent, requestId },
-        context,
-      );
-      await attachSubmission(runtime.harness, context, requestId, submission.id as unknown as number).catch(
-        (error) => logError("feishu", "could not attach submission", error),
-      );
-      log("feishu", "submitted", requestId);
-      // Started here, not at card creation: the first snapshot a card sees must belong to its own
-      // submission, otherwise a restart-recovered run leaves its steps on the next card.
-      await card.start();
-      let settled = await submission.wait(context);
-      const firstEntry = settled.entry;
-      const seconds = Math.round((Date.now() - startedAt) / 100) / 10;
-      log("feishu", "settled", { status: settled.status, reason: settled.reason ?? null, seconds });
-      // A turn that hit the step limit is continued before the card freezes and decisions are
-      // drained, so the continuation stays on the same card and its submission is recorded for
-      // recovery. Only one automatic continuation: a second limit is reported to the owner.
-      let autoContinued = false;
-      if (settled.reason === "turn_limit") {
-        log("feishu", "turn limit reached, continuing once", { chatId });
-        const continued = await conversation
-          .submit({ type: "continue", requestId: `continue:${message.message_id}:${startedAt}` }, context)
-          .catch((error: unknown) => {
-            logError("feishu", "could not continue after the turn limit", error);
-            return undefined;
-          });
-        if (continued !== undefined) {
-          await attachSubmission(runtime.harness, context, requestId, continued.id as unknown as number).catch(
-            (error) => logError("feishu", "could not attach continued submission", error),
-          );
-          const rest = await continued.wait(context).catch(() => undefined);
-          if (rest !== undefined) {
-            settled = rest;
-            autoContinued = true;
-          }
-        }
-      }
-      const answerEntry = autoContinued ? firstEntry : settled.entry;
-      // Read once, on every path: the trail belongs to this turn, and leaving it behind would make
-      // the next turn's card claim a decision it never made.
-      const decisions = takeDecisions(String(conversation.id));
-      // A verdict the model filed during the turn: the card repeats it rather than guessing.
-      const claim = takeDone(String(conversation.id));
-      // Clickable clarification options for this turn's answer card, if the model asked one.
-      const clarify = takeClarify(String(conversation.id));
-      if (claim !== undefined) {
-        decisions.push({
-          at: claim.at,
-          kind: "stop",
-          text: `声明：${claim.met ? "目标达成" : "目标未达成"} — ${claim.why}`,
-        });
-      }
-      if (settled.reason !== undefined) {
-        decisions.push({ at: Date.now(), kind: "stop", text: `结束：${settled.reason}` });
-      }
-      // The card keeps the verdict in memory; the ring keeps it for `/digest`. A turn the system
-      // ended has no claim, and still has to appear in the morning — as a shortfall, not a silence.
-      const turnSeconds = Math.round((Date.now() - startedAt) / 100) / 10;
-      if (claim !== undefined) {
-        await recordVerdict(runtime.harness, context, {
-          chat: chatId,
-          met: claim.met,
-          why: claim.why,
-          seconds: turnSeconds,
-          ...(settled.reason === undefined ? {} : { reason: settled.reason }),
-        });
-      } else if (settled.reason !== undefined) {
-        await recordVerdict(runtime.harness, context, {
-          chat: chatId,
-          met: false,
-          why: "",
-          seconds: turnSeconds,
-          reason: settled.reason,
-        });
-      }
-
-      // Take the card before the first answer write, so a recovery in another boot cannot post
-      // the same answer twice. The claim is durable and cleared in the finally below.
-      const claimed = await claimForDelivery(runtime.harness, context, requestId, BOOT_ID).catch((error) => {
-        logError("feishu", "could not claim card for delivery", error);
-        return undefined;
-      });
-      if (claimed !== undefined && !claimed.claimed) {
-        ownsPending = false;
-        log("feishu", "card delivery already claimed", { requestId, found: claimed.found });
-        return;
-      }
-      if (claimed === undefined) {
-        log("feishu", "could not claim card for delivery", { requestId });
-        return;
-      }
-      // Freeze live output first, then write the answer.
-      await card.finish();
-      // The ping is the only notification Feishu gives: a card patch is silent, and "✅ 答完了 ·
-      // 62s" tells a locked phone that something finished. It used to carry the head of the answer
-      // too, which in a group read as the same answer twice — and the head is the first line, so
-      // "我这边的情况如下：" was all it ever said. A group's root message is a broadcast, not
-      // somebody waiting, so it stays silent; a topic thread pings even inside a group.
-      const pings =
-        shouldPingDone(config.feishu.donePingSeconds, turnSeconds * 1000) &&
-        (replyOptions.thread === true || message.chat_type !== "group");
-      const ping = async (text: string): Promise<void> => {
-        if (!pings) return;
-        await pingDone(chatId, replyTargetId, text, { thread: replyOptions.thread === true });
-      };
-      const modelInfo = await turnModelInfo(turnAgent);
-      const subtitle = (await turnContextLabel(convId, chatId, workDir).catch(() => undefined)) ?? contextLabel;
-      const customModelTags: CardHeaderTag[] | undefined =
-        modelInfo.customTag === undefined ? undefined : [{ text: modelInfo.customTag, color: "indigo" }];
-      const promptExtra: Partial<CardExtras> = rawPrompt.length > 0 ? { prompt: rawPrompt } : {};
-      // One builder for all four exits. The failure paths used to hand over a card with a reason
-      // and nothing to look at, exactly when "which step broke, and what did it print" is the
-      // question the owner is about to ask.
-      const turnPanel = async (spentUsd: number): Promise<Omit<TurnDetails, "at"> | undefined> => {
-        if (answerEntry === undefined) return undefined;
-        const taken = await runtime
-          .turnSteps(conversation, answerEntry as unknown as number, settled.answer as unknown as number)
-          .catch(() => []);
-        if (taken.length === 0 && decisions.length === 0) return undefined;
-        return {
-          steps: taken,
-          seconds: turnSeconds,
-          costUsd: spentUsd,
-          decisions,
-          ...(rawPrompt.length > 0 ? { prompt: rawPrompt } : {}),
-          model: modelInfo.label,
-        };
-      };
-      if (answerEntry !== undefined) {
-        // Remember where this message landed so a later reply can fork at it. The card is
-        // indexed too: people reply to the answer, not to their own question, and a thread
-        // rooted at the answer is what has to become its own conversation.
-        const entryId = answerEntry as unknown as number;
-        await runtime
-          .recordMessage(message.message_id, conversation, entryId)
-          .catch((error) => logError("feishu", "could not index message", error));
-        await runtime
-          .recordMessage(cardId, conversation, entryId)
-          .catch((error) => logError("feishu", "could not index answer card", error));
-      }
-
-      if (settled.status === "done" && settled.answer !== undefined) {
-        const answer = await runtime.answerText(conversation, settled.answer, answerEntry);
-        log("feishu", "answer read", { chars: answer.length });
-        const after = await runtime.budget(chatId).catch(() => undefined);
-        const cost = after === undefined ? 0 : Math.max(0, after.spentToday - budget.spentToday);
-        const touched = treeMark === undefined ? [] : await touchedSince(workDir, treeMark).catch(() => []);
-        // One line under the card, and only when it has something to say: what changed on disk.
-        // "12 个工具" and "$0.31" were readable but not actionable, and the ping under the card
-        // already says how long the turn took.
-        const meta = touchedLine(touched);
-        // The steps are always recorded (the client reads them) and now ride along in the answer
-        // card as a folded panel, so a group sees the work too and nothing has to be pressed.
-        const steps = await turnPanel(cost);
-        if (steps !== undefined) {
-          await saveTurnDetails(runtime.harness, context, message.message_id, steps).catch((error) =>
-            logError("feishu", "could not save turn details", error),
-          );
-        }
-        const blocks = await runtime
-          .answerBlocks(conversation, settled.answer, answerEntry)
-          .catch(() => [] as AnswerBlock[]);
-        const text = blocks.length > 0 ? composeAnswer(blocks) : answer || "（模型没有返回文本）";
-        const replyCtx = { replyTo: replyTargetId, thread: replyOptions.thread === true };
-        // A clarification is the card's question, so it gets its own blue header and the option buttons.
-        const clarifying = clarify !== undefined && claim === undefined;
-        if (clarifying && clarify !== undefined) {
-          rememberClarifyCard(cardId, {
-            chatId,
-            question: clarify.question,
-            options: clarify.options,
-            messageId: replyTargetId,
-            ...(message.thread_id === undefined ? {} : { threadId: message.thread_id }),
-            ...(message.chat_type === undefined ? {} : { chatType: message.chat_type }),
-            thread: replyOptions.thread === true,
-          });
-        }
-        const baseHeader = clarifying
-          ? { template: "blue" as const, title: "需要确认" }
-          : claim === undefined
-            ? { template: "green" as const, title: autoContinued ? "✅ 已完成（续跑一次）" : "✅ 已完成" }
-            : doneVerdict(claim);
-        const failedClaim = claim?.met === false;
-        await deliverAnswer(
-          chatId,
-          cardId,
-          text,
-          meta,
-          clarifying && clarify !== undefined
-            ? clarifyButtons(chatId, clarify.options, {
-                ...replyCtx,
-                threadId: message.thread_id,
-                chatType: message.chat_type,
-                question: clarify.question,
-              })
-            : undefined,
-          verdictHeader(baseHeader, {
-            subtitle,
-            elapsedMs: turnSeconds * 1000,
-            icon: clarifying
-              ? { token: "info_outlined", color: "blue" }
-              : { token: failedClaim ? "warning_outlined" : "yes_outlined", color: failedClaim ? "orange" : "green" },
-            extraTags: customModelTags,
-          }),
-          steps,
-          replyCtx,
-          { callout: clarifying ? "blue-50" : failedClaim ? "orange-50" : "green-50", ...promptExtra, ...(clarifying ? { freeInput: CLARIFY_INPUT } : {}) },
-        );
-        answered = true;
-        await ping(autoContinued ? `✅ 答完了（自动续跑一次） · ${turnSeconds}s` : `✅ 答完了 · ${turnSeconds}s`);
-        // A conversation this long makes every step cost about a minute, and the tokens still fit the
-        // window, so threshold compaction never fires. Compact on message count instead, after the
-        // answer is out, so the user is not left waiting for the next turn to be slow.
-        // A turn that asked for a page turn gets one now, while the answer is already out: the next
-        // message lands on the new page, whose context is the note and nothing else. That page has
-        // nothing to compact, so the count check below only runs when no page turned.
-        const convId = conversation.id as unknown as number;
-        const turned = await runtime.turnPage(convId).catch((error: unknown) => {
-          logError("handoff", "could not turn the page", error);
-          return undefined;
-        });
-        if (turned !== undefined) {
-          await sendNotice(chatId, `📄 翻页了：接着在会话 #${String(turned)} 上做，交接笔记已带过去。`).catch(
-            (error: unknown) => logError("handoff", "could not announce the page turn", error),
-          );
-        } else {
-          const carried = lastRequestMessages(convId);
-          const carriedTokens = lastRequestTokens(convId);
-          if (carriedTokens > COMPACT_ABOVE_TOKENS || carried > COMPACT_AFTER_MESSAGES) {
-            log("feishu", "conversation too long, compacting", { chatId, messages: carried, tokens: carriedTokens });
-            await conversation.compact(undefined, context).catch((error: unknown) =>
-              logError("feishu", "could not compact a long conversation", error),
-            );
-          }
-        }
-      } else if (settled.reason === "turn_limit") {
-        const spent = await runtime.budget(chatId).catch(() => undefined);
-        await deliverAnswer(
-          chatId,
-          cardId,
-          `续跑一次仍没收尾（活比较大，不是出错）。\n\n进度都在，点「继续」接着做。`,
-          "",
-          continueButton(message.message_id),
-          verdictHeader({ template: "orange", title: `到了 ${config.maxTurns} 步上限` }, {
-            subtitle,
-            elapsedMs: turnSeconds * 1000,
-            icon: { token: "warning_outlined", color: "orange" },
-            extraTags: customModelTags,
-          }),
-          await turnPanel(spent === undefined ? 0 : Math.max(0, spent.spentToday - budget.spentToday)),
-          undefined,
-          { callout: "orange-50", ...promptExtra },
-        );
-        await ping(`⏸️ 这轮到了 ${config.maxTurns} 步上限，续跑后仍未收尾 · ${turnSeconds}s`);
-      } else if (settled.reason === "aborted") {
-        // A turn the owner stopped is not a turn that broke. Same grey card — the work did not
-        // finish — but it should read as the stop working, not as a fault.
-        const spent = await runtime.budget(chatId).catch(() => undefined);
-        await deliverAnswer(
-          chatId,
-          cardId,
-          "已经停在这里了。进度都在，点「继续」接着做。",
-          "",
-          continueButton(message.message_id),
-          verdictHeader({ template: "grey", title: "已中断" }, {
-            subtitle,
-            elapsedMs: turnSeconds * 1000,
-            icon: { token: "time_outlined", color: "neutral" },
-            tagColor: "neutral",
-            extraTags: customModelTags,
-          }),
-          await turnPanel(spent === undefined ? 0 : Math.max(0, spent.spentToday - budget.spentToday)),
-          undefined,
-          { callout: "grey-50", ...promptExtra },
-        );
-        await ping(`⏹️ 已中断 · ${turnSeconds}s`);
-      } else {
-        // The header says only that the run did not finish; the body says where it stopped, in
-        // words. The enum used to sit in the title (`⚠️ 这次没答出来 · turn_limit`), which read as
-        // a stack trace on a phone.
-        const reason = settled.reason ?? "unanswered";
-        // `unanswered` covers a quota that ran out, a provider at capacity and a dropped connection;
-        // only one of them is worth clicking 「继续」 for. The provider's own error is still in the last
-        // assistant entry, so say which of the five it was instead of the one word.
-        if (reason === "unanswered") forgetWait(conversation.id as unknown as number);
-        const why =
-          reason === "unanswered"
-            ? await failureLineOf(runtime.harness, conversation.id as unknown as number, context).catch(() => undefined)
-            : undefined;
-        const text = settled.detail === undefined ? "" : `${String(settled.detail)}\n\n`;
-        const spent = await runtime.budget(chatId).catch(() => undefined);
-        await deliverAnswer(
-          chatId,
-          cardId,
-          `${text}${why ?? `卡在：${stopReason(reason)}。进度都在，点「继续」接着做。`}`,
-          "",
-          continueButton(message.message_id),
-          verdictHeader({ template: "grey", title: "这轮没跑完" }, {
-            subtitle,
-            elapsedMs: turnSeconds * 1000,
-            icon: { token: "warning_outlined", color: "neutral" },
-            tagColor: "neutral",
-            extraTags: customModelTags,
-          }),
-          await turnPanel(spent === undefined ? 0 : Math.max(0, spent.spentToday - budget.spentToday)),
-          undefined,
-          { callout: "grey-50", ...promptExtra },
-        );
-        await ping(`⚠️ 这轮没跑完（${stopReason(reason)}）· ${turnSeconds}s`);
-      }
-    } catch (error) {
-      logError("feishu", "turn failed", error);
-      await deliverAnswer(
-        chatId,
-        cardId,
-        `原因：${(error as Error).message}\n\n进度都在，点「继续」接着做。`,
-        "",
-        continueButton(message.message_id),
-        verdictHeader({ template: "red", title: "出错了" }, {
-          subtitle: contextLabel,
-          icon: { token: "warning_outlined", color: "red" },
-        }),
-        undefined,
-        undefined,
-        { callout: "red-50", ...(rawPrompt.length > 0 ? { prompt: rawPrompt } : {}) },
-      );
-    } finally {
-      slot.done();
-      await card.finish();
-      if (ownsPending) await clearCardPending(runtime.harness, context, requestId).catch(() => {});
-      if (reactionId !== undefined) await settleMark(replyTargetId, reactionId, answered);
-      turnEnded(conversation.id as unknown as number);
-    }
-  }
 
 /** Once-per-TTL chat metadata lookup; failures stay uncached so the next message retries. */
 function rememberChatInfo(chatId: string): Promise<void> {
@@ -1449,148 +686,7 @@ async function chatInfo(
   };
 }
 
-  /** One quoted message by id; undefined when it cannot be read (deleted, no scope, gone). */
-  /** "unsupported" is retried after a TTL in case the app's scopes are fixed later. */
-  const threadRead = createThreadReadGuard(THREAD_UNSUPPORTED_TTL_MS);
-  /** Newest create_time we have already shown the model, per thread, so a turn does not re-send them. */
-  const threadSeen = new Map<string, number>();
 
-  /**
-   * What was said in this topic since we last looked. Cursor is in memory: after a restart the last
-   * few lines ride along once more, which beats losing a topic's context to a redeploy.
-   */
-  async function readThreadDigest(
-    message: NonNullable<IncomingMessage["message"]>,
-  ): Promise<string> {
-    const threadId = message.thread_id ?? "";
-    if (threadId.length === 0) return "";
-    if (threadRead.blocked()) return "";
-    // Not one of the five operations the gateway owns: this is a read-only history page for the
-    // digest, and it stays on the SDK even in gateway mode.
-    const response = await client.im.message
-      .list({
-        params: {
-          container_id_type: "thread",
-          container_id: threadId,
-          sort_type: "ByCreateTimeAsc",
-          page_size: 50,
-          with_sender_name: true,
-        },
-      })
-      .catch((error: unknown) => {
-        // Reading a group's messages needs its own scope; without it every turn would log the same
-        // failure, so say it once and stop asking.
-        if (JSON.stringify(error).includes("im:message.group_msg")) {
-          threadRead.markUnsupported();
-          log("feishu", "cannot read topic history: the app is missing the im:message.group_msg scope", {});
-        } else {
-          logError("feishu", "could not read the topic", error);
-        }
-        return undefined;
-      });
-    const items = response?.data?.items ?? [];
-    if (items.length === 0) return "";
-    let newest = threadSeen.get(threadId) ?? 0;
-    for (const item of items) newest = Math.max(newest, Number(item?.create_time ?? 0));
-    const seen = threadSeen.get(threadId) ?? 0;
-    threadSeen.set(threadId, newest);
-    if (threadSeen.size > 64) threadSeen.delete(threadSeen.keys().next().value as string);
-    // create_time is a millisecond epoch string; take what is newer than the last look.
-    const fresh = items.filter((item) => Number(item?.create_time ?? 0) > seen);
-    const digest = threadDigest(fresh, { current: message.message_id ?? "" });
-    if (digest.length > 0) {
-      log("feishu", "topic context attached", { lines: items.filter((item) => Number(item?.create_time ?? 0) > seen).length });
-    }
-    return digest;
-  }
-
-  async function readQuoted(parentId: string): Promise<Quoted | undefined> {
-    const hit = quotedCache.get(parentId);
-    if (hit !== undefined && Date.now() - hit.at < QUOTED_TTL_MS) return hit.value;
-    // `im` goes through feishu-gw, which answers with the sender only — no type, no body — so every
-    // quote used to arrive as "（没有可读的文字）". Message history is the one call the SDK keeps.
-    const response = await client.im.message
-      .get({ path: { message_id: parentId } })
-      .catch((error: unknown) => {
-        logError("feishu", "could not read the quoted message", error);
-        return undefined;
-      });
-    const item = response?.data?.items?.[0];
-    // Our own cards read back as a placeholder, so the text we sent is the copy that counts.
-    const stored = await sentCardText(runtime.harness, context, parentId);
-    const value: Quoted | undefined =
-      item !== undefined && item.deleted === true
-        ? undefined
-        : item === undefined && stored === undefined
-          ? undefined
-          : {
-              who:
-                stored !== undefined || item?.sender?.sender_type === "app"
-                  ? "bot"
-                  : ((await senderName(String(item?.sender?.id ?? "")).catch(() => undefined)) ??
-                    `ou_${String(item?.sender?.id ?? "?").slice(-6)}`),
-              text:
-                stored !== undefined
-                  ? stored.slice(0, 1_200)
-                  : quoteText(
-                      item?.msg_type ?? "",
-                      item?.body?.content ?? "",
-                      // The API's mentions carry the open_id as a string; ours carry it one level down.
-                      (item?.mentions ?? []).map((mention: { key?: string; name?: string; id?: string }) => ({
-                        key: mention.key,
-                        name: mention.name,
-                        id: { open_id: mention.id },
-                      })),
-                    ),
-            };
-    quotedCache.set(parentId, { at: Date.now(), value });
-    if (quotedCache.size > QUOTED_CACHE_MAX) {
-      const oldest = quotedCache.keys().next().value;
-      if (oldest !== undefined) quotedCache.delete(oldest);
-    }
-    return value;
-  }
-
-  async function buildUserContent(
-    message: NonNullable<IncomingMessage["message"]>,
-    parsed: ParsedContent,
-    speaker?: string,
-  ): Promise<UserContent> {
-    /** Who is talking, on its own line, so a long turn does not read as the assistant's own. */
-    const tag = (text: string): string => (speaker === undefined ? text : `${speaker} ${text}`);
-    // A reply carries the id of the message it answers, never its text: "这个怎么改" needs the quote.
-    const quotedId = quotedParentId(message);
-    const quoted = quotedId.length > 0 ? await readQuoted(quotedId) : undefined;
-    if (quoted !== undefined) log("feishu", "quoted message attached", { id: quotedId.slice(-8), chars: quoted.text.length });
-    // A topic's back-and-forth never reaches us as events, so pull it in alongside the reply.
-    const topic = await readThreadDigest(message);
-    const withQuote = (text: string): string =>
-      tag(`${topic}${quoted === undefined ? "" : quoteBlock(quoted)}${text}`);
-    if (parsed.audioKey !== undefined) {
-      const bytes = await downloadResource(message.message_id ?? "", parsed.audioKey, "file");
-      if (bytes === undefined) return withQuote(`${parsed.text}\n（语音下载失败）`.trim());
-      const asr = await transcribeAudio(bytes, "opus");
-      if (!asr.ok) return withQuote(`${parsed.text}\n（语音转写失败：${asr.error}）`.trim());
-      if (asr.text.length === 0) return withQuote(`${parsed.text}\n（语音里没听出内容）`.trim());
-      return withQuote(`[语音转写] ${asr.text}${parsed.text.length > 0 ? `\n（随语音附带的文字）${parsed.text}` : ""}`);
-    }
-    if (parsed.imageKeys.length === 0) return withQuote(parsed.text);
-    const images: Array<{ type: "image"; data: string; mimeType: string }> = [];
-    for (const key of parsed.imageKeys.slice(0, 3)) {
-      const image = await downloadImage(message.message_id ?? "", key);
-      if (image !== undefined) images.push({ type: "image" as const, ...image });
-      else log("feishu", "image could not be downloaded", { key });
-    }
-    if (images.length === 0) {
-      return withQuote(`${parsed.text}\n（图片下载失败，只看到文字）`.trim());
-    }
-    // Anchor the model on the picture: without this it tends to keep talking about
-    // whatever the previous turns were about and treat the image as decoration.
-    const who = speaker === undefined ? config.feishu.ownerName : speaker;
-    const hint = `${who} 发来 ${images.length} 张图片，先依据图片内容回答，图片是这条消息的主体`;
-    const caption = parsed.text.length > 0 ? `${hint}\n${parsed.text}` : `${hint}\n看看这张图，告诉我重点。`;
-    return [{ type: "text" as const, text: withQuote(caption) }, ...images];
-  }
 
   const eventDispatcher = new Lark.EventDispatcher({}).register({
     "im.message.receive_v1": (data: IncomingMessage) => {

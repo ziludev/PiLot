@@ -96,7 +96,6 @@ test("no source file reaches outside src", () => {
  */
 const MAX_FILE_LINES = 1000;
 const LINE_CEILINGS: Record<string, number> = {
-  "feishu-bridge.ts": 1773,
   "feishu-card-builder.ts": 1013,
 };
 
