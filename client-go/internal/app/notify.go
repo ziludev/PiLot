@@ -252,7 +252,7 @@ func (a *App) NotificationClicked(id string) {
 	if conv == 0 {
 		return
 	}
-	a.post(event{kind: evSelect, convID: conv})
+	a.post(selectEvent{convID: conv})
 	if a.win != nil {
 		a.win.Focus()
 	}

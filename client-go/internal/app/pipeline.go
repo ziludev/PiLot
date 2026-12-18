@@ -52,7 +52,7 @@ func (a *App) refreshPipeline() {
 		reqCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		defer cancel()
 		got, err := client.Pipeline(reqCtx, conv)
-		a.post(event{kind: evPipeline, convID: conv, pipeline: got, err: err})
+		a.post(pipelineEvent{convID: conv, pipeline: got, err: err})
 	}()
 }
 
@@ -90,7 +90,7 @@ func (a *App) openJob(jobID int) {
 		reqCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		defer cancel()
 		log, err := client.JobLog(reqCtx, conv, jobID, 120)
-		a.post(event{kind: evJobLog, convID: conv, jobID: jobID, text: logText(log), logCut: logCut(log), logTail: logBodyOrErr(log, err), err: err})
+		a.post(jobLogEvent{jobID: jobID, text: logText(log), cut: logCut(log), tail: logBodyOrErr(log, err)})
 	}()
 }
 
@@ -144,7 +144,7 @@ func (a *App) pipelineWrite(action string, jobID, pipelineID int) {
 		reqCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		defer cancel()
 		got, err := client.PipelineWrite(reqCtx, conv, action, jobID, pipelineID)
-		a.post(event{kind: evPipelineWrite, convID: conv, text: writeStatus(got, err), err: err})
+		a.post(pipelineWriteEvent{text: writeStatus(got, err)})
 	}()
 }
 

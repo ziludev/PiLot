@@ -87,8 +87,9 @@ func TestBaseIsNamedButNotOffered(t *testing.T) {
 	}
 	select {
 	case ev := <-a.inbox:
-		if ev.kind == evChanges || ev.kind == evGit {
-			t.Fatalf("clicking the chip asked the bridge for %v", ev.kind)
+		switch ev.(type) {
+		case changesEvent, gitEvent:
+			t.Fatalf("clicking the chip asked the bridge for %T", ev)
 		}
 	case <-time.After(60 * time.Millisecond):
 	}

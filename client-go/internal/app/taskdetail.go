@@ -86,7 +86,7 @@ func (a *App) loadTaskDetail(id int) {
 		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
 		defer cancel()
 		task, err := a.api.Task(ctx, id)
-		a.post(event{kind: evTaskDetail, taskID: id, seq: seq, task: &task, err: err})
+		a.post(taskDetailEvent{taskID: id, seq: seq, task: &task, err: err})
 	}()
 	// The steps come from the store, not from the task record, and they are a
 	// transcript's worth of rows: a slow one must not hold up the header.
@@ -94,7 +94,7 @@ func (a *App) loadTaskDetail(id int) {
 		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
 		defer cancel()
 		stages, err := a.api.TaskLog(ctx, id)
-		a.post(event{kind: evTaskLog, taskID: id, seq: seq, stages: stages, err: err})
+		a.post(taskLogEvent{taskID: id, seq: seq, stages: stages, err: err})
 	}()
 }
 
@@ -142,7 +142,7 @@ func (a *App) stopTask(id int, closing bool) {
 		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
 		defer cancel()
 		err := a.api.CancelTask(ctx, id)
-		a.post(event{kind: evTaskStop, taskID: id, seq: seq, closing: closing, err: err})
+		a.post(taskStopEvent{taskID: id, seq: seq, closing: closing, err: err})
 	}()
 	a.invalidate()
 }
@@ -168,7 +168,7 @@ func (a *App) applyTaskStop(id, seq int, closing bool, err error) {
 	if closing {
 		notice = i18n.T("taskCloseRequested")
 	}
-	a.post(event{kind: evNotice, notice: notice})
+	a.post(noticeEvent{notice: notice})
 	a.loadTaskDetail(id)
 	a.invalidate()
 }
@@ -326,7 +326,7 @@ func (a *App) submitReschedule() {
 		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
 		defer cancel()
 		id, err := a.api.RescheduleTask(ctx, task.ID, line)
-		a.post(event{kind: evTaskReschedule, taskID: task.ID, seq: seq, newID: id, err: err})
+		a.post(taskRescheduleEvent{taskID: task.ID, seq: seq, newID: id, err: err})
 	}()
 	a.invalidate()
 }
@@ -344,7 +344,7 @@ func (a *App) applyTaskReschedule(id, seq, newID int, err error) {
 		a.invalidate()
 		return
 	}
-	a.post(event{kind: evNotice, notice: i18n.T("taskRescheduled")})
+	a.post(noticeEvent{notice: i18n.T("taskRescheduled")})
 	a.detail = taskDetailPanel{id: newID, seq: seq + 1, busy: true, scroll: ui.NewScrollState()}
 	a.openModal(modalTaskDetail)
 	a.loadTaskDetail(newID)
@@ -496,10 +496,10 @@ func (a *App) cancelTaskOffRail(id int) {
 		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
 		defer cancel()
 		if err := a.api.CancelTask(ctx, id); err != nil {
-			a.post(event{kind: evNotice, notice: i18n.T("taskCloseFailed") + ": " + err.Error()})
+			a.post(noticeEvent{notice: i18n.T("taskCloseFailed") + ": " + err.Error()})
 			return
 		}
-		a.post(event{kind: evNotice, notice: i18n.T("taskCloseRequested")})
+		a.post(noticeEvent{notice: i18n.T("taskCloseRequested")})
 	}()
 }
 

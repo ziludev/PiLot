@@ -59,7 +59,7 @@ func (a *App) loadUsage() {
 		ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
 		defer cancel()
 		days, err := a.api.UsageCalendar(ctx, usageDays)
-		a.post(event{kind: evUsage, seq: seq, usage: days, err: err})
+		a.post(usageEvent{seq: seq, usage: days, err: err})
 	}()
 }
 

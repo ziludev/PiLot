@@ -48,10 +48,10 @@ func (a *App) zoomImage(img imageRef) {
 	go func() {
 		bitmap, err := ui.DecodeBitmapScaled(data, zoomEdge)
 		if err != nil {
-			a.post(event{kind: evZoom, err: err})
+			a.post(zoomEvent{err: err})
 			return
 		}
-		a.post(event{kind: evZoom, zoom: bitmap})
+		a.post(zoomEvent{zoom: bitmap})
 	}()
 }
 

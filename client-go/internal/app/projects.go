@@ -66,7 +66,7 @@ func (a *App) loadProjects() {
 		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
 		defer cancel()
 		items, err := a.api.Projects(ctx)
-		a.post(event{kind: evProjects, seq: seq, projects: items, err: err})
+		a.post(projectsEvent{seq: seq, projects: items, err: err})
 	}()
 }
 
@@ -102,7 +102,7 @@ func (a *App) addProject() {
 		defer cancel()
 		out, err := a.api.AddProject(ctx, path)
 		text, bad := projectAdded(out, path, err)
-		a.post(event{kind: evProjectAdd, text: text, writeBad: bad, path: path})
+		a.post(projectAddEvent{text: text, bad: bad, path: path})
 	}()
 }
 
@@ -155,7 +155,7 @@ func (a *App) removeProject(p protocol.Project) {
 		defer cancel()
 		out, err := a.api.RemoveProject(ctx, p.ID)
 		text, bad := projectRemoved(p, out, err)
-		a.post(event{kind: evProjectRemove, text: text, writeBad: bad})
+		a.post(projectRemoveEvent{text: text, bad: bad})
 	}()
 }
 

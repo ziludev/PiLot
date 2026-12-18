@@ -90,7 +90,7 @@ func (a *App) loadMemory() {
 		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
 		defer cancel()
 		memory, err := a.api.Memory(ctx, conv)
-		a.post(event{kind: evMemory, convID: conv, seq: gen, memory: memory, err: err})
+		a.post(memoryEvent{convID: conv, seq: gen, memory: memory, err: err})
 	}()
 }
 
@@ -124,7 +124,7 @@ func (a *App) curateMemory() {
 		ctx, cancel := context.WithTimeout(a.ctx, 3*time.Minute)
 		defer cancel()
 		curation, err := a.api.CurateMemory(ctx, memHours)
-		a.post(event{kind: evCurate, curation: curation, err: err})
+		a.post(curateEvent{curation: curation, err: err})
 	}()
 }
 
@@ -169,7 +169,7 @@ func (a *App) saveMemory() {
 		ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
 		defer cancel()
 		applied, err := a.api.ApplyMemory(ctx, kept)
-		a.post(event{kind: evMemorySaved, applied: applied, err: err})
+		a.post(memorySavedEvent{applied: applied, err: err})
 	}()
 }
 

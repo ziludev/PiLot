@@ -224,7 +224,7 @@ func TestRunningFromLiveDoc(t *testing.T) {
 func TestEventReachesTheNextFrame(t *testing.T) {
 	i18n.Set(i18n.EN)
 	a := fixtureApp(t, false)
-	a.post(event{kind: evNotice, notice: "bridge said no"})
+	a.post(noticeEvent{notice: "bridge said no"})
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
 	if !tt.HasText("bridge said no") {

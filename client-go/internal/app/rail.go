@@ -519,11 +519,11 @@ func (a *App) railChatMenu(t theme.Tokens, conv protocol.Surface, at time.Time) 
 		}
 		m.Item(pinLabel).OnClick(func() {
 			a.menuSignal("chat/" + itoa(conv.ConversationID)).Set(false)
-			a.post(event{kind: evPinChat, convID: conv.ConversationID, archived: !pinned})
+			a.post(pinChatEvent{convID: conv.ConversationID, pinned: !pinned})
 		})
 		m.Item(i18n.T("rename")).OnClick(func() {
 			a.menuSignal("chat/" + itoa(conv.ConversationID)).Set(false)
-			a.post(event{kind: evRenameChat, convID: conv.ConversationID})
+			a.post(renameChatEvent{convID: conv.ConversationID})
 		})
 		label := i18n.T("archive")
 		if archived {
@@ -531,7 +531,7 @@ func (a *App) railChatMenu(t theme.Tokens, conv protocol.Surface, at time.Time) 
 		}
 		m.Item(label).OnClick(func() {
 			a.menuSignal("chat/" + itoa(conv.ConversationID)).Set(false)
-			a.post(event{kind: evArchiveChat, convID: conv.ConversationID, archived: !archived})
+			a.post(archiveChatEvent{convID: conv.ConversationID, archived: !archived})
 		})
 	}, ui.PopoverMenuButtonOptions{
 		Open:      a.menuSignal("chat/" + itoa(conv.ConversationID)),

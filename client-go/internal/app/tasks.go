@@ -177,7 +177,7 @@ func (a *App) railTaskMenu(t theme.Tokens, task protocol.Task) {
 			// A menu build must not write: the click queues, the frame after it
 			// is where the bridge hears about it.
 			a.menuSignal("task/" + itoa(id)).Set(false)
-			a.post(event{kind: evTaskCancel, taskID: id})
+			a.post(taskCancelEvent{taskID: id})
 		})
 	}, ui.PopoverMenuButtonOptions{
 		Open:      a.menuSignal("task/" + itoa(id)),

@@ -33,7 +33,7 @@ func (a *App) loadStages(convID int) {
 		ctx, cancel := context.WithTimeout(a.ctx, stageTimeout)
 		defer cancel()
 		got, err := client.Stages(ctx, convID)
-		a.post(event{kind: evStages, convID: convID, stageReport: got, err: err})
+		a.post(stagesEvent{convID: convID, stages: got, err: err})
 	}()
 }
 

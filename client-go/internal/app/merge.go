@@ -33,7 +33,7 @@ func (a *App) refreshMerge() {
 		ctx, cancel := context.WithTimeout(a.ctx, 45*time.Second)
 		defer cancel()
 		out, err := a.api.MergeRequestOf(ctx, conv)
-		a.post(event{kind: evMerge, convID: conv, merge: &out, err: err})
+		a.post(mergeEvent{convID: conv, merge: &out, err: err})
 	}()
 }
 
@@ -83,7 +83,7 @@ func (a *App) createMR() {
 		ctx, cancel := context.WithTimeout(a.ctx, 120*time.Second)
 		defer cancel()
 		out, err := a.api.CreateMergeRequest(ctx, conv, title, "", draft)
-		a.post(event{kind: evMergeWrite, convID: conv, mergeWrite: &out, err: err})
+		a.post(mergeWriteEvent{convID: conv, mergeWrite: &out, err: err})
 	}()
 }
 
@@ -101,7 +101,7 @@ func (a *App) mergeMR(iid int) {
 		ctx, cancel := context.WithTimeout(a.ctx, 180*time.Second)
 		defer cancel()
 		out, err := a.api.MergeMergeRequest(ctx, conv, iid, squash, true)
-		a.post(event{kind: evMergeWrite, convID: conv, mergeWrite: &out, err: err})
+		a.post(mergeWriteEvent{convID: conv, mergeWrite: &out, err: err})
 	}()
 }
 

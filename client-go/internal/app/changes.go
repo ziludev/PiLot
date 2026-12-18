@@ -174,7 +174,7 @@ func (a *App) refreshChanges() {
 		ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
 		defer cancel()
 		changes, err := a.api.Changes(ctx, conv)
-		a.post(event{kind: evChanges, convID: conv, gen: gen, changes: changes, err: err})
+		a.post(changesEvent{convID: conv, gen: gen, changes: changes, err: err})
 	}()
 	if a.changes.gitConv != conv {
 		a.changes.gitConv = conv
@@ -182,7 +182,7 @@ func (a *App) refreshChanges() {
 			ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
 			defer cancel()
 			git, err := a.api.Git(ctx, conv, gitLimit)
-			a.post(event{kind: evGit, convID: conv, git: git, err: err})
+			a.post(gitEvent{convID: conv, git: git, err: err})
 		}()
 	}
 }
@@ -336,7 +336,7 @@ func (a *App) loadFileText(path string) {
 		ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
 		defer cancel()
 		file, err := a.api.File(ctx, conv, path)
-		a.post(event{kind: evFile, convID: conv, path: path, fileText: file.Content, err: err, truncated: file.Truncated})
+		a.post(fileEvent{convID: conv, path: path, content: file.Content, err: err, truncated: file.Truncated})
 	}()
 }
 

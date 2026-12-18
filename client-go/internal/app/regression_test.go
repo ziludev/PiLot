@@ -177,7 +177,7 @@ func TestThreadRevDrainsIdleToRunningOnFirstFrame(t *testing.T) {
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
 	live := protocol.LiveDoc{Run: json.RawMessage(`{"id":"run-1","state":"running"}`)}
-	a.inbox <- event{kind: evFrame, frame: &frameResult{convID: 11, frame: protocol.Frame{Value: &protocol.FrameValue{Docs: map[string]protocol.LiveDoc{"pi.live": live}}}}}
+	a.inbox <- frameEvent{frame: &frameResult{convID: 11, frame: protocol.Frame{Value: &protocol.FrameValue{Docs: map[string]protocol.LiveDoc{"pi.live": live}}}}}
 	a.threadRev.Set(a.threadRev.Get() + 1)
 	tt.Frame()
 	if len(a.thread(11).live.Run) == 0 {

@@ -52,7 +52,7 @@ func (a *App) nameBranch() {
 		reqCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		defer cancel()
 		got, err := client.SetBranchName(reqCtx, conv, name)
-		a.post(event{kind: evBranchName, convID: conv, branchName: got, err: err})
+		a.post(branchNameEvent{convID: conv, branchName: got, err: err})
 	}()
 }
 
@@ -129,7 +129,7 @@ func (a *App) refreshBranches() {
 		ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
 		defer cancel()
 		list, err := a.api.Branches(ctx, conv)
-		a.post(event{kind: evBranches, convID: conv, branches: list, err: err})
+		a.post(branchesEvent{convID: conv, branches: list, err: err})
 	}()
 }
 
@@ -146,7 +146,7 @@ func (a *App) loadWorkflow(conv int) {
 		ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
 		defer cancel()
 		got, err := a.api.Workflow(ctx, conv)
-		a.post(event{kind: evWorkflow, convID: conv, workflow: &got, err: err})
+		a.post(workflowEvent{convID: conv, workflow: &got, err: err})
 	}()
 }
 
@@ -182,7 +182,7 @@ func (a *App) saveWorkflow(key string) {
 		reqCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 		defer cancel()
 		got, err := client.SetWorkflow(reqCtx, project, map[string]any{key: value})
-		a.post(event{kind: evWorkflowSet, text: project, workflow: &got, err: err})
+		a.post(workflowSetEvent{project: project, workflow: &got, err: err})
 	}()
 }
 
@@ -248,7 +248,7 @@ func (a *App) setBaseTo(name string) {
 		ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
 		defer cancel()
 		err := a.api.SetBase(ctx, conv, name)
-		a.post(event{kind: evBranchWrite, convID: conv, text: i18n.TF("baseMoved", map[string]any{"branch": name}), err: err})
+		a.post(branchWriteEvent{convID: conv, notice: i18n.TF("baseMoved", map[string]any{"branch": name}), err: err})
 	}()
 }
 
@@ -269,7 +269,7 @@ func (a *App) createBranch() {
 		ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
 		defer cancel()
 		out, err := a.api.CreateBranch(ctx, conv, name, from)
-		a.post(event{kind: evBranchWrite, convID: conv, branchOut: &out, err: err})
+		a.post(branchWriteEvent{convID: conv, branchOut: &out, err: err})
 	}()
 }
 

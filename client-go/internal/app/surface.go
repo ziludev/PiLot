@@ -81,7 +81,7 @@ func (a *App) watchSearch() {
 		return
 	}
 	time.AfterFunc(searchDebounce, func() {
-		a.post(event{kind: evSearch, seq: seq, text: query})
+		a.post(searchEvent{seq: seq, query: query})
 	})
 }
 
@@ -106,7 +106,7 @@ func (a *App) startSearch(seq int, query string) {
 		if err != nil {
 			hits = nil
 		}
-		a.post(event{kind: evSearchDone, seq: seq, text: query, hits: hits})
+		a.post(searchDoneEvent{seq: seq, query: query, hits: hits})
 	}()
 }
 
@@ -210,7 +210,7 @@ func (a *App) writeSurface(patch api.SurfaceMeta, undo *surfaceUndo) {
 		ctx, cancel := context.WithTimeout(a.ctx, metaTimeout)
 		defer cancel()
 		if err := a.api.PatchSurface(ctx, patch); err != nil {
-			a.post(event{kind: evMetaFailed, undo: undo})
+			a.post(metaFailedEvent{undo: undo})
 		}
 	}()
 }

@@ -24,7 +24,7 @@ func (a *App) exportHTML() {
 func (a *App) exportHTMLTo(dir string) {
 	th, ok := a.threads[a.active]
 	if !ok || len(th.entries) == 0 {
-		a.post(event{kind: evNotice, notice: i18n.T("exportNothing")})
+		a.post(noticeEvent{notice: i18n.T("exportNothing")})
 		return
 	}
 	title := a.chatTitle(a.active)
@@ -32,10 +32,10 @@ func (a *App) exportHTMLTo(dir string) {
 	rows, _ := projectEntries(a.active, th.entries)
 	path, err := writeExport(dir, exportHTMLName(title, now), chatHTML(title, rows, now))
 	if err != nil {
-		a.post(event{kind: evNotice, notice: i18n.TF("exportFailed", map[string]any{"err": err.Error()})})
+		a.post(noticeEvent{notice: i18n.TF("exportFailed", map[string]any{"err": err.Error()})})
 		return
 	}
-	a.post(event{kind: evNotice, ok: true, notice: i18n.TF("exportDone", map[string]any{"path": abbreviateHome(path)})})
+	a.post(noticeEvent{ok: true, notice: i18n.TF("exportDone", map[string]any{"path": abbreviateHome(path)})})
 }
 
 // exportHTMLName is the Markdown name with the other extension: one chat, two

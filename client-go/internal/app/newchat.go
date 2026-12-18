@@ -52,7 +52,7 @@ func (a *App) createNewChat() {
 		call, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
 		convID, _, err := client.NewConversationWithBranch(call, project, branch)
-		a.post(event{kind: evNewChat, convID: convID, err: err})
+		a.post(newChatEvent{convID: convID, err: err})
 	}()
 }
 
@@ -67,7 +67,7 @@ func (a *App) applyNewChat(convID int, err error) {
 	a.closeModal(modalNewChat)
 	a.newChatPanel.branch = ""
 	a.requestRefresh()
-	a.post(event{kind: evSelect, convID: convID})
+	a.post(selectEvent{convID: convID})
 	a.invalidate()
 }
 

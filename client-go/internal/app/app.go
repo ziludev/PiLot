@@ -12,7 +12,6 @@ import (
 	"hash/fnv"
 	"sort"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -122,7 +121,7 @@ type App struct {
 	rev       *ui.Signal[int]
 	revDirty  atomic.Bool
 	isRunning atomic.Bool
-	building bool
+	building  bool
 	// builtDark is the appearance the last build baked into its styles, so a
 	// change of the system's appearance is what asks for the next one.
 	builtDark    bool
@@ -169,7 +168,7 @@ type App struct {
 
 	ctx    context.Context
 	cancel context.CancelFunc
-	inbox  chan event
+	inbox  chan appEvent
 
 	mu       sync.RWMutex
 	surfaces []protocol.Surface
@@ -439,7 +438,7 @@ func newApp(cfg Config) *App {
 		api:         api.New(cfg.BaseURL, cfg.Token),
 		ctx:         ctx,
 		cancel:      cancel,
-		inbox:       make(chan event, 256),
+		inbox:       make(chan appEvent, 256),
 		threads:     map[int]*threadStore{},
 		busy:        map[string]bool{},
 		histIndex:   -1,
@@ -519,7 +518,7 @@ func (a *App) setRailW(w float32) {
 
 // post hands one result to the frame goroutine. A full inbox means the window
 // is not drawing at all, and dropping the event is the only thing left to do.
-func (a *App) post(ev event) {
+func (a *App) post(ev appEvent) {
 	select {
 	case a.inbox <- ev:
 	default:
@@ -530,166 +529,12 @@ func (a *App) post(ev event) {
 }
 
 // postThread is post for an event that only the transcript shows.
-func (a *App) postThread(ev event) {
+func (a *App) postThread(ev appEvent) {
 	select {
 	case a.inbox <- ev:
 	default:
 	}
 	a.invalidateThread()
-}
-
-type eventKind int
-
-const (
-	evSnapshot eventKind = iota
-	evThread
-	evOlder
-	evFrame
-	evWatchDown
-	evTail
-	evNotice
-	evFiles
-	evDecided
-	evSelect
-	evProbeTails
-	evDraft
-	// The rail's two writes on a chat, and the search box's round trip: all
-	// posted from menus, dialogs and a debounce timer, applied on the frame.
-	evRenameChat
-	evArchiveChat
-	// A pin is the window's own bookkeeping, so it never leaves the machine.
-	evPinChat
-	evMetaFailed
-	evSearch
-	evSearchDone
-	// The model panel: the catalog's reply, and the write's outcome.
-	evModels
-	evModelSet
-	// The memory drawer: its three lists, a curation pass, and the write.
-	evMemory
-	evCurate
-	evMemorySaved
-	// The changes drawer: the worktree patch and the branch it sits on.
-	evChanges
-	evGit
-	// The branch tab: the ref list, and one write's outcome.
-	evBranches
-	evBranchWrite
-	// A task's detail, its stop, its close from a rail row, and the usage
-	// calendar's daily samples.
-	evTaskDetail
-	evTaskLog
-	evTaskStop
-	evTaskCancel
-	evTaskReschedule
-	evUsage
-	// A file's text, for the preview beside a patch.
-	evFile
-	// A write on the worktree: its commit, its push, its merge.
-	evWrite
-	// The projects drawer: the list, a path added, a project forgotten.
-	evProjects
-	evProjectAdd
-	evProjectRemove
-	// The projects drawer's lower half: leftover checkouts, and one adopted.
-	evStrays
-	evAdopt
-	evExtensions
-	evExtToggle
-	evWorkflow
-	evWorkflowSet
-	// The merge tab: the open request, and the answer to opening or merging one.
-	evMerge
-	evMergeWrite
-	evPipeline
-	evJobLog
-	evPipelineWrite
-	evBranchName
-	evNewChat
-	evStages
-	// A picture opened from a message, once it has decoded.
-	evZoom
-	// ⌘P's answer: the checkout whose files were read, and which opening asked.
-	evRepoFiles
-)
-
-type event struct {
-	kind eventKind
-
-	snapshot *snapshotResult
-	page     *pageResult
-	older    *olderResult
-	frame    *frameResult
-	tail     *tailResult
-	notice   string
-	ok       bool
-	text     string
-	convID   int
-	callID   string
-	images   []imageRef
-	// A menu choice carries where the chat was going; a search reply carries
-	// the hits, the query they answer, and the generation it belongs to.
-	archived bool
-	seq      int
-	gen      uint64
-	// closing marks a task stop that closes rather than interrupts: the task was
-	// asleep or waiting, and the dialog names the notice for what it did.
-	closing  bool
-	hits     []protocol.SearchHit
-	undo     *surfaceUndo
-	models   *protocol.Models
-	memory   *protocol.Memory
-	curation *protocol.Curation
-	applied  *protocol.MemoryApplied
-	changes  *protocol.Changes
-	git      *protocol.Git
-	// branches is the ref list; branchOut is what a create or a delete answered.
-	branches  *protocol.Branches
-	branchOut *api.BranchResult
-	// taskID and task are the dialog's round trip: which task was asked about,
-	// and what came back.
-	taskID int
-	task   *api.TaskDetail
-	// newID is the task a reschedule created: the bridge replaces a sleeping
-	// routine rather than moving its deadline.
-	newID int
-	// stages is the task's step list, fetched separately because it is read from
-	// the store rather than from the task's own record.
-	stages []api.TaskLogStage
-	// fileText is the preview's answer: the path it was asked for and the text.
-	path      string
-	fileText  string
-	truncated bool
-	// A write's answer: which one, whether it went well, and what to read.
-	writeKind writeKind
-	writeBad  bool
-	// projects is the drawer's catalogue; the path that asked to join it rides
-	// in path, above.
-	projects []protocol.Project
-	// worktrees is the projects drawer's leftover-checkout list.
-	worktrees []protocol.Worktree
-	// extensions is the installed set; the name a switch asked about rides in
-	// text, above.
-	extensions []protocol.Extension
-	// workflow is a workflow read or write; text carries the project it belongs to.
-	workflow *protocol.Workflow
-	// merge is the merge tab's read, and mergeWrite its write.
-	merge      *protocol.MRStatus
-	mergeWrite *protocol.MRWrite
-	// pipeline is the CI tab's read; jobID and the log fields carry a job's
-	// trace back to the row that asked for it.
-	pipeline    *protocol.Pipeline
-	branchName  *protocol.BranchName
-	stageReport *protocol.Stages
-	jobID       int
-	logCut      bool
-	logTail     string
-	usage       []api.UsageDay
-	// zoom is a decoded picture on its way to the overlay.
-	zoom *ui.Bitmap
-	// files is ⌘P's answer: the checkout's paths, relative to its root.
-	files []string
-	err   error
 }
 
 type snapshotResult struct {
@@ -818,7 +663,7 @@ func (a *App) requestRefresh() {
 			}
 		}()
 		wg.Wait()
-		a.post(event{kind: evSnapshot, snapshot: result})
+		a.post(snapshotEvent{snapshot: result})
 	}()
 }
 
@@ -834,7 +679,7 @@ func (a *App) tailLoop() {
 		case <-ticker.C:
 			// The prober reads the view-model, so it is asked for on the frame
 			// goroutine rather than run from this one.
-			a.post(event{kind: evProbeTails})
+			a.post(probeTailsEvent{})
 		}
 	}
 }
@@ -871,7 +716,7 @@ func (a *App) probeTails() {
 					page, err := a.api.ConversationTail(ctx, s.ConversationID)
 					cancel()
 					if err == nil {
-						a.post(event{kind: evTail, tail: &tailResult{convID: s.ConversationID, at: newestTime(page.Entries)}})
+						a.post(tailEvent{tail: &tailResult{convID: s.ConversationID, at: newestTime(page.Entries)}})
 					}
 				}
 			}()
@@ -932,7 +777,7 @@ func (a *App) loadThread(convID int) {
 			result.usage = conversation.Usage
 			result.hasMore = conversation.HasMore
 		}
-		a.post(event{kind: evThread, page: result})
+		a.post(threadEvent{page: result})
 	}()
 }
 
@@ -949,14 +794,14 @@ func (a *App) watch(convID int) {
 	}
 	ctx, cancel := context.WithCancel(a.ctx)
 	a.watchCancel = cancel
-	frames := a.api.WatchStatus(ctx, convID, func() { a.post(event{kind: evWatchDown, convID: convID}) })
+	frames := a.api.WatchStatus(ctx, convID, func() { a.post(watchDownEvent{convID: convID}) })
 	go func() {
 		for frame := range frames {
 			// A frame changes the transcript and nothing else: it rebuilds
 			// that region, not the rail and not the field being typed in.
-			a.postThread(event{kind: evFrame, frame: &frameResult{convID: convID, frame: frame}})
+			a.postThread(frameEvent{frame: &frameResult{convID: convID, frame: frame}})
 		}
-		a.post(event{kind: evWatchDown, convID: convID})
+		a.post(watchDownEvent{convID: convID})
 	}()
 }
 
@@ -972,131 +817,8 @@ func (a *App) drain() {
 	}
 }
 
-func (a *App) apply(ev event) {
-	switch ev.kind {
-	case evSnapshot:
-		a.applySnapshot(ev.snapshot)
-	case evThread:
-		a.applyPage(ev.page)
-	case evOlder:
-		a.applyOlder(ev.older)
-	case evFrame:
-		a.applyFrame(ev.frame)
-	case evWatchDown:
-		if ev.convID == a.active {
-			a.wsLive = false
-			a.loadThread(ev.convID)
-		}
-	case evTail:
-		a.applyTail(ev.tail)
-	case evNotice:
-		a.notice = ev.notice
-		a.noticeOK = ev.ok
-	case evFiles:
-		a.addImages(ev.images)
-	case evDraft:
-		// Appended rather than replacing: a file dropped on a half-written
-		// message is one more thing to say, not a reason to lose the first.
-		switch {
-		case strings.TrimSpace(a.draft) == "":
-			a.draft = ev.text
-		default:
-			a.draft = a.draft + "\n\n" + ev.text
-		}
-		a.histIndex = len(a.history)
-	case evDecided:
-		delete(a.busy, ev.callID)
-	case evSelect:
-		a.selectConversation(ev.convID)
-	case evProbeTails:
-		a.probeTails()
-	case evRenameChat:
-		a.openRename(ev.convID)
-	case evArchiveChat:
-		a.setArchived(ev.convID, ev.archived)
-	case evPinChat:
-		a.prefs.pinChat(ev.convID, ev.archived)
-		savePrefs(a.prefs)
-		a.invalidate()
-	case evMetaFailed:
-		a.undoSurface(ev.undo)
-	case evSearch:
-		a.startSearch(ev.seq, ev.text)
-	case evSearchDone:
-		a.applySearch(ev.seq, ev.text, ev.hits)
-	case evModels:
-		a.applyModels(ev.models, ev.err)
-	case evModelSet:
-		a.applyModelSet(ev.convID, ev.err)
-	case evMemory:
-		a.applyMemory(ev.convID, ev.seq, ev.memory, ev.err)
-	case evCurate:
-		a.applyCuration(ev.curation, ev.err)
-	case evMemorySaved:
-		a.applyMemorySaved(ev.applied, ev.err)
-	case evChanges:
-		a.applyChangesAt(ev.convID, ev.gen, ev.changes, ev.err)
-	case evGit:
-		a.applyGit(ev.convID, ev.git, ev.err)
-	case evBranches:
-		a.applyBranches(ev.convID, ev.branches, ev.err)
-	case evBranchWrite:
-		a.applyBranchWrite(ev.convID, ev.text, ev.branchOut, ev.err)
-	case evTaskDetail:
-		a.applyTaskDetail(ev.taskID, ev.seq, ev.task, ev.err)
-	case evTaskLog:
-		a.applyTaskLog(ev.taskID, ev.seq, ev.stages, ev.err)
-	case evTaskStop:
-		a.applyTaskStop(ev.taskID, ev.seq, ev.closing, ev.err)
-	case evTaskCancel:
-		a.cancelTaskOffRail(ev.taskID)
-	case evTaskReschedule:
-		a.applyTaskReschedule(ev.taskID, ev.seq, ev.newID, ev.err)
-	case evUsage:
-		a.applyUsage(ev.seq, ev.usage, ev.err)
-	case evZoom:
-		a.applyZoom(ev.zoom, ev.err)
-	case evFile:
-		a.applyFileText(ev.convID, ev.path, ev.fileText, ev.truncated, ev.err)
-	case evWrite:
-		a.applyWrite(ev.convID, ev.writeKind, ev.text, ev.writeBad)
-	case evRepoFiles:
-		a.applyRepoFiles(ev.convID, ev.seq, ev.path, ev.files, ev.err)
-	case evProjects:
-		a.applyProjects(ev.seq, ev.projects, ev.err)
-	case evStrays:
-		a.applyStrays(ev.seq, ev.text, ev.worktrees, ev.err)
-	case evAdopt:
-		a.applyAdopt(ev.path, ev.convID, ev.err)
-	case evExtensions:
-		a.applyExtensions(ev.seq, ev.convID, ev.extensions, ev.err)
-	case evExtToggle:
-		a.applyExtToggle(ev.convID, ev.text, ev.extensions, ev.err)
-	case evWorkflow:
-		a.applyWorkflow(ev.convID, ev.workflow, ev.err)
-	case evWorkflowSet:
-		a.applyWorkflowSet(ev.text, ev.workflow, ev.err)
-	case evMerge:
-		a.applyMerge(ev.convID, ev.merge, ev.err)
-	case evMergeWrite:
-		a.applyMergeWrite(ev.convID, ev.mergeWrite, ev.err)
-	case evPipeline:
-		a.applyPipeline(ev.convID, ev.pipeline, ev.err)
-	case evJobLog:
-		a.applyJobLog(ev.jobID, ev.text, ev.logCut, ev.logTail)
-	case evPipelineWrite:
-		a.applyPipelineWrite(ev.text)
-	case evBranchName:
-		a.applyBranchName(ev.convID, ev.branchName, ev.err)
-	case evNewChat:
-		a.applyNewChat(ev.convID, ev.err)
-	case evStages:
-		a.applyStages(ev.convID, ev.stageReport, ev.err)
-	case evProjectAdd:
-		a.applyProjectAdd(ev.path, ev.text, ev.writeBad)
-	case evProjectRemove:
-		a.applyProjectRemove(ev.text, ev.writeBad)
-	}
+func (a *App) apply(ev appEvent) {
+	ev.apply(a)
 	a.isRunning.Store(a.running())
 }
 
@@ -1669,7 +1391,7 @@ func (a *App) readOlder(convID int, prefetch bool) {
 			result.entries = page.Entries
 			result.hasMore = page.HasMore
 		}
-		a.post(event{kind: evOlder, older: result})
+		a.post(olderEvent{older: result})
 	}()
 }
 

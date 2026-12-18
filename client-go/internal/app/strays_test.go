@@ -79,11 +79,9 @@ func straysFixture(t *testing.T, adopt string) (*App, *strayBridge) {
 		}
 		select {
 		case ev := <-a.inbox:
-			switch ev.kind {
-			case evProjects:
-				a.applyProjects(ev.seq, ev.projects, ev.err)
-			case evStrays:
-				a.applyStrays(ev.seq, ev.text, ev.worktrees, ev.err)
+			switch ev.(type) {
+			case projectsEvent, straysEvent:
+				ev.apply(a)
 			}
 		case <-time.After(10 * time.Millisecond):
 		}
@@ -121,8 +119,8 @@ func TestAdoptSendsTheDirectory(t *testing.T) {
 	for i := 0; i < 200 && bridge.adoptedDir() == ""; i++ {
 		select {
 		case ev := <-a.inbox:
-			if ev.kind == evAdopt {
-				a.applyAdopt(ev.path, ev.convID, ev.err)
+			if _, ok := ev.(adoptEvent); ok {
+				ev.apply(a)
 			}
 		case <-time.After(10 * time.Millisecond):
 		}

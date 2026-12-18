@@ -53,7 +53,7 @@ func (a *App) sendText(convID int, text string, images []imageRef) {
 		ctx, cancel := context.WithTimeout(a.ctx, 30*time.Second)
 		defer cancel()
 		if err := a.api.Submit(ctx, request); err != nil {
-			a.post(event{kind: evNotice, notice: i18n.T("sendFailed") + " · " + err.Error()})
+			a.post(noticeEvent{notice: i18n.T("sendFailed") + " · " + err.Error()})
 			return
 		}
 		a.loadThread(convID)
@@ -73,11 +73,11 @@ func (a *App) abort() {
 		defer cancel()
 		outcome, err := a.api.Abort(ctx, convID, true)
 		if err != nil {
-			a.post(event{kind: evNotice, notice: i18n.T("stopFailed") + " · " + err.Error()})
+			a.post(noticeEvent{notice: i18n.T("stopFailed") + " · " + err.Error()})
 			return
 		}
 		if outcome.Cancelled > 0 {
-			a.post(event{kind: evNotice, notice: i18n.TF("stopCleared", map[string]any{"n": outcome.Cancelled})})
+			a.post(noticeEvent{notice: i18n.TF("stopCleared", map[string]any{"n": outcome.Cancelled})})
 		}
 	}()
 }
@@ -113,9 +113,9 @@ func (a *App) decideWith(callID string, approved, session, all bool) {
 		defer cancel()
 		err := a.api.DecideApproval(ctx, api.ApprovalDecision{CallID: callID, Approved: approved, Session: session, All: all})
 		if err != nil {
-			a.post(event{kind: evNotice, notice: i18n.T("approvalFailed") + " · " + err.Error()})
+			a.post(noticeEvent{notice: i18n.T("approvalFailed") + " · " + err.Error()})
 		}
-		a.post(event{kind: evDecided, callID: callID})
+		a.post(decidedEvent{callID: callID})
 		a.requestRefresh()
 	}()
 }
@@ -132,10 +132,10 @@ func (a *App) newChatIn(projectID string) {
 		defer cancel()
 		convID, _, err := a.api.NewConversation(ctx, projectID)
 		if err != nil {
-			a.post(event{kind: evNotice, notice: i18n.T("sendFailed") + " · " + err.Error()})
+			a.post(noticeEvent{notice: i18n.T("sendFailed") + " · " + err.Error()})
 			return
 		}
-		a.post(event{kind: evSelect, convID: convID})
+		a.post(selectEvent{convID: convID})
 		a.requestRefresh()
 	}()
 }
@@ -165,7 +165,7 @@ func (a *App) attachImages() {
 			}
 		}
 		if len(images) > 0 {
-			a.post(event{kind: evFiles, images: images})
+			a.post(filesEvent{images: images})
 		}
 		a.putPaths(pointed)
 	}()
@@ -176,7 +176,7 @@ func (a *App) attachImages() {
 func (a *App) attachPath(path string) {
 	go func() {
 		if img, ok := readImage(path); ok {
-			a.post(event{kind: evFiles, images: []imageRef{img}})
+			a.post(filesEvent{images: []imageRef{img}})
 			return
 		}
 		if !a.inlineText(path) {
@@ -205,8 +205,8 @@ func (a *App) putPaths(paths []string) {
 		}
 		lines = append(lines, abs)
 	}
-	a.post(event{kind: evDraft, text: strings.Join(lines, "\n")})
-	a.post(event{kind: evNotice, ok: true, notice: i18n.TF("pathDropped", map[string]any{"n": len(lines)})})
+	a.post(draftEvent{text: strings.Join(lines, "\n")})
+	a.post(noticeEvent{ok: true, notice: i18n.TF("pathDropped", map[string]any{"n": len(lines)})})
 }
 
 // imageExts and textExts are what the window can take. An image travels as an
@@ -236,7 +236,7 @@ func (a *App) inlineText(path string) bool {
 		return false
 	}
 	quoted := "```" + ext + "\n" + string(data) + "\n```"
-	a.post(event{kind: evDraft, text: quoted})
+	a.post(draftEvent{text: quoted})
 	return true
 }
 
@@ -276,7 +276,7 @@ func (a *App) addImages(images []imageRef) {
 func (a *App) restartAgent() {
 	go func() {
 		if out := bridge.Agentctl("restart"); strings.Contains(out, "error") {
-			a.post(event{kind: evNotice, notice: out})
+			a.post(noticeEvent{notice: out})
 		}
 	}()
 }
@@ -378,11 +378,11 @@ func (a *App) setRailGroup(group string) {
 func (a *App) toggleRailGroup() {
 	if a.prefs.groupByProject() {
 		a.setRailGroup("")
-		a.post(event{kind: evNotice, notice: i18n.T("railGroupKindDone"), ok: true})
+		a.post(noticeEvent{notice: i18n.T("railGroupKindDone"), ok: true})
 		return
 	}
 	a.setRailGroup(groupProject)
-	a.post(event{kind: evNotice, notice: i18n.T("railGroupProjectDone"), ok: true})
+	a.post(noticeEvent{notice: i18n.T("railGroupProjectDone"), ok: true})
 }
 
 // retryTurn sends the words that started the failed turn again: the error row

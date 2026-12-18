@@ -53,7 +53,7 @@ func (a *App) worktreePath() (string, error) {
 func (a *App) Reveal() {
 	path, err := a.worktreePath()
 	if err != nil {
-		a.post(event{kind: evNotice, notice: err.Error()})
+		a.post(noticeEvent{notice: err.Error()})
 		return
 	}
 	a.openPath([]string{}, path)
@@ -66,7 +66,7 @@ func (a *App) Reveal() {
 func (a *App) OpenInEditor() {
 	path, err := a.worktreePath()
 	if err != nil {
-		a.post(event{kind: evNotice, notice: err.Error()})
+		a.post(noticeEvent{notice: err.Error()})
 		return
 	}
 	a.openPath(a.editorArgs(), path)
@@ -102,7 +102,7 @@ func (a *App) openPath(args []string, path string) {
 	go func() {
 		cmd := exec.Command("open", append(args, path)...)
 		if out, err := cmd.CombinedOutput(); err != nil {
-			a.post(event{kind: evNotice, notice: strings.TrimSpace(string(out))})
+			a.post(noticeEvent{notice: strings.TrimSpace(string(out))})
 		}
 	}()
 }

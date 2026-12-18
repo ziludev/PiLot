@@ -312,7 +312,7 @@ func (a *App) openModelPicker() {
 		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
 		defer cancel()
 		list, err := a.api.Models(ctx)
-		a.post(event{kind: evModels, models: list, err: err})
+		a.post(modelsEvent{models: list, err: err})
 	}()
 }
 
@@ -355,7 +355,7 @@ func (a *App) setModel(provider, id, level string) {
 		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
 		defer cancel()
 		err := a.api.SetModel(ctx, conv, ref, level)
-		a.post(event{kind: evModelSet, convID: conv, err: err})
+		a.post(modelSetEvent{convID: conv, err: err})
 	}()
 }
 
@@ -658,7 +658,7 @@ func (a *App) applyModelSet(convID int, err error) {
 	if errors.As(err, &refused) && refused.Reason != "" {
 		notice += " · " + refused.Reason
 	}
-	a.post(event{kind: evNotice, notice: notice})
+	a.post(noticeEvent{notice: notice})
 	if convID == a.active {
 		a.loadThread(convID)
 	}

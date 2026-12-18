@@ -95,7 +95,7 @@ func (a *App) confirmWrite() {
 		ctx, cancel := context.WithTimeout(a.ctx, 150*time.Second)
 		defer cancel()
 		text, bad := a.runWrite(ctx, conv, kind, message)
-		a.post(event{kind: evWrite, convID: conv, writeKind: kind, text: text, writeBad: bad})
+		a.post(writeEvent{convID: conv, kind: kind, text: text, bad: bad})
 	}()
 	a.invalidate()
 }

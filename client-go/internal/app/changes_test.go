@@ -212,8 +212,8 @@ func TestWholeFileShowsTheFile(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	for len(a.inbox) > 0 {
 		ev := <-a.inbox
-		if ev.kind == evFile {
-			a.applyFileText(ev.convID, ev.path, ev.fileText, ev.truncated, ev.err)
+		if _, ok := ev.(fileEvent); ok {
+			ev.apply(a)
 		}
 	}
 	if len(a.changes.text) != 3 {

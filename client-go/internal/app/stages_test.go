@@ -159,7 +159,7 @@ func TestStagesFollowTheBranch(t *testing.T) {
 	th := a.thread(11)
 	th.live.Run = []byte(`{"runId":"r1"}`)
 	// A turn ends: the same chat comes back with no run in it.
-	a.post(event{kind: evFrame, frame: &frameResult{
+	a.post(frameEvent{frame: &frameResult{
 		convID: 11,
 		frame: protocol.Frame{Value: &protocol.FrameValue{
 			Docs: map[string]protocol.LiveDoc{"pi.live": {Run: nil}},

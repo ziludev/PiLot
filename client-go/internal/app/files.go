@@ -72,7 +72,7 @@ func (a *App) loadRepoFiles() {
 	}
 	go func() {
 		root, files, err := a.readRepoFilesFor(convID, cached)
-		a.post(event{kind: evRepoFiles, convID: convID, seq: seq, files: files, path: root, err: err})
+		a.post(repoFilesEvent{convID: convID, seq: seq, files: files, root: root, err: err})
 	}()
 }
 

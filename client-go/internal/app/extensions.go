@@ -54,7 +54,7 @@ func (a *App) loadExtensions() {
 		ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
 		defer cancel()
 		rows, err := a.api.Extensions(ctx, conv)
-		a.post(event{kind: evExtensions, seq: seq, convID: conv, extensions: rows, err: err})
+		a.post(extensionsEvent{seq: seq, convID: conv, extensions: rows, err: err})
 	}()
 }
 
@@ -86,7 +86,7 @@ func (a *App) toggleExtension(row protocol.Extension) {
 		ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
 		defer cancel()
 		rows, err := a.api.SetExtension(ctx, conv, row.Name, !row.Enabled)
-		a.post(event{kind: evExtToggle, convID: conv, text: row.Name, extensions: rows, err: err})
+		a.post(extToggleEvent{convID: conv, name: row.Name, extensions: rows, err: err})
 	}()
 }
 

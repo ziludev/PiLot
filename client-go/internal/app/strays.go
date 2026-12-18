@@ -44,7 +44,7 @@ func (a *App) loadStrays() {
 		ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
 		defer cancel()
 		rows, err := a.api.Worktrees(ctx, project)
-		a.post(event{kind: evStrays, seq: seq, text: project, worktrees: rows, err: err})
+		a.post(straysEvent{seq: seq, project: project, worktrees: rows, err: err})
 	}()
 }
 
@@ -76,7 +76,7 @@ func (a *App) adoptStray(row protocol.Worktree) {
 		ctx, cancel := context.WithTimeout(a.ctx, 40*time.Second)
 		defer cancel()
 		out, err := a.api.AdoptWorktree(ctx, project, row.Dir)
-		a.post(event{kind: evAdopt, path: row.Dir, convID: out.ConversationID, err: err})
+		a.post(adoptEvent{path: row.Dir, convID: out.ConversationID, err: err})
 	}()
 }
 
@@ -92,7 +92,7 @@ func (a *App) applyAdopt(dir string, convID int, err error) {
 	// window learns about it the same way it learns about any other: a refresh,
 	// then the selection it was asked to make.
 	a.requestRefresh()
-	a.post(event{kind: evSelect, convID: convID})
+	a.post(selectEvent{convID: convID})
 	a.loadStrays()
 	a.invalidate()
 }

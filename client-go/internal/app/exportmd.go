@@ -22,7 +22,7 @@ func (a *App) exportMarkdown() {
 func (a *App) exportTo(dir string) {
 	th, ok := a.threads[a.active]
 	if !ok || len(th.entries) == 0 {
-		a.post(event{kind: evNotice, notice: i18n.T("exportNothing")})
+		a.post(noticeEvent{notice: i18n.T("exportNothing")})
 		return
 	}
 	title := a.chatTitle(a.active)
@@ -31,10 +31,10 @@ func (a *App) exportTo(dir string) {
 	body := chatMarkdown(title, rows, now)
 	path, err := writeExport(dir, exportName(title, now), body)
 	if err != nil {
-		a.post(event{kind: evNotice, notice: i18n.TF("exportFailed", map[string]any{"err": err.Error()})})
+		a.post(noticeEvent{notice: i18n.TF("exportFailed", map[string]any{"err": err.Error()})})
 		return
 	}
-	a.post(event{kind: evNotice, ok: true, notice: i18n.TF("exportDone", map[string]any{"path": abbreviateHome(path)})})
+	a.post(noticeEvent{ok: true, notice: i18n.TF("exportDone", map[string]any{"path": abbreviateHome(path)})})
 }
 
 // exportDir is where the file lands: the place every other download goes, with

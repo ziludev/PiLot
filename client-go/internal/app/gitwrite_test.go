@@ -79,8 +79,8 @@ func drainWrites(t *testing.T, a *App) {
 		}
 		select {
 		case ev := <-a.inbox:
-			if ev.kind == evWrite {
-				a.applyWrite(ev.convID, ev.writeKind, ev.text, ev.writeBad)
+			if _, ok := ev.(writeEvent); ok {
+				ev.apply(a)
 			}
 		case <-time.After(10 * time.Millisecond):
 		}
