@@ -56,6 +56,21 @@ type memoryPanel struct {
 	saved      string
 }
 
+// resetForConversation invalidates any in-flight memory read for the previous
+// chat and clears its notes so switching conversations never leaks chat memory.
+func (m *memoryPanel) resetForConversation(convID int) {
+	m.gen++
+	m.chatID = convID
+	m.loading = false
+	m.failed = ""
+	m.notes = [3][]protocol.Note{}
+	m.saved = ""
+	m.suggesting = false
+	m.sugg = nil
+	m.picked = nil
+	m.err = ""
+}
+
 // memTabKeys are the drawer's tabs in the order the bridge scopes them.
 var memTabKeys = [3]string{"memGlobal", "memWork", "memChat"}
 

@@ -1,0 +1,551 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"hash/fnv"
+	"strconv"
+	"sync"
+	"time"
+
+	"pilot/internal/i18n"
+	"pilot/internal/protocol"
+)
+
+type snapshotResult struct {
+	state     *protocol.State
+	tasks     []protocol.Task
+	pending   []protocol.PendingApproval
+	queued    map[int]int
+	running   map[int]bool
+	ok        bool
+	tasksOK   bool
+	pendingOK bool
+	err       error
+}
+
+type pageResult struct {
+	convID  int
+	entries []protocol.Entry
+	// model and thinking belong to the chat, not the window: the picker in the
+	// composer draws them, and this page is where the bridge states them.
+	model    *protocol.ModelRef
+	thinking string
+	usage    *protocol.Usage
+	hasMore  bool
+	err      error
+}
+
+type frameResult struct {
+	convID int
+	frame  protocol.Frame
+}
+
+type tailResult struct {
+	convID int
+	at     time.Time
+}
+
+// reconcileLoop is the five-second safety net: it re-reads the rail's snapshot
+// whether or not the socket is healthy, and reloads the open chat while the
+// socket is not carrying it.
+func (a *App) reconcileLoop() {
+	a.requestRefresh()
+	ticker := time.NewTicker(5 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-a.ctx.Done():
+			return
+		case <-ticker.C:
+			a.requestRefresh()
+		}
+	}
+}
+
+// elapsedLoop is the one-second heartbeat behind the running turn's clock: a
+// five-second refresh is fine for the rail, but a stopwatch that jumps by fives
+// is not a stopwatch.
+func (a *App) elapsedLoop() {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-a.ctx.Done():
+			return
+		case <-ticker.C:
+			// Only the frame goroutine writes isRunning, so this load is race-free.
+			if a.isRunning.Load() {
+				a.invalidate()
+			}
+		}
+	}
+}
+
+// requestRefresh reads the snapshot in parallel, one round at a time.
+func (a *App) requestRefresh() {
+	if !a.refreshBusy.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		defer a.refreshBusy.Store(false)
+		ctx, cancel := context.WithTimeout(a.ctx, 8*time.Second)
+		defer cancel()
+		result := &snapshotResult{}
+		var wg sync.WaitGroup
+		wg.Add(4)
+		go func() {
+			defer wg.Done()
+			state, err := a.api.State(ctx)
+			if err != nil {
+				result.err = err
+				return
+			}
+			result.state, result.ok = state, true
+		}()
+		go func() {
+			defer wg.Done()
+			tasks, err := a.api.Tasks(ctx)
+			if err == nil {
+				result.tasks, result.tasksOK = tasks, true
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			pending, err := a.api.Approvals(ctx)
+			if err == nil {
+				result.pending, result.pendingOK = pending, true
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			health, err := a.api.Health(ctx)
+			if err == nil {
+				queued := make(map[int]int, len(health.Queued))
+				for id, count := range health.Queued {
+					if conversation, err := strconv.Atoi(id); err == nil && conversation > 0 {
+						queued[conversation] = count
+					}
+				}
+				result.queued = queued
+				running := make(map[int]bool, len(health.RunningNow))
+				for id, on := range health.RunningNow {
+					if conversation, err := strconv.Atoi(id); err == nil && conversation > 0 && on {
+						running[conversation] = true
+					}
+				}
+				result.running = running
+			}
+		}()
+		wg.Wait()
+		a.post(snapshotEvent{snapshot: result})
+	}()
+}
+
+// tailLoop re-probes every chat's newest entry once a minute, so the rail's
+// relative times stay true as the window sits open.
+func (a *App) tailLoop() {
+	ticker := time.NewTicker(60 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-a.ctx.Done():
+			return
+		case <-ticker.C:
+			// The prober reads the view-model, so it is asked for on the frame
+			// goroutine rather than run from this one.
+			a.post(probeTailsEvent{})
+		}
+	}
+}
+
+// probeTails reads the newest entry of every chat without a known time yet, or
+// of all of them, one request every 150ms.
+func (a *App) probeTails() {
+	if !a.tailBusy.CompareAndSwap(false, true) {
+		return
+	}
+	// Snapshot on the frame goroutine before starting the worker: reading these maps
+	// from the worker raced with frame-goroutine writes.
+	known := a.tailTimes()
+	var pending []protocol.Surface
+	for _, s := range a.surfaceSnapshot() {
+		if _, ok := known[s.ConversationID]; !ok {
+			pending = append(pending, s)
+		}
+	}
+	go func() {
+		defer a.tailBusy.Store(false)
+		// A window that has never run holds no times at all, and the rail sorts
+		// by them: probing one chat every 150ms means a hundred chats take a
+		// quarter of a minute to settle, with rows hopping under the cursor the
+		// whole way. Six at a time lands the same set in about a second.
+		work := make(chan protocol.Surface)
+		var wg sync.WaitGroup
+		for range tailProbes {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for s := range work {
+					ctx, cancel := context.WithTimeout(a.ctx, 4*time.Second)
+					page, err := a.api.ConversationTail(ctx, s.ConversationID)
+					cancel()
+					if err == nil {
+						a.post(tailEvent{tail: &tailResult{convID: s.ConversationID, at: newestTime(page.Entries)}})
+					}
+				}
+			}()
+		}
+		for _, s := range pending {
+			select {
+			case <-a.ctx.Done():
+			case work <- s:
+			}
+		}
+		close(work)
+		wg.Wait()
+	}()
+}
+
+// tailProbes is how many chats' newest times are asked for at once.
+const tailProbes = 6
+
+// tailTimes is a snapshot of which chats already have a time, taken on the
+// frame goroutine so the prober does not read the view-model.
+type tailMap map[int]struct{}
+
+func (a *App) tailTimes() tailMap {
+	out := tailMap{}
+	for _, s := range a.surfaceSnapshot() {
+		if at, ok := a.vm.tails[s.ConversationID]; ok && !at.IsZero() {
+			out[s.ConversationID] = struct{}{}
+		}
+	}
+	return out
+}
+
+// loadThread reads one chat's newest page; the watch follows it.
+func (a *App) loadThread(convID int) {
+	go func() {
+		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
+		defer cancel()
+		conversation, err := a.api.Conversation(ctx, convID)
+		result := &pageResult{convID: convID, err: err}
+		if err == nil {
+			result.entries = conversation.Entries
+			result.model = conversation.Model
+			result.thinking = conversation.ThinkingLevel
+			result.usage = conversation.Usage
+			result.hasMore = conversation.HasMore
+		}
+		a.post(threadEvent{page: result})
+	}()
+}
+
+// watch keeps the active chat live until it is replaced or the app closes.
+func (a *App) watch(convID int) {
+	if a.watchCancel != nil {
+		a.watchCancel()
+		a.watchCancel = nil
+	}
+	a.watchConv = convID
+	a.wsLive = false
+	if convID == 0 {
+		return
+	}
+	ctx, cancel := context.WithCancel(a.ctx)
+	a.watchCancel = cancel
+	frames := a.api.WatchStatus(ctx, convID, func() { a.post(watchDownEvent{convID: convID}) })
+	go func() {
+		for frame := range frames {
+			// A frame changes the transcript and nothing else: it rebuilds
+			// that region, not the rail and not the field being typed in.
+			a.postThread(frameEvent{frame: &frameResult{convID: convID, frame: frame}})
+		}
+		a.post(watchDownEvent{convID: convID})
+	}()
+}
+
+func (a *App) applySnapshot(result *snapshotResult) {
+	if result.ok {
+		a.online = true
+		a.setSurfaces(result.state.Surfaces)
+		a.stamp++
+	} else {
+		a.online = false
+	}
+	if result.tasksOK {
+		a.tasks = result.tasks
+		a.stamp++
+	}
+	if result.pendingOK {
+		a.pending = result.pending
+		a.stamp++
+	}
+	if result.queued != nil {
+		a.queued = result.queued
+		a.stamp++
+	}
+	if result.running != nil {
+		a.runningConvs = result.running
+		a.stamp++
+	}
+
+	// Banners read the whole snapshot, so they come after every part of it is
+	// in: a chat whose turn ended is only knowable against both the task list
+	// and the surfaces that name it.
+	for _, al := range a.notes.observe(a.surfaceSnapshot(), a.tasks, a.pending, a.watchingChat) {
+		if !a.delivery.spend(al, a.delivery.at()) {
+			continue
+		}
+		a.banner(al)
+	}
+
+	if result.ok {
+		// The first snapshot names the chats; without this the rail would wait
+		// a minute for its times.
+		a.probeTails()
+	}
+	if a.active == 0 && a.online {
+		if surfaces := a.surfaceSnapshot(); len(surfaces) > 0 {
+			a.selectConversation(surfaces[0].ConversationID)
+		}
+	}
+	if a.active != 0 && !a.wsLive {
+		// The socket is not carrying this chat, so the five-second tick is the
+		// only source of new entries and it reloads the page.
+		a.loadThread(a.active)
+	}
+}
+
+func (a *App) applyPage(result *pageResult) {
+	if result.convID != a.active {
+		return
+	}
+	th := a.thread(result.convID)
+	if result.err != nil {
+		th.failed = true
+		return
+	}
+	th.failed = false
+	first := !th.loaded || len(th.entries) == 0
+	th.loaded = true
+	th.model = result.model
+	th.thinking = result.thinking
+	th.usage = result.usage
+	// Merge rather than replace: a reload after reconnect must not drop older pages
+	// the reader already loaded.
+	for _, entry := range result.entries {
+		th.rev[entry.ID] = fingerprint(entry)
+		th.upsert(entry)
+		a.noteSeen(result.convID, entry.ID)
+	}
+	if first {
+		th.hasMore = result.hasMore
+		th.prefetched = 0
+		// The reader is at the newest page, most likely reading it: the page behind
+		// is fetched now rather than the moment they reach for it.
+		a.prefetchOlder(result.convID)
+	}
+	th.version++
+}
+
+// applyFrame merges the socket's window into the page already held. It never
+// replaces the list: the bridge's window is shorter than the page, so a
+// wholesale swap would walk the transcript back.
+func (a *App) applyFrame(result *frameResult) {
+	if result.convID != a.active {
+		return
+	}
+	wasLive := a.wsLive
+	wasRunning := a.running()
+	defer func() {
+		// A turn that just ended may have committed, pushed or merged, and the
+		// strip is derived from the repository: re-derive it rather than leave
+		// yesterday's answer sitting over today's branch.
+		if wasRunning && !a.running() {
+			a.loadStages(a.active)
+		}
+	}()
+	th := a.thread(result.convID)
+	a.wsLive = true
+	if !wasLive {
+		// Reconnected: the socket window only carries the tail; reload the page to fill
+		// entries missed while the socket was down.
+		a.loadThread(result.convID)
+	}
+	if result.frame.Value == nil {
+		return
+	}
+	changed := false
+	for _, entry := range result.frame.Value.Entries {
+		stamp := fingerprint(entry)
+		if prev, seen := th.rev[entry.ID]; seen && prev == stamp {
+			continue
+		}
+		th.rev[entry.ID] = stamp
+		th.upsert(entry)
+		a.noteSeen(result.convID, entry.ID)
+		changed = true
+	}
+	if result.frame.Value.Docs != nil {
+		th.live = result.frame.Value.Docs["pi.live"]
+		th.inbox = result.frame.Value.Docs["pi.inbox"].Items
+		changed = true
+	}
+	if changed {
+		th.version++
+	}
+}
+
+func (a *App) applyTail(result *tailResult) {
+	if result.at.IsZero() {
+		return
+	}
+	prev := a.vm.tails[result.convID]
+	if !prev.IsZero() && result.at.After(prev) && result.convID != a.active {
+		// Activity grew in a chat the user is not looking at. The probe is the
+		// only witness, so this flag is a heuristic and does not survive a
+		// restart — P0 takes that.
+		a.vm.unread[result.convID] = true
+	}
+	if prev.IsZero() || result.at.After(prev) {
+		a.vm.tails[result.convID] = result.at
+		a.stamp++
+	}
+}
+
+// fingerprint of an entry, for deciding whether a frame carried a new version.
+func fingerprint(entry protocol.Entry) uint64 {
+	h := fnv.New64a()
+	h.Write([]byte(entry.Kind))
+	h.Write(entry.Model)
+	h.Write(entry.Data)
+	return h.Sum64()
+}
+
+func newestTime(entries []protocol.Entry) time.Time {
+	var newest time.Time
+	for _, entry := range entries {
+		for _, msg := range messagesOf(entry) {
+			if at := unixTime(msg.Timestamp); at.After(newest) {
+				newest = at
+			}
+		}
+	}
+	return newest
+}
+
+func messagesOf(entry protocol.Entry) []modelMessage {
+	if len(entry.Model) == 0 {
+		return nil
+	}
+	var messages []modelMessage
+	if err := json.Unmarshal(entry.Model, &messages); err != nil {
+		return nil
+	}
+	return messages
+}
+
+// prefetchPages is how far ahead of the reader a chat is read: three pages of
+// 120 is a few screens of scrolling, without fetching a year of history nobody
+// scrolls to.
+const prefetchPages = 2
+
+// olderResult is one page read backwards from the oldest entry on screen.
+type olderResult struct {
+	convID   int
+	entries  []protocol.Entry
+	hasMore  bool
+	prefetch bool
+	err      error
+}
+
+// loadOlder reads the page before the oldest entry on screen. The bridge pages
+// backwards by entry id, so a chat longer than one page is read whole by
+// walking up rather than by asking for everything at once.
+func (a *App) loadOlder(convID int) {
+	a.readOlder(convID, false)
+}
+
+// prefetchOlder reads the page behind the newest one once per chat, while the
+// reader is still at the bottom. It draws nothing and waits for nobody; its
+// only job is that walking up does not pause.
+func (a *App) prefetchOlder(convID int) {
+	th := a.threads[convID]
+	if th == nil || th.prefetched >= prefetchPages || !th.hasMore || th.loadingOlder {
+		return
+	}
+	th.prefetched++
+	a.readOlder(convID, true)
+}
+
+func (a *App) readOlder(convID int, prefetch bool) {
+	th := a.threads[convID]
+	if th == nil || !th.hasMore || th.loadingOlder || len(th.entries) == 0 {
+		return
+	}
+	oldest := th.entries[0].ID
+	for _, entry := range th.entries {
+		if entry.ID < oldest {
+			oldest = entry.ID
+		}
+	}
+	th.loadingOlder = true
+	th.prefetching = prefetch
+	if !prefetch {
+		a.invalidate()
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
+		defer cancel()
+		page, err := a.api.ConversationBefore(ctx, convID, oldest)
+		result := &olderResult{convID: convID, err: err, prefetch: prefetch}
+		if err == nil {
+			result.entries = page.Entries
+			result.hasMore = page.HasMore
+		}
+		a.post(olderEvent{older: result})
+	}()
+}
+
+// applyOlder prepends the page read backwards, keeping the entries already on
+// screen: a page overlaps nothing by the bridge's contract, but the check is
+// cheap and a duplicate would double a message.
+func (a *App) applyOlder(result *olderResult) {
+	if result == nil {
+		return
+	}
+	th := a.threads[result.convID]
+	if th == nil {
+		return
+	}
+	th.loadingOlder = false
+	th.prefetching = false
+	if result.err != nil {
+		// A prefetch that fails is not news: the reader has not asked for that
+		// page yet, and walking up will try again.
+		if !result.prefetch {
+			a.notice = i18n.T("loadOlderFailed") + " · " + result.err.Error()
+			a.noticeOK = false
+		}
+		a.invalidate()
+		return
+	}
+	for _, entry := range result.entries {
+		stamp := fingerprint(entry)
+		if prev, seen := th.rev[entry.ID]; seen && prev == stamp {
+			continue
+		}
+		th.rev[entry.ID] = stamp
+		th.upsert(entry)
+	}
+	th.hasMore = result.hasMore
+	th.version++
+	a.invalidate()
+	// One page ahead is not enough for a chat read over a while: the next one
+	// is already on its way by the time the reader reaches this page's top.
+	if result.prefetch && th.hasMore {
+		a.prefetchOlder(result.convID)
+	}
+}

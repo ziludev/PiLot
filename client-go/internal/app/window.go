@@ -1,0 +1,214 @@
+package app
+
+import (
+	"context"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+)
+
+// modalKind names the single modal surface above the chat at a time.
+type modalKind int
+
+const (
+	modalNone modalKind = iota
+	modalPalette
+	modalModelPick
+	modalCheatsheet
+	modalRename
+	modalNewChat
+	modalSettings
+	modalTaskDetail
+	modalZoom
+	modalUsage
+	modalWrite
+)
+
+// drawerKind names the single right-hand drawer at a time.
+type drawerKind int
+
+const (
+	drawerNone drawerKind = iota
+	drawerChanges
+	drawerMemory
+	drawerProjects
+	drawerTimeline
+)
+
+func (a *App) modalIs(k modalKind) bool   { return a.modal == k }
+func (a *App) drawerIs(k drawerKind) bool { return a.drawer == k }
+func (a *App) openModal(k modalKind) {
+	a.modal = k
+	if a.modalSig != nil {
+		a.modalSig.Set(true)
+	}
+}
+func (a *App) closeModal(k modalKind) {
+	if a.modal == k {
+		a.modal = modalNone
+		if a.modalSig != nil {
+			a.modalSig.Set(false)
+		}
+	}
+}
+
+// modalSignal is what Dialog widgets bind to; only one modal is live at a time.
+func (a *App) modalSignal() *ui.Signal[bool] {
+	if a.modalSig == nil {
+		a.modalSig = ui.NewSignal(a.modal != modalNone)
+	}
+	return a.modalSig
+}
+func (a *App) openDrawer(k drawerKind) { a.drawer = k }
+func (a *App) closeDrawer(k drawerKind) {
+	if a.drawer == k {
+		a.drawer = drawerNone
+	}
+}
+func (a *App) toggleModal(k modalKind) {
+	if a.modal == k {
+		a.closeModal(k)
+	} else {
+		a.openModal(k)
+	}
+}
+func (a *App) toggleDrawerKind(k drawerKind) {
+	if a.drawer == k {
+		a.drawer = drawerNone
+	} else {
+		a.drawer = k
+	}
+}
+
+// minWindowWidth matches the window's own minimum: the chat card must keep a
+// reading measure even when the drawer is open on a small display.
+const minWindowWidth = 720
+
+// windowSizer is the part of a window this file needs, so the growth can be
+// tested without an app running.
+type windowSizer interface {
+	Size() (int, int)
+	SetSize(width, height int)
+	Bounds() mygo.Rectangle
+	IsMaximized() bool
+}
+
+// callerWindow and workArea are variables so the tester, which has no window,
+// can stand in for one.
+var callerWindow = func(ctx context.Context) windowSizer {
+	w := mygo.CallerWindow(ctx)
+	if w == nil {
+		return nil
+	}
+	return w
+}
+
+// workArea is the screen's right edge in screen coordinates, or 0 when it cannot
+// be read: the window grows to the right and has to stop there.
+var workArea = func(bounds mygo.Rectangle) float32 {
+	if mygo.Screen == nil {
+		return 0
+	}
+	area := mygo.Screen.DisplayMatching(bounds).WorkArea
+	return float32(area.X + area.Width)
+}
+
+// drawerSpan is how much width the open drawer claims, gap included.
+func (a *App) drawerSpan() float32 {
+	switch {
+	case (a.drawer == drawerChanges):
+		return changesWidth + paneInset
+	case (a.drawer == drawerTimeline):
+		return timelineWidth + paneInset
+	case (a.drawer == drawerMemory):
+		return memWidth + paneInset
+	case (a.drawer == drawerProjects):
+		return memWidth + paneInset
+	}
+	return 0
+}
+
+// fitWindowToDrawer widens the window by the drawer it just opened, and gives the
+// width back when it closes. A drawer that eats the chat's column makes the chat
+// narrower the moment you ask for a diff, which is the opposite of helpful: the
+// window grows outward instead, and the reading column keeps its measure.
+func (a *App) fitWindowToDrawer() {
+	want := a.drawerSpan()
+	if want == a.windowGrew {
+		return
+	}
+	w := callerWindow(a.ctx)
+	if w == nil {
+		a.windowGrew = want
+		return
+	}
+	// A zoomed window is at the display's edge by definition, and resizing it
+	// would undo the zoom: the drawer floats instead.
+	if w.IsMaximized() {
+		a.windowGrew = 0
+		a.drawerOverlay = want > 0
+		return
+	}
+	width, height := w.Size()
+	next := width + int(want-a.windowGrew)
+	if next < minWindowWidth {
+		next = minWindowWidth
+	}
+	// The window grows to the right, so it must stop at the display's edge rather
+	// than sliding under it.
+	if bounds := w.Bounds(); workArea != nil {
+		if edge := workArea(bounds); edge > 0 {
+			if limit := int(edge-float32(bounds.X)) - 24; next > limit {
+				next = limit
+			}
+		}
+	}
+	if next != width {
+		w.SetSize(next, height)
+	}
+	grew := float32(next - width)
+	a.windowGrew = grew
+	// Short of the room the drawer wants, the chat would pay for it: float the
+	// sheet above instead.
+	a.drawerOverlay = want > grew+0.5
+}
+
+// menuSignal is the open state of the menu of the row named key, made once so a
+// rebuild of the row finds the menu the reader opened still open: a menu whose
+// state lives inside the element it was opened from closes with the next frame.
+func (a *App) menuSignal(key string) *ui.Signal[bool] {
+	if a.menus == nil {
+		a.menus = map[string]*ui.Signal[bool]{}
+	}
+	sig, ok := a.menus[key]
+	if !ok {
+		sig = ui.NewSignal(false)
+		a.menus[key] = sig
+	}
+	return sig
+}
+
+// tipSignal is the open state of the tip labelled label, made once for the same
+// reason: the pointer is still on the control across a rebuild.
+func (a *App) tipSignal(label string) *ui.Signal[bool] {
+	if a.tips == nil {
+		a.tips = map[string]*ui.Signal[bool]{}
+	}
+	sig, ok := a.tips[label]
+	if !ok {
+		sig = ui.NewSignal(false)
+		a.tips[label] = sig
+	}
+	return sig
+}
+
+// menuOpenNow says whether a menu the window draws is open: a rebuild under an
+// open menu would close it, and a window does not.
+func (a *App) menuOpenNow() bool {
+	for _, sig := range a.menus {
+		if sig.Get() {
+			return true
+		}
+	}
+	return false
+}

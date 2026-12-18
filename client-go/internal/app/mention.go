@@ -44,6 +44,15 @@ type mentionState struct {
 	dismissedAtDraft string
 }
 
+// reset closes the @ popover and clears candidates when leaving a chat.
+func (m *mentionState) reset() {
+	m.open = false
+	m.query = ""
+	m.hits = nil
+	m.index = 0
+	m.dismissedAtDraft = ""
+}
+
 // syncMentions reads the composer for an unfinished @word and rebuilds the
 // candidate list under it. It runs on every frame: the text area owns the
 // text, so a frame is the only place its changes are visible.
