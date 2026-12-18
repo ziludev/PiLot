@@ -28,6 +28,8 @@ test("deleting something the owner could miss still asks", () => {
     "rm -rf ~/Documents",
     "rm -rf $HOME",
     "rm -rf *",
+    "cd repo && rm -rf ./*",
+    "rm -rf ./dist/*",
     "rm -rf ../sibling",
     "rm -rf /",
     "rm -rf --no-preserve-root /",

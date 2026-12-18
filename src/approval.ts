@@ -256,8 +256,8 @@ function deletable(target: string, scratch: ReadonlySet<string>, cwd: Cwd): bool
   const variable = /^\$\{?([A-Za-z_]\w*)\}?$/.exec(target);
   if (variable !== null) return scratch.has(variable[1] ?? "");
   if (/[$`{}[\]]/.test(target)) return false;
-  // `rm -rf *` empties whatever directory it happens to be in, however harmless that directory is.
-  if (target === "*" || target === ".*") return false;
+  // `rm -rf *`, `./*`, `dir/*` empty an entire directory, however harmless that directory is.
+  if (/(?:^|\/)\.?[*]$/.test(target)) return false;
   if (target.startsWith("~") || target === "/") return false;
   if (target.split(/[\\/]/).includes("..")) return false;
   if (isAbsolute(target)) return scratchPath(target);
