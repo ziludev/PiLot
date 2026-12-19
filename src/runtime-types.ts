@@ -92,6 +92,8 @@ export type AgentRuntime = {
   ): Promise<{ project: Project; dir: string; branch: string } | { error: string; candidates: string[] }>;
   addProject(path: string): Promise<AddProjectResult>;
   removeProject(projectId: string): Promise<RemoveProjectResult>;
+  /** The directory a chat actually works in: its worktree, or the project itself. */
+  cwdOf(conversationId: number): Promise<string>;
   /** The repository root a conversation works in, for merge and project-scoped diffs. */
   projectPathOf(conversationId: number): Promise<string>;
   projectOfConversation(conversationId: number): Promise<string | undefined>;

@@ -802,6 +802,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
       }
       return result;
     },
+    cwdOf,
     projectPathOf,
     projectOfConversation: (conversationId: number) => projectOf(harness, context, conversationId),
     threads: () => threadIndex(harness, context),

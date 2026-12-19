@@ -11,7 +11,7 @@
 | 会话 / 提交（input、steer、continue、reset+handoff） | `src/feishu.ts:2510`、`1898`、`2357`、`2934` |
 | 任务（`defineTask`、休眠、子任务、`abortTask`） | `src/routines.ts`、`src/reminders.ts`、`src/subagents.ts` |
 | `afterRun` + `runEndTask`（跑完自动起一个任务） | `src/title.ts:121` 起标题 |
-| 钩子 `beforeTool` / `afterTool` / `beforeRequest` | `src/approval.ts:273`、`src/stall.ts:89`、`src/context-guard.ts:93` |
+| 钩子 `beforeTool` / `afterTool` / `beforeRequest` / `onYield` | `src/approval.ts`、`src/stall.ts`、`src/context-guard.ts`、`src/check-guard.ts`（check 未过时续跑，上限 3 次） |
 | 每会话 `configure`（模型、指令、工具集、`maxTurns`、cwd） | `src/subagents.ts:41`、`src/roles.ts`、`src/harness.ts` |
 | 每会话独立 worktree + cwd | `src/worktree.ts`、`src/harness.ts:246` |
 | fork（按分支血缘切会话） | `src/threads.ts:134` |
@@ -32,6 +32,8 @@
 - **静默故障**：`onReport` 里 `storage_failed` / `task_faulted` / `extension_error` 这类
   「不修就一直坏」的报告直接发飞书，同一故障 10 分钟只说一次。
 - **评审阶段**：`build_feature` 末尾加 reviewer，直接读 diff（也看 tester 的结论）。
+- **项目指令**：`project-instructions.ts` 从会话 cwd 向上找 `AGENTS.md` / `CLAUDE.md`（支持 `@import`，单个/总长有上限）注入系统提示。
+- **回合结束前检查**：`check-guard.ts` 在模型给出答案时，若本轮改过文件且仓库有 `scripts/check.sh`，跑它；红了把日志尾部喂回去继续跑（最多 3 次，之后放行）。
 
 ## 看完决定不做
 
@@ -39,8 +41,6 @@
   再跑一遍模型写摘要等于把压缩的成本翻倍。
 - **`control: { terminate: true }`**：唯一想用的地方是 `report_done`，但终止会连带吞掉它后面的那句
   人话，而那句话正是 alex 在聊天里看到的结论。
-- **`onYield`**：它是在模型给出答案的那一刻插话继续跑，跟我们「别反复催模型」的取向冲突；步数上限
-  后的续跑已经能用了。
 
 ## 还没接的，按值不值得做排序
 

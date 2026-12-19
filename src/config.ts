@@ -115,7 +115,6 @@ export const config = {
       "./.pi/skills",
       "./.agents/skills",
       "~/.pi/agent/skills",
-      "~/.agents/skills",
       "~/.claude/skills",
       "./workspace/skills",
     ]),

@@ -1,5 +1,5 @@
-import { tmpdir } from "node:os";
-import { basename, isAbsolute, relative, resolve } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { defineExtension, hook, ToolTask } from "@earendil-works/pi-durable";
 import { ChatPolicy, readRoots } from "./access.ts";
 import { hasInlineScript, isReadOnlyCommand, needsConservativeRefusal } from "./readonly.ts";
@@ -26,6 +26,7 @@ const RISKY: Array<{ pattern: RegExp; reason: string; key: string }> = [
   // `git push origin +main` rewrites the remote branch without the word force.
   { pattern: /\bgit\s+push\b[^|;&\n]*\s\+[A-Za-z0-9._/-]+/, reason: "强推远端", key: "force-push" },
   { pattern: /\bgit\s+reset\s+--hard\b/, reason: "丢弃本地改动", key: "reset-hard" },
+  { pattern: /\bgit\s+branch\b[^|;&\n]*\s(-D\b|--delete\s+--force\b)/, reason: "强删分支", key: "branch-delete" },
   { pattern: /\bgit\s+clean\s+-(?![a-zA-Z]*n)[a-zA-Z]*[fd]/, reason: "删除未跟踪文件", key: "git-clean" },
   { pattern: /\bsudo\b/, reason: "提权执行", key: "sudo" },
   { pattern: /\b(mkfs|diskutil\s+erase|dd\s+if=)/, reason: "写磁盘", key: "disk" },
@@ -84,6 +85,22 @@ const SECRET_COLUMN = /(password|passwd|secret|api[_-]?key|private[_-]?key|acces
 /** 密钥、凭据、记忆库：看路径就能判定的那些，读也不行。 */
 export const SECRET_PATH =
   /(^|[\s"'=:(/,])(\.env(\.[\w-]+)?|\.npmrc|\.netrc|\.git-credentials|\.ssh|id_(rsa|dsa|ecdsa|ed25519)|[^\s/]*\.(pem|key|p12|pfx|keystore)|credentials(\.json)?|secrets?\.(json|ya?ml|toml)|agent\.sqlite)(?=$|[\s"'),;|&])/i;
+
+/**
+ * Claude Code 的全局 deny 同款：连 owner 轮的 `read` 工具也不给读的路径（密钥、凭据、历史）。
+ * 只管 read 工具的 path 参数，和 settings.json 里 `Read(...)` 的粒度一致；bash 仍走 RISKY/SECRET_PATH。
+ */
+export function hardSecretPath(raw: string): boolean {
+  const home = homedir();
+  const path = raw === "~" ? home : raw.startsWith("~/") ? join(home, raw.slice(2)) : raw;
+  const normalized = path.replace(/\\/g, "/");
+  if (/(^|\/)\.env(\.[^/]*)?$/.test(normalized)) return true;
+  if (/(^|\/)(\.ssh|\.aws|secrets?)(\/|$)/.test(normalized)) return true;
+  if (/(^|\/)\.claude\.json$/.test(normalized)) return true;
+  if (/(^|\/)\.claude\/settings(\.local)?\.json$/.test(normalized)) return true;
+  if (/(^|\/)\.zsh_history$/.test(normalized)) return true;
+  return false;
+}
 
 /** Why a member's call is refused outright — no card, no waiting. */
 export function memberBlock(tool: string, args: Record<string, unknown>): string | undefined {
@@ -399,6 +416,9 @@ export const guardExtension = defineExtension({
     hook(ToolTask, {
       beforeTool: async (call, api, context) => {
         const args = (call.arguments ?? {}) as Record<string, unknown>;
+        if (call.name === "read" && typeof args["path"] === "string" && hardSecretPath(args["path"])) {
+          return { block: `${args["path"]} 是密钥/凭据文件，按全局规则不读（要排查就让 alex 自己看）。` };
+        }
         // 群里的人查得到东西，但改不了东西：写操作和密钥一律当场拒绝，不弹卡。
         // 缺省（没写过 turn 的会话，比如客户端里的）不按成员处理——宁可放过，也不能让 alex
         // 自己在客户端里被挡在门外。

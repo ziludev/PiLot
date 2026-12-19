@@ -19,7 +19,8 @@ import type { McpRuntime } from "./mcp.ts";
 import { personalExtension } from "./personal.ts";
 import { larkExtension } from "./lark-tools.ts";
 import { skillsExtension } from "./skills.ts";
-import { memoryExtension } from "./memory.ts";
+import { projectInstructionsExtension } from "./project-instructions.ts";
+import { checkGuardExtension } from "./check-guard.ts";import { memoryExtension } from "./memory.ts";
 import { reminderExtension } from "./reminders.ts";
 import { routineExtension } from "./routines.ts";
 import { guardExtension } from "./approval.ts";
@@ -79,6 +80,8 @@ export function catalog(deps: InstallDeps): CatalogItem[] {
     { file: "personal.ts", extension: personalExtension },
     { file: "lark-tools.ts", extension: larkExtension },
     { file: "skills.ts", extension: skillsExtension },
+    { file: "project-instructions.ts", extension: projectInstructionsExtension },
+    { file: "check-guard.ts", extension: checkGuardExtension },
     { file: "memory.ts", extension: memoryExtension },
     { file: "reminders.ts", extension: reminderExtension },
     { file: "routines.ts", extension: routineExtension },
