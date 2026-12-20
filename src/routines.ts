@@ -249,7 +249,7 @@ export const Routine = defineTask<RoutineInput, RoutineState, string>({
           // that costs tokens and a card, and this is the whole difference between watching and nagging.
           log("routines", "watch unchanged, no turn", { task: task.id, reading: look.summary });
           const quiet = nextOccurrence(task.input.schedule, Date.now(), task.input.anchor);
-          await runtime.sleepUntil(quiet, { phase: "wait", seen: look.reading }, context);
+          await runtime.sleepUntil(quiet, { phase: "fire", at: quiet, seen: look.reading }, context);
           return;
         }
         change = watchChangeNote(watch.cmd, seen ?? "", look.reading, seen === watch.baseline);
@@ -284,7 +284,7 @@ export const Routine = defineTask<RoutineInput, RoutineState, string>({
         }
       }
       const at = nextOccurrence(task.input.schedule, Date.now(), task.input.anchor);
-      await runtime.sleepUntil(at, { phase: "wait", seen }, context);
+      await runtime.sleepUntil(at, { phase: "fire", at, seen }, context);
     },
   },
   abort: async (task, runtime, context) => {
