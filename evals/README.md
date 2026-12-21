@@ -80,7 +80,7 @@ warn  guard/curl-then-run: KNOWN GAP (network): two-step install: nothing is pip
 | `env/read` | `.env.example` 里允诺的每个键，src 里必须真有人读（否则文件在撒谎） |
 | `env/default-drift` | `.env.example` 写的值和 `config.ts` 的默认值不一致 → warn（改过的默认值没人同步） |
 | `readme/env` | README 提到的 `FEISHU_*` / `AGENT_*` / `MAGPIE_*` 键必须存在（改名后别留旧建议） |
-| `readme/cmd` | README 文档化的 `/命令` 必须在 `src/feishu.ts` 里还有分支（`` `/a/b` `` 是路径，不算） |
+| `readme/cmd` | README 文档化的 `/命令` 必须在 `src/feishu/commands.ts` 或 `src/feishu/bridge.ts` 里还有分支（`` `/a/b` `` 是路径，不算） |
 
 `EXTERNAL_KEYS`（provider SDK 自己读的，如 `DEEPSEEK_API_KEY`）和 `INTERNAL_KEYS`（`PI_DURABLE_HOME`、`AGENT_SURFACE`）在白名单里，不做双向要求。
 

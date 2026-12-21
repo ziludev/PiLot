@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { defineExtension, section } from "@earendil-works/pi-durable";
 import { config } from "./config.ts";
+import { logError } from "./log.ts";
 
 /**
  * Project instructions worth loading: the same files coding agents read (`AGENTS.md`, plus
@@ -155,7 +156,10 @@ export async function renderInstructions(cwd: string): Promise<string | undefine
 
 const instructionSection = section("project_instructions", async (input) => {
   const cwd = input.agent.cwd !== undefined && input.agent.cwd.length > 0 ? input.agent.cwd : config.workspace;
-  return renderInstructions(cwd).catch(() => undefined);
+  return renderInstructions(cwd).catch((error: unknown) => {
+    logError("project-instructions", "render project instructions failed", error);
+    return undefined;
+  });
 });
 
 export const projectInstructionsExtension = defineExtension({

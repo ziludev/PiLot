@@ -18,7 +18,7 @@ import type { Context } from "@earendil-works/chord/context";
 import { getRuntime } from "./runtime-ref.ts";
 import { onTurnFinally, onTurnStart } from "./turn-lifecycle.ts";
 import { settle } from "./settle.ts";
-import { log } from "./log.ts";
+import { log, logError } from "./log.ts";
 import { idNumber } from "./ids.ts";
 
 /**
@@ -145,7 +145,10 @@ export async function checkOnYield(
   if (!edits.has(conversationId)) return undefined;
   const runtime = getRuntime();
   if (runtime === undefined) return undefined;
-  const cwd = await runtime.cwdOf(conversationId).catch(() => undefined);
+  const cwd = await runtime.cwdOf(conversationId).catch((error: unknown) => {
+    logError("check-guard", "read conversation cwd failed", error);
+    return undefined;
+  });
   if (cwd === undefined || cwd.length === 0) return undefined;
   const script = checkScriptIn(cwd);
   if (script === undefined) return undefined;
