@@ -28,6 +28,7 @@ import { touchedLine, larkClient } from "./parsing.ts";
 import { enqueueTurn } from "./turn-queue.ts";
 import { isWithdrawnError, patchBackoffMs, serializePatch, renderLive, patchRetryDelay } from "./live-card.ts";
 import { idNumber } from "../ids.ts";
+import { attachFullViewMeta } from "../views.ts";
 
 export interface FeishuDeliveryDeps {
   activeLiveCards: Map<number, { cardId: string; at: number; setStatus(text: string): void; clearStatus(): void }>;
@@ -211,10 +212,11 @@ header?: CardHeader,
   ): Promise<void> {
     const body = markdown;
     const chunks = splitAnswerForCards(body);
+    const finalMeta = chunks.length > 1 ? attachFullViewMeta(meta, header?.title ?? "完整回复", body) : meta;
     const primary = chunks[0] ?? body;
     const primaryButtons = chunks.length === 1 ? buttons : undefined;
     const primaryDetails = chunks.length === 1 ? details : undefined;
-    const primaryMeta = chunks.length === 1 ? meta : "";
+    const primaryMeta = chunks.length === 1 ? finalMeta : "";
     const primaryExtras = chunks.length === 1 ? extras : undefined;
     let patched = false;
     for (let attempt = 0; ; attempt += 1) {
@@ -259,7 +261,7 @@ header?: CardHeader,
           replyContext?.replyTo ?? cardId,
           replyContext?.thread,
           chunks[index]!,
-          isLast ? meta : undefined,
+          isLast ? finalMeta : undefined,
           header,
           isLast ? buttons : undefined,
           isLast ? details : undefined,
@@ -274,7 +276,7 @@ header?: CardHeader,
         await sendMarkdown(
           chatId,
           chunks[index]!,
-          isLast ? meta : undefined,
+          isLast ? finalMeta : undefined,
           header,
           isLast ? buttons : undefined,
           isLast ? details : undefined,

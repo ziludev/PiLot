@@ -4,7 +4,7 @@ import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import { obj, opt, str } from "@earendil-works/pi-schema";
 import type { Context } from "@earendil-works/chord/context";
 
-import { config } from "./config.ts";
+import { publicBaseUrl } from "./config.ts";
 import { notify } from "./channel.ts";
 import { log, logError } from "./log.ts";
 import { getRuntime } from "./runtime-ref.ts";
@@ -44,10 +44,9 @@ export function newToken(): string {
   return randomBytes(24).toString("hex");
 }
 
-/** The address the link points at; the page lives on the same loopback server as the client API. */
+/** The address the link points at; uses AGENT_PUBLIC_URL when configured, else the local bridge. */
 export function pageUrl(token: string): string {
-  const port = config.http.port === 0 ? 8787 : config.http.port;
-  return `http://${config.http.host}:${String(port)}/p/${token}`;
+  return `${publicBaseUrl()}/p/${token}`;
 }
 
 /** Register a page and answer its token; the caller waits with `waitFor`. */

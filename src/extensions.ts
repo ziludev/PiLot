@@ -39,6 +39,7 @@ import { ledgerExtension } from "./ledger.ts";
 import { handoffExtension } from "./handoff.ts";
 import { historyExtension } from "./history.ts";
 import { pagesExtension } from "./pages.ts";
+import { viewsExtension } from "./views.ts";
 import { retryNoticeExtension } from "./retry-notice.ts";
 import { turnLogExtension } from "./turn-log.ts";
 import { subagentExtension } from "./subagents.ts";
@@ -104,6 +105,7 @@ export function catalog(deps: InstallDeps): CatalogItem[] {
     { file: "handoff.ts", extension: handoffExtension },
     { file: "history.ts", extension: historyExtension },
     { file: "pages.ts", extension: pagesExtension },
+    { file: "views.ts", extension: viewsExtension },
     { file: "retry-notice.ts", extension: retryNoticeExtension },
     { file: "turn-log.ts", extension: turnLogExtension },
     { file: "subagents.ts", extension: subagentExtension },

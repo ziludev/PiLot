@@ -124,6 +124,7 @@ export const config = {
     port: num("AGENT_HTTP_PORT", 8787),
     host: process.env.AGENT_HTTP_HOST ?? "127.0.0.1",
     token: process.env.AGENT_HTTP_TOKEN ?? "",
+    publicUrl: (process.env.AGENT_PUBLIC_URL ?? "").trim().replace(/\/+$/, ""),
   },
   /** auto = one git worktree per conversation; off = everyone shares the workspace. */
   worktree: (process.env.AGENT_WORKTREE ?? "auto") as "auto" | "off",
@@ -164,6 +165,13 @@ export const config = {
  * Removes the named variables from an environment object and returns the ones it removed.
  * Kept separate from the call below so a test can prove what is dropped without loading .env.
  */
+/** Public base URL for links sent to Feishu (`/p/:token`, `/v/:token`); falls back to the local bridge. */
+export function publicBaseUrl(): string {
+  if (config.http.publicUrl.length > 0) return config.http.publicUrl;
+  const port = config.http.port === 0 ? 8787 : config.http.port;
+  return `http://${config.http.host}:${String(port)}`;
+}
+
 export function dropSecrets(env: Record<string, string | undefined>, names: readonly string[]): string[] {
   const dropped: string[] = [];
   for (const name of names) {

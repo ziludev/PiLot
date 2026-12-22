@@ -6,6 +6,7 @@ import { context, type AgentRuntime } from "../harness.ts";
 import { log, logError } from "../log.ts";
 import { config } from "../config.ts";
 import { routePage } from "../pages.ts";
+import { routeView } from "../views.ts";
 
 
 
@@ -215,6 +216,19 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
           "x-frame-options": "DENY",
         });
         res.end(page.body);
+        return;
+      }
+
+      const view = routeView(req.method ?? "GET", path);
+      if (view !== undefined) {
+        res.writeHead(view.status, {
+          "content-type": view.type,
+          "cache-control": "no-store",
+          "referrer-policy": "no-referrer",
+          "x-frame-options": "DENY",
+          "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'",
+        });
+        res.end(req.method === "HEAD" ? "" : view.body);
         return;
       }
 
