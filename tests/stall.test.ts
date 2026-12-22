@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DRY_STEPS, WARN_EVERY, forgetStreak, noteCall, stallWarning } from "../src/stall.ts";
+import { DRY_STEPS, ESCALATE_STEPS, WARN_EVERY, forgetStreak, noteCall, stallWarning } from "../src/stall.ts";
 
 const CALLS = 1;
 
@@ -44,6 +44,16 @@ test("what the run is told names the number and asks for a wrap-up, not a new to
   assert.match(line, new RegExp(`连续 ${DRY_STEPS} 步只读没写`));
   assert.match(line, /停下来说清卡在哪/);
   assert.doesNotMatch(line, /bash/, "it must not read as if alex asked");
+});
+
+test("a run that ignored the reminder is told to answer, not to wrap up again", () => {
+  const soft = stallWarning(DRY_STEPS);
+  const hard = stallWarning(ESCALATE_STEPS);
+  assert.notEqual(hard, soft, "the second line must not be the same text the run already ignored");
+  assert.match(hard, new RegExp(`连续 ${ESCALATE_STEPS} 步只读没写`));
+  assert.match(hard, /停止调用任何工具/);
+  assert.match(hard, /不要再查同一个东西/);
+  assert.match(stallWarning(DRY_STEPS), /停下来说清卡在哪/, "the first warning keeps its softer wording");
 });
 
 test("one conversation's streak does not count another's", () => {
