@@ -1,6 +1,8 @@
 import type { LiveSnapshot } from "../live.ts";
 import { renderRunning, withIcons, type Trail } from "../steps.ts";
 import { clip } from "./card-builder.ts";
+import type { Ledger } from "../ledger.ts";
+import { stageLine, subAgentStagesSince } from "../activity.ts";
 
 export function isWithdrawnError(error: unknown): boolean {
   const code = (error as { code?: unknown } | undefined)?.code;
@@ -126,6 +128,55 @@ export function renderLive(live: LiveSnapshot, trail?: Trail, stages?: string[])
   if (body.length > 0) parts.push(clip(body));
   else if (thought.length === 0 && (steps.length > 0 || live.tools.length === 0)) parts.push("处理中…");
   return parts.join("\n\n");
+}
+
+export type StageProgress = { lines: string[]; progressTag?: string };
+
+/** Condenses the conversation ledger into mobile-safe stage lines and a short progress tag. */
+export function formatLedgerStages(ledger: Ledger | undefined): StageProgress {
+  const items = ledger?.items ?? [];
+  if (items.length === 0) return { lines: [] };
+  const total = items.length;
+  const activeIndex = items.findIndex((item) => !item.done);
+  if (activeIndex < 0) {
+    return {
+      lines: [`✅ 已完成 ${total}/${total}：${ledger?.title?.trim() || "全部阶段"}`],
+      progressTag: `已完成 ${total}/${total}`,
+    };
+  }
+  const active = items[activeIndex]!;
+  const blocked = active.blocked?.trim() ?? "";
+  const marker = blocked.length > 0 ? "⚠️" : "▸";
+  const suffix = blocked.length > 0 ? `（阻塞：${blocked}）` : "";
+  const lines = [`${marker} 阶段 ${activeIndex + 1}/${total}：${active.text}${suffix}`];
+  const previous = activeIndex > 0 ? items[activeIndex - 1] : undefined;
+  if (previous !== undefined && previous.done) lines.push(`✓ 阶段 ${activeIndex}/${total}：${previous.text}`);
+  return { lines, progressTag: `阶段 ${activeIndex + 1}/${total}` };
+}
+
+/** Reads sub-agent stages plus the conversation ledger, throttled by the caller. */
+export async function collectStageProgress(
+  dbPath: string,
+  convId: number,
+  startedAt: number,
+  now: number,
+  readLedger: () => Promise<{ byConversation: Record<string, Ledger> } | undefined>,
+): Promise<StageProgress> {
+  const agents = subAgentStagesSince(dbPath, convId, startedAt).filter((agent) => agent.state !== "pending");
+  const agentLines = agents.slice(-5).map((agent) => stageLine(agent, now));
+  let ledgerPart: StageProgress = { lines: [] };
+  try {
+    ledgerPart = formatLedgerStages((await readLedger())?.byConversation[String(convId)]);
+  } catch {
+    // A card that cannot read the ledger still shows sub-agent stages.
+  }
+  let progressTag = ledgerPart.progressTag;
+  if (progressTag === undefined && agents.length > 0) {
+    const done = agents.filter((agent) => agent.state === "done" || agent.state === "failed").length;
+    progressTag = done >= agents.length ? `已完成 ${agents.length}/${agents.length}` : `阶段 ${done + 1}/${agents.length}`;
+  }
+  const lines = [...ledgerPart.lines, ...agentLines];
+  return progressTag === undefined ? { lines } : { lines, progressTag };
 }
 
 export const FINAL_PATCH_BACKOFF = [500, 1_500, 4_000];

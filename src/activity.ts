@@ -120,7 +120,9 @@ export function stageLine(agent: SubAgentActivity, now: number): string {
   const role = shortRole(agent.role);
   if (agent.state === "failed") return `✗ ${role} · 失败`;
   const span = spanText((agent.endedAt ?? now) - (agent.startedAt ?? now));
-  return `${agent.state === "live" ? "▸" : "✓"} ${role} · ${span}`;
+  const tool = agent.tool?.trim() ?? "";
+  const activeTool = agent.state === "live" && tool.length > 0 ? ` · ${tool}` : "";
+  return `${agent.state === "live" ? "▸" : "✓"} ${role} · ${span}${activeTool}`;
 }
 
 /**

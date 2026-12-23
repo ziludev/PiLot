@@ -1,3 +1,5 @@
+import { formatLedgerStages } from "../src/feishu/live-card.ts";
+import { stageLine } from "../src/activity.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { detailPanel } from "../src/feishu.ts";
@@ -116,4 +118,21 @@ test("the panel shows full triggering prompt and model info when provided", () =
   assert.match(body, /应该不是大模型引起的吧，你看的是最新的提交记录吗？/);
   assert.ok(body.indexOf("触发消息") < body.indexOf("read"));
   assert.match(body, /模型 deepseek-flash \(high\)/);
+});
+
+test("detailPanel renders stage progress lines in order", () => {
+  const p = panel({ steps: [], stages: ["▸ 阶段 2/4：收集日志", "✓ 阶段 1/4：定位问题"] });
+  const raw = JSON.stringify(p);
+  assert.match(raw, /阶段进度/);
+  assert.match(raw, /阶段 2\/4：收集日志/);
+  assert.ok(raw.indexOf("阶段 2/4：收集日志") < raw.indexOf("阶段 1/4：定位问题"));
+});
+
+test("ledger and sub-agent stage formatting expose concise progress", () => {
+  assert.deepEqual(formatLedgerStages({ title: "排查", items: [{ text: "定位", done: true }, { text: "修复", done: false }, { text: "验证", done: false }], at: 0 }).progressTag, "阶段 2/3");
+  const blocked = formatLedgerStages({ title: "排查", items: [{ text: "定位", done: false, blocked: "等权限" }], at: 0 });
+  assert.match(blocked.lines[0] ?? "", /阻塞：等权限/);
+  const done = formatLedgerStages({ title: "排查", items: [{ text: "定位", done: true }], at: 0 });
+  assert.equal(done.progressTag, "已完成 1/1");
+  assert.match(stageLine({ conversationId: 1, role: "实现代码", steps: 2, tool: "bash", live: true, startedAt: 0, endedAt: null, state: "live" }, 5_000), /▸ 实现代码 · 5s · bash/);
 });

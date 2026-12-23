@@ -70,6 +70,8 @@ export type TurnDetails = {
   prompt?: string;
   /** Model + thinking level that ran this turn (e.g. `deepseek-flash (high)`). */
   model?: string;
+  /** Condensed stage lines from sub-agents and the conversation ledger. */
+  stages?: string[];
   at: number;
 };
 

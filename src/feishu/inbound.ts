@@ -18,7 +18,6 @@ import { config } from "../config.ts";
 import { takeDecisions } from "../decisions.ts";
 import { takeDone } from "../done.ts";
 import {
-  CARD_BRAND,
   GROUP_MEMO_INPUT,
   WORKING_HEADER,
   continueButton,
@@ -424,11 +423,11 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
         ...replyOptions,
         header: {
           ...WORKING_HEADER,
-          title: `${CARD_BRAND} · 处理中`,
+          title: "处理中",
           ...(contextLabel === undefined ? {} : { subtitle: contextLabel }),
           tags: [{ text: "准备中", color: "blue" }],
         },
-        ...(rawPrompt.length > 0 ? { extras: { prompt: rawPrompt } } : {}),
+        ...(burst.length > 1 && rawPrompt.length > 0 ? { extras: { prompt: rawPrompt } } : {}),
       },
     ).catch((error: unknown) => {
       logError("feishu", "could not create the reply card", error);
@@ -457,7 +456,7 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
     }).catch((error) => logError("feishu", "could not record pending card", error));
 
     // If the run stalls (provider hang, restart mid-run), say so instead of spinning forever.
-    const card = liveCard(conversation, cardId, rawPrompt, startedAt, contextLabel);
+    const card = liveCard(conversation, cardId, burst.length > 1 ? rawPrompt : "", startedAt, contextLabel);
     card.stall(300_000);
 
     // The card's own life, as one value instead of a flag per concern: only a live card may be
@@ -740,7 +739,7 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
         }),
         undefined,
         undefined,
-        { callout: "red-50", ...(prepared.rawPrompt.length > 0 ? { prompt: prepared.rawPrompt } : {}) },
+        { callout: "red-50", ...(prepared.burst.length > 1 && prepared.rawPrompt.length > 0 ? { prompt: prepared.rawPrompt } : {}) },
       );
     } finally {
       prepared.slot.done();

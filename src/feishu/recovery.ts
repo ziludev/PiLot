@@ -5,7 +5,7 @@ import { note } from "../notes.ts";
 import { claimForDelivery, clearCardPending, markCardDelivered, noteCardAttempt, leftoverCards } from "../cards.ts";
 import { type TurnDetails } from "../details.ts";
 import { turnEnded } from "../turn-lifecycle.ts";
-import { WORKING_HEADER, CARD_BRAND, verdictHeader, standaloneHeader, shouldPingDone, clock, duration } from "./card-builder.ts";
+import { WORKING_HEADER, verdictHeader, standaloneHeader, shouldPingDone, clock, duration } from "./card-builder.ts";
 import type { FeishuDelivery } from "./delivery.ts";
 import type { FeishuCardActions } from "./card-actions.ts";
 import type { AgentRuntime } from "../runtime-types.ts";
@@ -90,7 +90,7 @@ export async function runLeftoverCardRecovery({
         undefined,
         {
           ...WORKING_HEADER,
-          title: `${CARD_BRAND} · 已恢复，运行中`,
+          title: "已恢复，运行中",
           subtitle: `${startedAt} 起`,
           tags: [{ text: elapsed, color: "blue" }],
         },
@@ -178,7 +178,7 @@ export async function runLeftoverCardRecovery({
               ),
               await recoveredDetails(),
               replyCtx,
-              { callout: "green-50" },
+              undefined,
             );
             await markCardDelivered(runtime.harness, context, card.requestId, true).catch((error: unknown) => logError("feishu", "could not mark recovered card delivered", error));
             log("feishu", "recovered answer delivered", { chatId: card.chatId, chars: answer.length, total });

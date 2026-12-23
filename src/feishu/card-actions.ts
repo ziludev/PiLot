@@ -201,7 +201,7 @@ export function createFeishuCardActions({
           }),
           undefined,
           { replyTo: messageId || cardId, thread: inThread },
-          { callout: "green-50" },
+          undefined,
         );
         if (shouldPingDone(config.feishu.donePingSeconds, seconds * 1000)) {
           await pingDone(chatId, messageId || cardId, `✅ 接着答完了 · ${seconds}s`, { thread: inThread });

@@ -98,7 +98,7 @@ export function formMemo(formValue: Record<string, unknown> | undefined, field: 
  */
 export const WORKING_HEADER: CardHeader = {
   template: "blue",
-  title: "PiLot · 处理中",
+  title: "处理中",
   icon: { token: "time_outlined", color: "blue" },
 };
 
@@ -140,7 +140,7 @@ export function verdictHeader(
   ];
   return {
     template: base.template,
-    title: `${CARD_BRAND} · ${cleanTitle}`,
+    title: cleanTitle,
     ...(opts.subtitle !== undefined && opts.subtitle.trim().length > 0 ? { subtitle: opts.subtitle.trim() } : {}),
     ...(opts.icon === undefined ? {} : { icon: opts.icon }),
     ...(tags.length === 0 ? {} : { tags: tags.slice(0, 3) }),
@@ -222,11 +222,13 @@ export function detailPanel(details: Omit<TurnDetails, "at">): Record<string, un
   if (dropped > 0) lines.unshift(`更早的 ${dropped} 步：${toolTally(details.steps.slice(0, dropped))}`);
   // The trail goes first: "why it took two minutes" is read before "what it ran".
   const decisionLines = (details.decisions ?? []).map(formatDecision);
+  const stageLines = (details.stages ?? []).map((line) => line.trim()).filter((line) => line.length > 0);
   const promptText = details.prompt?.trim() ?? "";
   const promptClipped =
     promptText.length > 1_500 ? `${promptText.slice(0, 1_500).trimEnd()}…` : promptText;
   const body = [
     ...(promptClipped.length > 0 ? ["**触发消息**", promptClipped] : []),
+    ...(stageLines.length > 0 ? ["**阶段进度**", ...stageLines] : []),
     ...(decisionLines.length > 0 ? ["**决策**", ...decisionLines] : []),
     ...lines,
   ];
@@ -929,7 +931,7 @@ export function approvalCard(request: ApprovalRequest, outcome?: ApprovalOutcome
   const calloutTint: CardTint = !settled ? "orange-50" : nobodyAnswered ? "grey-50" : outcome.ok ? "green-50" : "red-50";
   const header = buildHeader({
     template: headerTemplate,
-    title: verdict === undefined ? "PiLot · 需要授权确认" : stripLeadingEmoji(verdict.title),
+    title: verdict === undefined ? "需要授权确认" : stripLeadingEmoji(verdict.title),
     ...(sourceText === undefined ? {} : { subtitle: sourceText }),
     icon: headerIcon, tags: headerTags,
   });

@@ -22,6 +22,8 @@ import { failureLineOf } from "../outage.ts";
 import { forget as forgetWait } from "../retry-notice.ts";
 import { context, type AgentRuntime } from "../runtime-types.ts";
 import { idNumber } from "../ids.ts";
+import { LedgerDoc } from "../ledger.ts";
+import { collectStageProgress } from "./live-card.ts";
 
 /**
  * Compact after the answer when the next request would carry more than this.
@@ -101,7 +103,7 @@ export function createFeishuSettler(deps: FeishuSettlerDeps) {
   const { pingDone, deliverAnswer, sendNotice, turnContextLabel, turnModelInfo } = delivery;
 
   async function settleTurn(prepared: PreparedTurn, execution: TurnExecution): Promise<boolean> {
-    const { inbound, chatId, conversation, convId, budget, replyOptions, rawPrompt, contextLabel, cardId, card } = prepared;
+    const { inbound, chatId, conversation, convId, budget, replyOptions, rawPrompt, burst, startedAt, contextLabel, cardId, card } = prepared;
     const { message, replyTargetId } = inbound;
     const { settled, answerEntry, autoContinued, decisions, claim, clarify, turnSeconds, turnAgent, workDir, treeMark } = execution;
 
@@ -123,7 +125,7 @@ export function createFeishuSettler(deps: FeishuSettlerDeps) {
     const subtitle = (await turnContextLabel(convId, chatId, workDir).catch((error: unknown) => { logError("feishu", "could not compute settle subtitle", error); return undefined; })) ?? contextLabel;
     const customModelTags: CardHeaderTag[] | undefined =
       modelInfo.customTag === undefined ? undefined : [{ text: modelInfo.customTag, color: "indigo" }];
-    const promptExtra: Partial<CardExtras> = rawPrompt.length > 0 ? { prompt: rawPrompt } : {};
+    const promptExtra: Partial<CardExtras> = burst.length > 1 && rawPrompt.length > 0 ? { prompt: rawPrompt } : {};
     // One builder for all four exits. The failure paths used to hand over a card with a reason
     // and nothing to look at, exactly when "which step broke, and what did it print" is the
     // question the owner is about to ask.
@@ -132,13 +134,17 @@ export function createFeishuSettler(deps: FeishuSettlerDeps) {
       const taken = await runtime
         .turnSteps(conversation, idNumber(answerEntry), settled.answer as unknown as number)
         .catch(() => []);
-      if (taken.length === 0 && decisions.length === 0) return undefined;
+      const stages = await collectStageProgress(config.dbPath, convId, startedAt, Date.now(), () =>
+        runtime.harness.snapshot(LedgerDoc, context),
+      ).then((progress) => progress.lines).catch(() => []);
+      if (taken.length === 0 && decisions.length === 0 && stages.length === 0) return undefined;
       return {
         steps: taken,
         seconds: turnSeconds,
         costUsd: spentUsd,
         decisions,
-        ...(rawPrompt.length > 0 ? { prompt: rawPrompt } : {}),
+        ...(stages.length > 0 ? { stages } : {}),
+        ...(burst.length > 1 && rawPrompt.length > 0 ? { prompt: rawPrompt } : {}),
         model: modelInfo.label,
       };
     };
@@ -221,9 +227,8 @@ export function createFeishuSettler(deps: FeishuSettlerDeps) {
         steps,
         replyCtx,
         {
-          callout: clarifying ? "blue-50" : failedClaim ? "orange-50" : "green-50",
+          ...(clarifying ? { callout: "blue-50", freeInput: CLARIFY_INPUT } : failedClaim ? { callout: "orange-50" } : {}),
           ...promptExtra,
-          ...(clarifying ? { freeInput: CLARIFY_INPUT } : {}),
         },
       );
       await ping(autoContinued ? `✅ 答完了（自动续跑一次） · ${turnSeconds}s` : `✅ 答完了 · ${turnSeconds}s`);

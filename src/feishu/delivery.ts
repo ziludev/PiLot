@@ -14,19 +14,19 @@ import { log, logError } from "../log.ts";
 import { rememberCardText } from "../card-text.ts";
 import { recordVerdict } from "../verdicts.ts";
 import { hold as holdForRetry, sendKey, type OutboxEntry } from "../outbox.ts";
-import { SurfaceMetaDoc } from "../surface-meta.ts";
+import { LedgerDoc } from "../ledger.ts";
 import { type CardPhase } from "../cards.ts";
 import { type TurnDetails } from "../details.ts";
 import { takeDecisions } from "../decisions.ts";
-import { callHints, stageLine, subAgentStagesSince } from "../activity.ts";
+import { callHints } from "../activity.ts";
 import { doneVerdict, takeDone } from "../done.ts";
 import { turnEnded, turnStarted } from "../turn-lifecycle.ts";
 import { proactiveOf, type ProactiveMode } from "../access.ts";
 import { sniff } from "./metadata.ts";
-import { type CardButton, type CardHeaderTag, type CardHeader, type CardExtras, WORKING_HEADER, CARD_BRAND, shortModelLabel, verdictHeader, REACTION_WORKING, REACTION_DONE, stopReason, stripInlineCode, card, splitAnswerForCards, inQuietHours, shouldPingDone, noticeHeader } from "./card-builder.ts";
+import { type CardButton, type CardHeaderTag, type CardHeader, type CardExtras, WORKING_HEADER, shortModelLabel, verdictHeader, REACTION_WORKING, REACTION_DONE, stopReason, stripInlineCode, card, splitAnswerForCards, inQuietHours, shouldPingDone, noticeHeader } from "./card-builder.ts";
 import { touchedLine, larkClient } from "./parsing.ts";
 import { enqueueTurn } from "./turn-queue.ts";
-import { isWithdrawnError, patchBackoffMs, serializePatch, renderLive, patchRetryDelay } from "./live-card.ts";
+import { collectStageProgress, isWithdrawnError, patchBackoffMs, serializePatch, renderLive, patchRetryDelay } from "./live-card.ts";
 import { idNumber } from "../ids.ts";
 import { attachFullViewMeta } from "../views.ts";
 
@@ -507,7 +507,7 @@ header?: CardHeader,
 
   async function turnContextLabel(
     conversationId: number,
-    chatId: string,
+    _chatId: string,
     workDir?: string,
   ): Promise<string | undefined> {
     const projectId = await runtime.projectOfConversation(conversationId).catch((error: unknown) => { logError("feishu", "could not read project for context label", error); return undefined; });
@@ -515,8 +515,6 @@ header?: CardHeader,
       const project = (await runtime.projects().catch(() => [])).find((item) => item.id === projectId);
       if (project !== undefined && !project.builtin) return project.name;
     }
-    const chatTitle = (await runtime.harness.snapshot(SurfaceMetaDoc, context).catch((error: unknown) => { logError("feishu", "could not snapshot surface meta for context label", error); return undefined; }))?.surfaces[chatId]?.title;
-    if (chatTitle !== undefined && chatTitle.trim().length > 0) return chatTitle.trim();
     const folder = workDir === undefined ? "" : basename(workDir);
     return folder.length > 0 && folder !== "workspace" ? folder : undefined;
   }
@@ -571,7 +569,7 @@ header?: CardHeader,
       "⏳ 定时任务开跑…",
       undefined,
       {
-        title: `${CARD_BRAND} · 定时任务`,
+        title: "定时任务",
         template: "blue",
         subtitle: digest.slice(0, 80),
         icon: { token: "time_outlined", color: "blue" },
@@ -680,7 +678,7 @@ header?: CardHeader,
           }),
           routineDetails,
           undefined,
-          { callout: failedClaim ? "orange-50" : "green-50" },
+          failedClaim ? { callout: "orange-50" } : undefined,
         );
         if (claim?.met === false) {
           await pingDone(chatId, cardId, `⚠️ 定时任务目标未达成 · ${seconds}s`, {
@@ -811,7 +809,9 @@ header?: CardHeader,
     // the card asks the store — but not on every patch: a token-by-token stream would open a
     // connection per token.
     let stages: string[] = [];
+    let progressTag: string | undefined;
     let stagesAt = 0;
+    let stagesLoading = false;
     // `bash` five times in a row is what a turn here actually looks like, and the live document
     // names the tool but not what it ran: the arguments are in the transcript, keyed by call id.
     // One lookup per call id, remembered for the turn — the card is painted far more often than
@@ -841,12 +841,13 @@ header?: CardHeader,
     };
     const refreshStages = (): void => {
       const now = Date.now();
-      if (now - stagesAt < 2_000) return;
+      if (now - stagesAt < 2_000 || stagesLoading) return;
       stagesAt = now;
-      stages = subAgentStagesSince(config.dbPath, idNumber(conversation.id), startedAt)
-        .filter((agent) => agent.state !== "pending")
-        .slice(-5)
-        .map((agent) => stageLine(agent, now));
+      stagesLoading = true;
+      void collectStageProgress(config.dbPath, idNumber(conversation.id), startedAt, now, () => runtime.harness.snapshot(LedgerDoc, context)).then(
+        (next) => { stages = next.lines; progressTag = next.progressTag; stagesLoading = false; paint(); },
+        () => { stagesLoading = false; },
+      );
     };
     const body = (): string => {
       if (last !== undefined) return renderLive(last, trail, stages);
@@ -854,6 +855,7 @@ header?: CardHeader,
     };
     // How far the turn got, in the header badge: "第 3 步 · 2m18s" beats a bare clock.
     const workingTag = (): string => {
+      if (progressTag !== undefined) return `${progressTag} · ${age()}`;
       const { done, running } = stepCount(trail);
       if (running) return `第 ${done + 1} 步 · ${age()}`;
       if (done === 0) return age();
@@ -869,7 +871,6 @@ header?: CardHeader,
       const shown = visibleStatus();
       return {
         ...WORKING_HEADER,
-        title: `${CARD_BRAND} · 处理中`,
         ...(subtitle !== undefined && subtitle.length > 0 ? { subtitle } : {}),
         tags: [{ text: shown === "" ? workingTag() : shown.replace(/^[⏸️⏳]+\s*/u, ""), color: shown === "" ? "blue" : "orange" }],
       };
@@ -903,7 +904,7 @@ header?: CardHeader,
       lastFrame = frame;
       paintedAt = Date.now();
       const liveExtras = prompt.trim().length > 0 ? { prompt } : undefined;
-      void patchCard(cardId, text, shown, stopButtons(), liveHeader(), undefined, false, liveExtras).then(
+      void patchCard(cardId, text, "", stopButtons(), liveHeader(), undefined, false, liveExtras).then(
         () => {
           if (streamErrorSuppressed === 0) return;
           log("feishu", "stream patch recovered", {
