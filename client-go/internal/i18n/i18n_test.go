@@ -59,8 +59,9 @@ import (
 // clarify/page cards and the per-tool interrupt button (12 strings). Phase 4
 // adds the task ledger/handoff bar, collaborator panel and goal verdict badge
 // (18 strings).
-// 330 keys: Mission Control adds its tab labels and empty state.
-const maxKeys = 330
+// 330 keys: Mission Control adds its tab labels and empty state. 333 keys:
+// the flow telemetry strip names node count, tool calls and the active step.
+const maxKeys = 333
 
 func TestDictionariesMatch(t *testing.T) {
 	keys := Keys()

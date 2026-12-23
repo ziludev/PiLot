@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -30,6 +31,12 @@ type flowState struct {
 }
 
 const flowPollEvery = 1500 * time.Millisecond
+
+const (
+	flowCardWidth      float32 = 236
+	flowCardGap        float32 = 16
+	flowEdgeBandHeight float32 = 48
+)
 
 // flowRunning is whether there is any work in flight worth opening the flow for.
 func (a *App) flowRunning() bool {
@@ -381,8 +388,105 @@ func (a *App) flowBody(t theme.Tokens) {
 		})
 		return
 	}
+	a.flowTelemetry(t, a.flow.flow)
 	a.flowCanvas(t, a.flow.flow)
 	a.flowFooter(t, a.flow.flow)
+}
+
+// flowTelemetry is the strip between the header and the canvas: live status,
+// node and tool totals, unique reads/writes and the step currently in flight.
+func (a *App) flowTelemetry(t theme.Tokens, f *protocol.TaskFlow) {
+	if f == nil {
+		return
+	}
+	tools := 0
+	for _, node := range f.Nodes {
+		if node.Kind == "tool" {
+			tools++
+		}
+	}
+	reads, writes := flowFileTotals(f)
+	status := flowStateText(f.Status)
+	statusColor := flowStatusColor(t, f.Status)
+	summary := ""
+	if node := a.flowActiveNode(f); node != nil {
+		summary = node.Title
+		if node.Subtitle != "" {
+			summary += " · " + node.Subtitle
+		} else if node.LastLine != "" {
+			summary += " · " + oneLine(node.LastLine)
+		}
+		summary = clip(summary, 70)
+	}
+	ui.Row().Key("flow-telemetry").Style(style.Width(style.Fill), style.Height(38), style.Padding(0, gutter), style.Gap(8), style.Align(style.Center), style.Background(t.Inset), style.BorderWidth(1), style.BorderColor(t.LineSoft)).Children(func() {
+		ui.Box().Style(style.Width(7), style.Height(7), style.Radius(4), style.Background(statusColor))
+		ui.Text(status).Style(style.FontSize(theme.TextMicro), style.FontWeight(600), style.TextColor(statusColor), style.MaxLines(1))
+		ui.Box().Style(style.Width(1), style.Height(14), style.Background(t.LineSoft))
+		ui.Text(i18n.TF("flowNodes", map[string]any{"n": len(f.Nodes)})).Style(style.FontSize(theme.TextMicro), style.TextColor(t.Ink2), style.MaxLines(1))
+		ui.Text(i18n.TF("flowTools", map[string]any{"n": tools})).Style(style.FontSize(theme.TextMicro), style.TextColor(t.Ink2), style.MaxLines(1))
+		ui.Text(fmt.Sprintf("R %d / W %d", reads, writes)).Style(style.FontSize(theme.TextMicro), style.FontWeight(500), style.TextColor(t.Ink3), style.MaxLines(1))
+		if summary != "" {
+			ui.Text(i18n.T("flowNow")+" · "+summary).Style(style.FontSize(theme.TextMicro), style.TextColor(t.Ink2), style.MaxLines(1), style.Grow(1), style.TextAlign(style.End))
+		}
+	})
+}
+
+// flowActiveNode picks the node worth summarizing: a running tool if one is
+// live, otherwise any running or blocked step, finally the selected node.
+func (a *App) flowActiveNode(f *protocol.TaskFlow) *protocol.FlowNode {
+	if f == nil {
+		return nil
+	}
+	var running, blocked *protocol.FlowNode
+	for i := range f.Nodes {
+		node := &f.Nodes[i]
+		switch node.State {
+		case "running", "working":
+			if running == nil || (running.Kind != "tool" && node.Kind == "tool") {
+				running = node
+			}
+		case "blocked":
+			if blocked == nil {
+				blocked = node
+			}
+		}
+	}
+	if running != nil {
+		return running
+	}
+	if blocked != nil {
+		return blocked
+	}
+	return a.selectedFlowNode(f)
+}
+
+// flowFileTotals counts distinct paths read and written across the graph.
+func flowFileTotals(f *protocol.TaskFlow) (int, int) {
+	reads := map[string]bool{}
+	writes := map[string]bool{}
+	for _, node := range f.Nodes {
+		for _, path := range node.Reads {
+			if path != "" {
+				reads[path] = true
+			}
+		}
+		for _, path := range node.Writes {
+			if path != "" {
+				writes[path] = true
+			}
+		}
+	}
+	if len(reads) == 0 && len(writes) == 0 {
+		for _, file := range f.TouchedFiles {
+			switch file.Op {
+			case "read":
+				reads[file.Path] = true
+			case "write":
+				writes[file.Path] = true
+			}
+		}
+	}
+	return len(reads), len(writes)
 }
 
 func (a *App) flowHeader(t theme.Tokens) {
@@ -475,7 +579,10 @@ func (a *App) flowElapsed(f *protocol.TaskFlow) time.Duration {
 
 func (a *App) flowCanvas(t theme.Tokens, f *protocol.TaskFlow) {
 	ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1)).TrackScroll(a.flow.scroll).Children(func() {
-		ui.Column().Style(style.Width(style.Fill), style.Gap(12), style.Padding(16, gutter)).Children(func() {
+		canvas := ui.Column().Style(style.Width(style.Fill), style.Padding(16, gutter), style.Position(style.Relative)).Children(func() {
+			ui.Box().Key("flow-dots").Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).Draw(func(p *ui.Painter, r ui.Rect) {
+				a.flowDotMatrix(p, r, t)
+			})
 			if len(f.Nodes) == 0 {
 				ui.Text(i18n.T("flowNoNodes")).Style(style.FontSize(theme.TextSmall), style.TextColor(t.Ink3))
 				return
@@ -483,37 +590,59 @@ func (a *App) flowCanvas(t theme.Tokens, f *protocol.TaskFlow) {
 			layers := flowLayers(f.Nodes, f.Edges)
 			for index, layer := range layers {
 				if index > 0 {
-					a.flowEdges(t, f, layer)
+					a.flowEdges(t, f, layers[index-1], layer)
 				}
-				ui.Row().Style(style.Width(style.Fill), style.Gap(12), style.Justify(style.Center), style.Align(style.Start)).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Gap(flowCardGap), style.Justify(style.Center), style.Align(style.Start)).Children(func() {
 					for _, node := range layer {
 						a.flowNodeCard(t, node)
 					}
 				})
 			}
 		})
+		canvas.Style(style.MinHeight(style.Fill))
 	})
 }
 
-func (a *App) flowEdges(t theme.Tokens, f *protocol.TaskFlow, layer []protocol.FlowNode) {
+// flowDotMatrix draws the subtle 20pt grid behind the nodes.
+func (a *App) flowDotMatrix(p *ui.Painter, r ui.Rect, t theme.Tokens) {
+	color := flowWithAlpha(t.Ink3, 0.16)
+	for y := r.Y + 10; y < r.Y+r.H; y += 20 {
+		for x := r.X + 10; x < r.X+r.W; x += 20 {
+			p.Fill(ui.Rect{X: x - 1.1, Y: y - 1.1, W: 2.2, H: 2.2}, color, 1.1)
+		}
+	}
+}
+
+func (a *App) flowEdges(t theme.Tokens, f *protocol.TaskFlow, prev, layer []protocol.FlowNode) {
 	inLayer := map[string]bool{}
 	for _, node := range layer {
 		inLayer[node.ID] = true
 	}
+	var edges []protocol.FlowEdge
 	seen := map[string]bool{}
-	ui.Column().Style(style.Width(style.Fill), style.Gap(4), style.Align(style.Center)).Children(func() {
-		ui.Text("↓").Style(style.FontSize(theme.TextSmall), style.TextColor(t.Ink3))
-		row := ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Justify(style.Center), style.Align(style.Center))
-		row.Children(func() {
-			for _, edge := range f.Edges {
-				if !inLayer[edge.To] || edge.Label == "" {
-					continue
-				}
-				key := edge.Label + "|" + map[bool]string{true: "1", false: "0"}[edge.Active]
-				if seen[key] {
-					continue
-				}
-				seen[key] = true
+	labels := []protocol.FlowEdge{}
+	for _, edge := range f.Edges {
+		if !inLayer[edge.To] {
+			continue
+		}
+		edges = append(edges, edge)
+		if edge.Label == "" {
+			continue
+		}
+		key := edge.Label + "|" + map[bool]string{true: "1", false: "0"}[edge.Active]
+		if !seen[key] {
+			seen[key] = true
+			labels = append(labels, edge)
+		}
+	}
+	if len(edges) == 0 {
+		return
+	}
+	ui.Column().Key("flow-edges:"+layer[0].ID).Style(style.Width(style.Fill), style.Height(flowEdgeBandHeight), style.Position(style.Relative)).Draw(func(p *ui.Painter, r ui.Rect) {
+		a.drawFlowEdges(p, r, t, prev, layer, edges)
+	}).Children(func() {
+		ui.Row().Style(style.Width(style.Fill), style.Height(flowEdgeBandHeight), style.Gap(8), style.Justify(style.Center), style.Align(style.Center)).Children(func() {
+			for _, edge := range labels {
 				color := t.Ink2
 				background := t.Field
 				if edge.Active {
@@ -528,11 +657,107 @@ func (a *App) flowEdges(t theme.Tokens, f *protocol.TaskFlow, layer []protocol.F
 	})
 }
 
+// flowCardCenters mirrors the centered card row geometry: fixed 236pt cards
+// with a 16pt gap, so each curve lands on the middle of its source and target.
+func flowCardCenters(layer []protocol.FlowNode, width float32) map[string]float32 {
+	centers := map[string]float32{}
+	if len(layer) == 0 {
+		return centers
+	}
+	total := float32(len(layer))*flowCardWidth + float32(len(layer)-1)*flowCardGap
+	start := (width - total) / 2
+	if start < 0 {
+		start = 0
+	}
+	for i, node := range layer {
+		centers[node.ID] = start + float32(i)*(flowCardWidth+flowCardGap) + flowCardWidth/2
+	}
+	return centers
+}
+
+func (a *App) drawFlowEdges(p *ui.Painter, r ui.Rect, t theme.Tokens, prev, layer []protocol.FlowNode, edges []protocol.FlowEdge) {
+	from := flowCardCenters(prev, r.W)
+	to := flowCardCenters(layer, r.W)
+	const yTop, yBottom = float32(3), float32(45)
+	yStart, yEnd := r.Y+yTop, r.Y+yBottom
+	span := yEnd - yStart
+	phase := a.flowPhase()
+	for _, edge := range edges {
+		x1, ok1 := from[edge.From]
+		x2, ok2 := to[edge.To]
+		if !ok1 || !ok2 {
+			continue
+		}
+		x1 += r.X
+		x2 += r.X
+		path := func() *ui.Path {
+			p0 := &ui.Path{}
+			p0.MoveTo(x1, yStart).CubeTo(x1, yStart+span*0.55, x2, yEnd-span*0.45, x2, yEnd-6)
+			return p0
+		}
+		color := flowWithAlpha(t.Ink3, 0.72)
+		width := float32(1.5)
+		if edge.Active {
+			color = t.Brand
+			width = 2
+			p.StrokePath(path(), 5, flowWithAlpha(t.Brand, 0.18))
+		}
+		p.StrokePath(path(), width, color)
+		if edge.Active {
+			pulse := path().Dash(phase, 6, 7)
+			p.StrokePath(pulse, 2, flowWithAlpha(t.Surface, 0.92))
+		}
+		arrow := &ui.Path{}
+		arrow.MoveTo(x2, yEnd).LineTo(x2-4.5, yEnd-7).LineTo(x2+4.5, yEnd-7).Close()
+		p.FillPath(arrow, color)
+		p.Fill(ui.Rect{X: x1 - 3, Y: yStart - 3, W: 6, H: 6}, color, 3)
+		p.Fill(ui.Rect{X: x1 - 1.4, Y: yStart - 1.4, W: 2.8, H: 2.8}, t.Surface, 1.4)
+		p.Fill(ui.Rect{X: x2 - 3, Y: yEnd - 3, W: 6, H: 6}, color, 3)
+		p.Fill(ui.Rect{X: x2 - 1.4, Y: yEnd - 1.4, W: 2.8, H: 2.8}, t.Surface, 1.4)
+	}
+}
+
+func (a *App) flowPhase() float32 {
+	now := a.now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	return float32(now.UnixNano()/int64(time.Millisecond)%10000) / 24
+}
+
+func flowWithAlpha(c style.Color, alpha float32) style.Color {
+	if c.A == 0 {
+		c.A = 255
+	}
+	c.A = uint8(float32(c.A) * alpha)
+	return c
+}
+
+func flowKindColor(t theme.Tokens, node protocol.FlowNode) style.Color {
+	switch strings.ToLower(strings.TrimSpace(node.Kind)) {
+	case "tool":
+		return t.Green
+	case "gate":
+		return t.Orange
+	case "output":
+		if node.State == "failed" || node.State == "error" {
+			return t.Destructive
+		}
+		return t.Green
+	}
+	return t.Brand
+}
+
 func (a *App) flowNodeCard(t theme.Tokens, node protocol.FlowNode) {
 	selected := node.ID == a.flow.selected
-	card := ui.Column().Key("flow-node:"+node.ID).Style(style.Width(196), style.Padding(12), style.Gap(4), style.Radius(theme.RadiusControl), style.BorderWidth(1), style.BorderColor(t.LineSoft), style.Background(t.Surface), style.Cursor(style.CursorPointer))
+	kindColor := flowKindColor(t, node)
+	card := ui.Column().Key("flow-node:"+node.ID).Style(style.Width(flowCardWidth), style.Padding(12, 16), style.Gap(4), style.Radius(theme.RadiusControl), style.BorderWidth(1), style.BorderColor(t.LineSoft), style.Background(t.Surface), style.Position(style.Relative), style.Overflow(style.Clip), style.Cursor(style.CursorPointer))
 	if selected {
 		card.Style(style.BorderColor(t.Brand), style.Background(t.BrandTint))
+	}
+	if node.State == "running" || node.State == "working" || node.State == "blocked" {
+		glow := flowNodeColor(t, node.State)
+		card.Style(style.Shadow(style.BoxShadow{X: 0, Y: 4, Blur: 18, Spread: 0, Color: flowWithAlpha(glow, 0.30)}))
 	}
 	card.OnClick(func() {
 		a.flow.selected = node.ID
@@ -540,26 +765,38 @@ func (a *App) flowNodeCard(t theme.Tokens, node protocol.FlowNode) {
 		a.invalidate()
 	})
 	card.Children(func() {
+		ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Left(0), style.Width(3), style.Background(kindColor))
 		ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
-			ui.Box().Style(style.Width(8), style.Height(8), style.Radius(4), style.Background(flowNodeColor(t, node.State)))
+			kind := strings.ToUpper(node.Kind)
+			if kind == "" {
+				kind = "STEP"
+			}
+			ui.Text(kind).Style(style.FontSize(theme.TextFine), style.FontWeight(700), style.TextColor(kindColor), style.Height(16), style.Padding(0, 8), style.Radius(5), style.Background(flowWithAlpha(kindColor, 0.14)), style.MaxLines(1))
+			ui.Box().Style(style.Width(7), style.Height(7), style.Radius(4), style.Background(flowNodeColor(t, node.State)))
 			ui.Text(node.Title).Style(style.FontSize(theme.TextSmall), style.FontWeight(600), style.TextColor(t.Ink), style.MaxLines(1), style.Grow(1))
 		})
 		if node.Subtitle != "" {
 			ui.Text(node.Subtitle).Style(style.FontSize(theme.TextMicro), style.TextColor(t.Ink2), style.MaxLines(2))
 		}
-		var parts []string
-		if node.ElapsedMs > 0 {
-			parts = append(parts, shortDuration(time.Duration(node.ElapsedMs)*time.Millisecond))
-		}
-		if node.Steps > 0 {
-			parts = append(parts, i18n.TF("steps", map[string]any{"n": node.Steps}))
-		}
-		if len(parts) > 0 {
-			ui.Text(strings.Join(parts, " · ")).Style(style.FontSize(theme.TextMicro), style.TextColor(t.Ink3), style.MaxLines(1))
-		}
 		if node.LastLine != "" {
-			ui.Text(oneLine(node.LastLine)).Style(style.Font(monoFont), style.FontSize(theme.TextMicro), style.TextColor(t.Ink3), style.MaxLines(1))
+			ui.Row().Style(style.Width(style.Fill), style.Padding(4, 8), style.Radius(6), style.Background(t.Inset), style.BorderWidth(1), style.BorderColor(t.LineSoft)).Children(func() {
+				ui.Text(oneLine(node.LastLine)).Style(style.Font(monoFont), style.FontSize(theme.TextMicro), style.TextColor(t.Ink2), style.MaxLines(1))
+			})
 		}
+		ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
+			if node.ElapsedMs > 0 {
+				ui.Text(shortDuration(time.Duration(node.ElapsedMs)*time.Millisecond)).Style(style.FontSize(theme.TextMicro), style.TextColor(t.Ink3), style.MaxLines(1))
+			}
+			if node.Steps > 0 {
+				ui.Text(i18n.TF("steps", map[string]any{"n": node.Steps})).Style(style.FontSize(theme.TextMicro), style.TextColor(t.Ink3), style.MaxLines(1))
+			}
+			if len(node.Reads) > 0 {
+				ui.Text(fmt.Sprintf("R %d", len(node.Reads))).Style(style.FontSize(theme.TextMicro), style.FontWeight(600), style.TextColor(t.Brand), style.Height(18), style.Padding(0, 8), style.Radius(5), style.Background(t.Field), style.MaxLines(1))
+			}
+			if len(node.Writes) > 0 {
+				ui.Text(fmt.Sprintf("W %d", len(node.Writes))).Style(style.FontSize(theme.TextMicro), style.FontWeight(600), style.TextColor(t.Green), style.Height(18), style.Padding(0, 8), style.Radius(5), style.Background(t.Field), style.MaxLines(1))
+			}
+		})
 	})
 }
 

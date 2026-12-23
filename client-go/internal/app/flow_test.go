@@ -127,6 +127,24 @@ func TestFlowHeaderOpenAndLayeredRender(t *testing.T) {
 	}
 }
 
+// TestFlowTelemetryAndVectorCanvas: the telemetry strip totals the graph and
+// names the live step while the canvas keeps its vector edge labels visible.
+func TestFlowTelemetryAndVectorCanvas(t *testing.T) {
+	i18n.Set(i18n.EN)
+	now := time.Now()
+	a := flowApp(t, flowFixture(now), nil)
+	a.now = now
+	tt := openFlowAndWait(t, a)
+	for _, want := range []string{
+		"7 nodes", "1 tool calls", "R 1 / W 2", "Now · shell-cmd · /tmp/work",
+		"hands off", "calls tool", "waits for gate", "2 files",
+	} {
+		if !tt.HasText(want) {
+			t.Fatalf("flow telemetry/canvas missing %q; drew %v", want, tt.Texts())
+		}
+	}
+}
+
 // TestTaskDetailOpensFlow: the task dialog's flow button closes the dialog and
 // opens the main-area flow view for that task.
 func TestTaskDetailOpensFlow(t *testing.T) {
