@@ -282,10 +282,14 @@ func TestSnapshotRunning(t *testing.T) {
 		{ID: 2, Mode: "steer", Content: []byte(`"check the build too"`)},
 	}
 	a.draft = ""
+	a.inspectorOpen = true
+	a.inspectorTab = inspectorRun
+	a.activeTools = []protocol.ActiveTool{{CallID: "c1", Tool: "bash", ElapsedMs: 6000, LastLine: "go test ./..."}}
 
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
 	for _, text := range []string{
+		"运行",
 		"已经跑了 1m32s",
 		"正在跑 bash",
 		"Reading the build config first",
@@ -504,10 +508,19 @@ func TestSnapshotTasks(t *testing.T) {
 		{ID: 100316, Kind: "pi.generation", ConversationID: 11, State: "working", Until: now.Add(20 * time.Minute).UnixMilli(), Spend: &protocol.TaskSpend{Cost: 0.031, Tokens: 12043}},
 		{ID: 100324, Kind: "app.usage-sampler", State: "sleeping", Until: now.Add(26 * time.Hour).UnixMilli()},
 	}
+	flow := flowFixture(now)
+	flow.TaskID = 100316
+	flow.ConversationID = 11
+	flow.Title = "Ship the live flow"
+	a.missionTaskID = 100316
+	a.missionTab = missionTabFlow
+	a.flow.taskID = 100316
+	a.flow.flow = flow
+	a.flow.conv = 11
 
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
-	for _, text := range []string{"从过去 24 小时的真实痕迹里找出流程哪里不对", "Why is the sky blue", "用量采样", "例行任务", "对话回合"} {
+	for _, text := range []string{"从过去 24 小时的真实痕迹里找出流程哪里不对", "Why is the sky blue", "用量采样", "例行任务", "对话回合", "Scan logs"} {
 		if !tt.HasText(text) {
 			t.Fatalf("missing %q; drew %v", text, tt.Texts())
 		}

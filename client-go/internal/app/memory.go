@@ -353,7 +353,7 @@ func (a *App) memoryTabs(t theme.Tokens) {
 				if on {
 					color = t.Foreground
 				}
-				ui.Text(i18n.T(key)).Style(s.FontSize(theme.TextSmall), s.FontWeight(500), s.TextColor(color), s.MaxLines(1), s.Width(memWidth/3-16-2), s.TextAlign(s.Center))
+				ui.Text(i18n.T(key)).Style(s.FontSize(theme.TextSmall), s.FontWeight(500), s.TextColor(color), s.MaxLines(1), s.Width(s.Fill), s.TextAlign(s.Center))
 			})
 			tab.OnClick(func() {
 				a.mem.tab = at
@@ -380,7 +380,7 @@ func (a *App) memoryNotes(t theme.Tokens) {
 		ui.List(withIndex(notes), func(r indexed[protocol.Note]) int { return r.I }, func(r indexed[protocol.Note], _ ui.ListRow) {
 			row := r.I
 			a.memoryNote(t, notes[row], row)
-		}).Style(s.Grow(1), s.Width(memWidth-24))
+		}).Style(s.Grow(1), s.Width(s.Fill))
 	})
 }
 
@@ -464,7 +464,7 @@ func (a *App) memoryProposal(t theme.Tokens) {
 		ui.List(withIndex(a.mem.sugg), func(r indexed[protocol.MemorySuggestion]) int { return r.I }, func(r indexed[protocol.MemorySuggestion], _ ui.ListRow) {
 			row := r.I
 			a.memoryPick(t, row)
-		}).Style(s.Grow(1), s.Width(memWidth-24))
+		}).Style(s.Grow(1), s.Width(s.Fill))
 	})
 }
 
@@ -529,7 +529,7 @@ func (a *App) memoryFooter(t theme.Tokens) {
 func (a *App) memoryButton(t theme.Tokens, label string, bg, fg s.Color, onClick func()) {
 	btn := ui.ButtonBase().Style(s.Grow(1), s.Height(26), s.Radius(theme.RadiusChip), s.Background(bg), s.Cursor(s.CursorPointer))
 	btn.Children(func() {
-		ui.Text(label).Style(s.FontSize(theme.TextSmall), s.FontWeight(500), s.TextColor(fg), s.MaxLines(1), s.Width((memWidth-24-6)/2), s.TextAlign(s.Center))
+		ui.Text(label).Style(s.FontSize(theme.TextSmall), s.FontWeight(500), s.TextColor(fg), s.MaxLines(1), s.Width(s.Fill), s.TextAlign(s.Center))
 	})
 	btn.OnClick(onClick)
 }

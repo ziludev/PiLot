@@ -250,6 +250,8 @@ type App struct {
 	// last four months cost.
 	detail taskDetailPanel
 	usage  usagePanel
+	// opsTab is the active tab of the full-width Memory & Ops workspace.
+	opsTab opsTabKind
 	// projects is the drawer of repositories a chat can live in.
 	projects projectsPanel
 	// flow is the live execution graph view for running tasks.
@@ -753,6 +755,7 @@ func (a *App) View() {
 			a.taskDetailDialog(t)
 			a.zoomDialog(t)
 			a.usageDialog(t)
+			a.projectsDialog(t)
 		})
 	})
 }

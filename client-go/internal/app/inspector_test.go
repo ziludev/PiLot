@@ -41,10 +41,12 @@ func TestSessionInspectorTabs(t *testing.T) {
 		t.Fatalf("memory tab did not render its scopes: tab=%v texts=%v", a.inspectorTab, tt.Texts())
 	}
 
-	a.openDrawer(drawerProjects)
-	if a.inspectorOpen || a.drawer != drawerProjects {
-		t.Fatalf("projects drawer shared the edge with inspector: open=%v drawer=%v", a.inspectorOpen, a.drawer)
+	a.toggleProjects()
+	if a.modal != modalProjects || a.drawer == drawerProjects {
+		t.Fatalf("projects did not open as a modal: modal=%v drawer=%v", a.modal, a.drawer)
 	}
+	a.closeModal(modalProjects)
+	a.invalidate()
 }
 
 // TestInspectorRunAgentsAndFullFlow: collaborators live in the run tab, and

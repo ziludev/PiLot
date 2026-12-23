@@ -57,3 +57,37 @@ func TestMissionFlowTerminalClearsActive(t *testing.T) {
 		t.Fatal("terminal flow left flowActive armed")
 	}
 }
+
+func TestMissionFilterAndJumpToChat(t *testing.T) {
+	i18n.Set(i18n.ZH)
+	a := fixtureApp(t, false)
+	a.setWorkspace(wsTasks)
+	defer a.stopFlowPolling()
+	a.tasks[1].ConversationID = 11
+	a.taskFilter = "waiting"
+	tt := ui.NewTester(a.View, 1180, 820)
+	frame(a, tt)
+	this := a.missionTasks()
+	if len(this) != 1 {
+		t.Fatalf("waiting filter returned %d tasks, want 1", len(this))
+	}
+	for _, task := range this {
+		if taskState(task) != "waiting" {
+			t.Fatalf("filter waiting kept task %d in state %q", task.ID, taskState(task))
+		}
+	}
+	if err := tt.Click("Wait for the nightly build"); err != nil {
+		t.Fatalf("waiting task row not clickable: %v", err)
+	}
+	frame(a, tt)
+	if a.missionTaskID != 1091 {
+		t.Fatalf("clicking a task selected %d, want 1091", a.missionTaskID)
+	}
+	if err := tt.Click("查看对话"); err != nil {
+		t.Fatalf("jump-to-chat button not clickable: %v", err)
+	}
+	frame(a, tt)
+	if a.workspace != wsChat {
+		t.Fatalf("jump to chat left workspace %v", a.workspace)
+	}
+}

@@ -359,6 +359,10 @@ var zh = map[string]string{
 	"outboxItem":        "{n}. {text}",
 	"outboxRetryAll":    "全部重试",
 	"outboxDropAll":     "丢弃",
+	"opsMemory":         "记忆管理",
+	"opsUsage":          "用量与账单",
+	"opsOutbox":         "投递队列",
+	"outboxEmpty":       "队列为空",
 
 	// The worktree's write verbs: commit, push, merge. Each says what it would
 	// act on before it acts, and says what came back in words.
@@ -718,4 +722,8 @@ var en = map[string]string{
 	"outboxItem":        "{n}. {text}",
 	"outboxRetryAll":    "Retry all",
 	"outboxDropAll":     "Drop all",
+	"opsMemory":         "Memory",
+	"opsUsage":          "Usage & billing",
+	"opsOutbox":         "Delivery queue",
+	"outboxEmpty":       "Queue is empty",
 }

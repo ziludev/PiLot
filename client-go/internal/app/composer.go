@@ -343,7 +343,7 @@ func (a *App) textInputFocused() bool {
 	if a.find.open || a.railSearch {
 		return true
 	}
-	if a.drawer == drawerProjects {
+	if a.drawer == drawerProjects || a.modal == modalProjects {
 		return true
 	}
 	return false
@@ -352,7 +352,7 @@ func (a *App) textInputFocused() bool {
 func (a *App) modalOpen() bool {
 	switch {
 	case (a.modal == modalPalette), (a.modal == modalModelPick), (a.modal == modalCheatsheet), (a.modal == modalRename), (a.modal == modalNewChat),
-		(a.modal == modalSettings), (a.modal == modalTaskDetail), (a.modal == modalZoom), (a.modal == modalUsage):
+		(a.modal == modalSettings), (a.modal == modalTaskDetail), (a.modal == modalZoom), (a.modal == modalUsage), (a.modal == modalProjects):
 		return true
 	}
 	return false

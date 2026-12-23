@@ -32,21 +32,23 @@ type projectsPanel struct {
 }
 
 func (a *App) toggleProjects() {
-	if a.drawer == drawerProjects {
-		a.closeDrawer(drawerProjects)
+	if a.modal == modalProjects {
+		a.closeModal(modalProjects)
 		a.invalidate()
 		return
 	}
-	a.openDrawer(drawerProjects)
-	// One drawer on the right at a time: 460 points does not hold two columns
-	// of detail.
+	a.closeDrawer(drawerProjects)
 	a.closeDrawer(drawerChanges)
 	a.closeDrawer(drawerMemory)
+	a.openModal(modalProjects)
 	a.loadProjects()
 	a.invalidate()
 }
 
 func (a *App) loadProjects() {
+	if a.api == nil {
+		return
+	}
 	seq := a.projects.seq + 1
 	a.projects.seq = seq
 	a.invalidate()
@@ -176,7 +178,40 @@ func (a *App) applyProjectRemove(text string, bad bool) {
 // drawer lists them.
 func (a *App) openProjectChat(p protocol.Project) {
 	a.closeDrawer(drawerProjects)
+	a.closeModal(modalProjects)
 	a.newChatIn(p.ID)
+}
+
+// projectsDialog is the clean modal that replaces the legacy right-hand
+// projects drawer when the rail's folder button is pressed.
+func (a *App) projectsDialog(t theme.Tokens) {
+	if a.modal != modalProjects {
+		return
+	}
+	ui.Dialog(a.modalSignal(), func(panel ui.Element) {
+		ui.Column().Key("projects-dialog").Style(s.Width(520), s.Height(460), s.Padding(16), s.Gap(12), s.Radius(theme.RadiusWindow), s.Background(t.Surface), s.BorderWidth(1), s.BorderColor(t.Line), s.Shadow(s.BoxShadow{X: 0, Y: 12, Blur: 40, Spread: 0, Color: s.RGBA(0, 0, 0, 0.22)}), s.Overflow(s.Clip)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.Height(28), s.Align(s.Center), s.Gap(8)).Children(func() {
+				ui.Text(i18n.T("projects")).Style(s.FontSize(theme.TextTitle), s.FontWeight(600), s.TextColor(t.Ink), s.MaxLines(1))
+				ui.Spacer()
+				reload := ui.ButtonBase().Key("projects-refresh").Style(s.Width(20), s.Height(20), s.Radius(theme.RadiusChip), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("refresh"))
+				reload.Children(func() {
+					ui.Icon(icons.Clock).Style(s.Width(11), s.Height(11)).Style(s.TextColor(t.MutedFg))
+				})
+				reload.OnClick(func() { a.loadProjects() })
+				close := ui.ButtonBase().Key("projects-close").Style(s.Width(20), s.Height(20), s.Radius(theme.RadiusChip), s.Cursor(s.CursorPointer))
+				close.Children(func() {
+					ui.Text("×").Style(s.FontSize(theme.TextTitle), s.TextColor(t.MutedFg))
+				})
+				close.OnClick(func() { a.closeModal(modalProjects); a.invalidate() })
+			})
+			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
+			ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1)).Children(func() {
+				a.projectList(t)
+			})
+			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
+			a.projectsFooter(t)
+		})
+	})
 }
 
 func (a *App) projectsView(t theme.Tokens) {

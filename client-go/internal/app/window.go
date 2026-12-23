@@ -21,6 +21,7 @@ const (
 	modalTaskDetail
 	modalZoom
 	modalUsage
+	modalProjects
 )
 
 // drawerKind names the single right-hand drawer at a time.

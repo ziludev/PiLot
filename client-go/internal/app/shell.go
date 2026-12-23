@@ -36,7 +36,7 @@ func (a *App) shell(t theme.Tokens) {
 		case wsTasks:
 			a.workspaceSurface(t, a.missionView)
 		case wsMemory:
-			a.workspaceSurface(t, a.memoryWorkspacePlaceholder)
+			a.workspaceSurface(t, a.opsWorkspaceView)
 		default:
 			// The chat sidebar builds on its own count: a frame of a running turn
 			// does not rebuild the list the reader is scrolling.

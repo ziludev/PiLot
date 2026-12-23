@@ -35,6 +35,8 @@ func (a *App) setWorkspace(ws workspaceKind) {
 	}
 	if ws == wsTasks {
 		a.ensureMissionSelection()
+	} else if ws == wsMemory {
+		a.loadOpsTab()
 	} else if ws != wsTasks && !a.flow.open {
 		if a.missionTaskID > 0 && a.flow.taskID == a.missionTaskID {
 			a.stopFlowPolling()
@@ -90,7 +92,7 @@ func (a *App) activityRail(t theme.Tokens) {
 
 		ui.Spacer()
 
-		a.activityButton(t, icons.Folder, i18n.T("projects"), "activity-projects", false, "", a.toggleProjects)
+		a.activityButton(t, icons.Folder, i18n.T("projects"), "activity-projects", a.modal == modalProjects, "", a.toggleProjects)
 		a.activityButton(t, icons.Gear, i18n.T("settings"), "activity-settings", a.modal == modalSettings, "", a.toggleSettings)
 
 		ui.Box().Style(s.Position(s.Absolute), s.Right(0), s.Top(0), s.Width(1), s.Height(s.Fill), s.Background(t.Line))

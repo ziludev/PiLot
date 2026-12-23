@@ -15,6 +15,9 @@ import (
 
 // loadOutbox re-reads the bridge's Feishu delivery queue after a retry or drop.
 func (a *App) loadOutbox() {
+	if a.api == nil {
+		return
+	}
 	go func() {
 		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
 		defer cancel()
@@ -25,6 +28,9 @@ func (a *App) loadOutbox() {
 
 // retryOutbox moves every dead letter back to the head of the queue.
 func (a *App) retryOutbox() {
+	if a.api == nil {
+		return
+	}
 	go func() {
 		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
 		defer cancel()
@@ -35,6 +41,9 @@ func (a *App) retryOutbox() {
 
 // dropOutbox discards every dead letter.
 func (a *App) dropOutbox() {
+	if a.api == nil {
+		return
+	}
 	go func() {
 		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
 		defer cancel()

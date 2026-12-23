@@ -53,6 +53,9 @@ func (a *App) toggleUsage() {
 // loadUsage asks the bridge for the daily samples. seq retires a reply for a
 // grid that was closed and reopened while it was in flight.
 func (a *App) loadUsage() {
+	if a.api == nil {
+		return
+	}
 	a.usage.busy = true
 	seq := a.usage.seq
 	go func() {
@@ -65,7 +68,7 @@ func (a *App) loadUsage() {
 
 // applyUsage fills the calendar, unless the panel moved on.
 func (a *App) applyUsage(seq int, days []api.UsageDay, err error) {
-	if seq != a.usage.seq || !(a.modal == modalUsage) {
+	if seq != a.usage.seq || !(a.modal == modalUsage || (a.workspace == wsMemory && a.opsTab == opsUsage)) {
 		return
 	}
 	a.usage.busy = false
