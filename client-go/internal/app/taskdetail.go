@@ -364,6 +364,14 @@ func (a *App) taskDetailDialog(t theme.Tokens) {
 					ContentTransition(ui.ContentTransition{Morph: true})
 				a.taskStateBadge(t)
 			})
+			ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
+				view := ui.ButtonBase().Key("task-flow-open").Style(style.Height(24), style.Radius(theme.RadiusChip), style.Padding(0, 8), style.Background(t.Surface), style.BorderWidth(1), style.BorderColor(t.Line), style.Justify(style.Center), style.Align(style.Center), style.Cursor(style.CursorPointer))
+				view.Children(func() {
+					ui.Text(i18n.T("flowChip")).Style(style.FontSize(theme.TextSmall), style.FontWeight(500), style.TextColor(t.Ink2), style.MaxLines(1))
+				})
+				view.OnClick(func() { a.openTaskFlow(a.detail.id) })
+				ui.Spacer()
+			})
 			// The body scrolls, the title and the buttons do not: a task's input
 			// is JSON of whatever length its kind wanted, and a dialog that
 			// clipped it to a dozen lines showed a text it could not finish.

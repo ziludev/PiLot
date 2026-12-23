@@ -616,6 +616,24 @@ func (c *Client) TaskLog(ctx context.Context, id int) ([]TaskLogStage, error) {
 	return log.Stages, err
 }
 
+// TaskFlow reads the live execution graph for one task.
+func (c *Client) TaskFlow(ctx context.Context, taskID int) (*protocol.TaskFlow, error) {
+	var flow protocol.TaskFlow
+	if err := c.get(ctx, "/api/task/flow?id="+strconv.Itoa(taskID), &flow); err != nil {
+		return nil, err
+	}
+	return &flow, nil
+}
+
+// ConversationFlow reads the live execution graph for a conversation's latest task.
+func (c *Client) ConversationFlow(ctx context.Context, convID int) (*protocol.TaskFlow, error) {
+	var flow protocol.TaskFlow
+	if err := c.get(ctx, "/api/task/flow?conversationId="+strconv.Itoa(convID), &flow); err != nil {
+		return nil, err
+	}
+	return &flow, nil
+}
+
 // Task reads one task in detail.
 func (c *Client) Task(ctx context.Context, id int) (TaskDetail, error) {
 	var task TaskDetail

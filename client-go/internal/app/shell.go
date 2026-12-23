@@ -112,6 +112,10 @@ func (a *App) drawerSlot(t theme.Tokens) {
 func (a *App) paneView(t theme.Tokens) {
 	ui.Column().Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
 		a.paneHeader(t)
+		if a.flow.open {
+			a.flowView(t)
+			return
+		}
 		a.ledgerBar(t)
 		a.agentsPanel(t)
 		a.syncFind()
@@ -156,6 +160,7 @@ func (a *App) paneHeader(t theme.Tokens) {
 			ui.Text(label).Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1))
 		}
 		ui.Spacer()
+		a.flowChip(t)
 		if th := a.threads[a.active]; th != nil && len(th.agents) > 0 {
 			a.agentsChip(t, th.agents)
 		}

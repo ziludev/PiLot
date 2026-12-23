@@ -246,6 +246,8 @@ type App struct {
 	usage  usagePanel
 	// projects is the drawer of repositories a chat can live in.
 	projects projectsPanel
+	// flow is the live execution graph view for running tasks.
+	flow flowState
 	// newChatPanel is the dialog that picks a project and a branch before a chat
 	// starts: the branch name is what ties one requirement across projects.
 	newChatPanel newChatState
@@ -575,6 +577,9 @@ func (a *App) selectConversation(convID int) {
 	// The draft belongs to the chat being left, so it is filed before the
 	// window starts pointing at the one being opened.
 	a.prefs.setDraft(a.active, a.draft)
+	a.flow.open = false
+	a.stopFlowPolling()
+	a.flow.seq++
 	a.active = convID
 	if !a.agentJump {
 		a.agentReturn = 0

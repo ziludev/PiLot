@@ -327,6 +327,53 @@ type PendingApproval struct {
 	CreatedAt int64 `json:"createdAt"`
 }
 
+// TaskFlow is the live execution graph returned by GET /api/task/flow.
+type TaskFlow struct {
+	TaskID         int           `json:"taskId"`
+	Kind           string        `json:"kind"`
+	Title          string        `json:"title"`
+	Status         string        `json:"status"`
+	ConversationID int           `json:"conversationId"`
+	UpdatedAt      int64         `json:"updatedAt"`
+	Nodes          []FlowNode    `json:"nodes"`
+	Edges          []FlowEdge    `json:"edges"`
+	TouchedFiles   []TouchedFile `json:"touchedFiles"`
+}
+
+// FlowNode is one step in the live execution graph. Nullable coordinates are
+// pointers so an absent value stays distinct from zero.
+type FlowNode struct {
+	ID             string   `json:"id"`
+	Kind           string   `json:"kind"`
+	Title          string   `json:"title"`
+	Subtitle       string   `json:"subtitle"`
+	State          string   `json:"state"`
+	ConversationID *int     `json:"conversationId"`
+	CallID         string   `json:"callId"`
+	StartedAt      *int64   `json:"startedAt"`
+	EndedAt        *int64   `json:"endedAt"`
+	ElapsedMs      int64    `json:"elapsedMs"`
+	Steps          int      `json:"steps"`
+	LastLine       string   `json:"lastLine"`
+	Reads          []string `json:"reads"`
+	Writes         []string `json:"writes"`
+}
+
+// FlowEdge links two flow nodes and carries the data-flow label.
+type FlowEdge struct {
+	From   string `json:"from"`
+	To     string `json:"to"`
+	Label  string `json:"label"`
+	Active bool   `json:"active"`
+}
+
+// TouchedFile is one file read or written by a flow node.
+type TouchedFile struct {
+	Path string `json:"path"`
+	Op   string `json:"op"`
+	By   string `json:"by"`
+}
+
 // Note is one memory line.
 type Note struct {
 	At   string `json:"at"`
