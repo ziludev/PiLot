@@ -1,5 +1,10 @@
-import { formatLedgerStages } from "../src/feishu/live-card.ts";
+import { DatabaseSync } from "node:sqlite";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { collectStageProgress, formatLedgerStages } from "../src/feishu/live-card.ts";
 import { stageLine } from "../src/activity.ts";
+import { approvalCard, verdictHeader, WORKING_HEADER } from "../src/feishu.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { detailPanel } from "../src/feishu.ts";
@@ -135,4 +140,51 @@ test("ledger and sub-agent stage formatting expose concise progress", () => {
   const done = formatLedgerStages({ title: "排查", items: [{ text: "定位", done: true }], at: 0 });
   assert.equal(done.progressTag, "已完成 1/1");
   assert.match(stageLine({ conversationId: 1, role: "实现代码", steps: 2, tool: "bash", live: true, startedAt: 0, endedAt: null, state: "live" }, 5_000), /▸ 实现代码 · 5s · bash/);
+});
+
+
+test("working, verdict and approval headers no longer carry the PiLot prefix", () => {
+  assert.equal(WORKING_HEADER.title, "处理中");
+  assert.doesNotMatch(String(WORKING_HEADER.title), /PiLot · /);
+  const verdict = verdictHeader({ title: "已完成", template: "green" });
+  assert.equal(verdict.title, "已完成");
+  assert.doesNotMatch(String(verdict.title), /PiLot · /);
+  const approval = approvalCard({
+    callId: "call-1",
+    conversationId: 7,
+    tool: "bash",
+    summary: "npm test",
+    reason: "测试命令确认",
+    surfaceId: "oc_test",
+    timeoutMs: 300_000,
+  });
+  assert.doesNotMatch(JSON.stringify(approval), /PiLot · /);
+});
+
+test("collectStageProgress keeps pending sub-agents in the denominator", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "stage-progress-"));
+  const dbPath = join(dir, "store.db");
+  const db = new DatabaseSync(dbPath);
+  try {
+    db.exec(`
+      create table conversations (id integer primary key, owner_task_id integer);
+      create table tasks (id integer primary key, conversation_id integer, status text, record text);
+      create table entries (id integer primary key, conversation_id integer, record text);
+      insert into tasks values (10, 1, 'completed', '{"startedAt":100,"endedAt":110,"state":{"status":"done"}}');
+      insert into conversations values (1, null), (2, 10), (3, 10);
+      insert into tasks values (21, 2, 'completed', '{"startedAt":101,"endedAt":102,"state":{"status":"done"}}');
+      insert into tasks values (22, 3, 'running', '{"startedAt":103,"state":{"status":"running"}}');
+      insert into tasks values (23, 4, 'completed', '{}');
+      insert into conversations values (4, 10);
+    `);
+  } finally {
+    db.close();
+  }
+  try {
+    const progress = await collectStageProgress(dbPath, 1, 0, 5_000, async () => ({ byConversation: {} }));
+    assert.equal(progress.progressTag, "阶段 2/3");
+    assert.equal(progress.lines.length, 2);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

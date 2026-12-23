@@ -162,8 +162,8 @@ export async function collectStageProgress(
   now: number,
   readLedger: () => Promise<{ byConversation: Record<string, Ledger> } | undefined>,
 ): Promise<StageProgress> {
-  const agents = subAgentStagesSince(dbPath, convId, startedAt).filter((agent) => agent.state !== "pending");
-  const agentLines = agents.slice(-5).map((agent) => stageLine(agent, now));
+  const allAgents = subAgentStagesSince(dbPath, convId, startedAt);
+  const agentLines = allAgents.filter((agent) => agent.state !== "pending").slice(-5).map((agent) => stageLine(agent, now));
   let ledgerPart: StageProgress = { lines: [] };
   try {
     ledgerPart = formatLedgerStages((await readLedger())?.byConversation[String(convId)]);
@@ -171,9 +171,9 @@ export async function collectStageProgress(
     // A card that cannot read the ledger still shows sub-agent stages.
   }
   let progressTag = ledgerPart.progressTag;
-  if (progressTag === undefined && agents.length > 0) {
-    const done = agents.filter((agent) => agent.state === "done" || agent.state === "failed").length;
-    progressTag = done >= agents.length ? `已完成 ${agents.length}/${agents.length}` : `阶段 ${done + 1}/${agents.length}`;
+  if (progressTag === undefined && allAgents.length > 0) {
+    const done = allAgents.filter((agent) => agent.state === "done" || agent.state === "failed").length;
+    progressTag = done >= allAgents.length ? `已完成 ${allAgents.length}/${allAgents.length}` : `阶段 ${done + 1}/${allAgents.length}`;
   }
   const lines = [...ledgerPart.lines, ...agentLines];
   return progressTag === undefined ? { lines } : { lines, progressTag };
