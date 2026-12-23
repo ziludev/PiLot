@@ -712,9 +712,13 @@ func TestTheRowMenuClosesASleepingTask(t *testing.T) {
 	if !tt.HasText("记忆整理") {
 		t.Fatalf("the task row did not draw; %v", tt.Texts())
 	}
-	// Mission Control's task row and header both carry the close verb directly.
+	// Select the task row so the authoritative close verb appears in the header.
+	if err := tt.Click("记忆整理"); err != nil {
+		t.Fatalf("select sleeping task row: %v", err)
+	}
+	frame(a, tt)
 	if !tt.HasText("关闭任务") {
-		t.Fatalf("the task row has no 关闭任务; drew %v", tt.Texts())
+		t.Fatalf("the selected task header has no 关闭任务; drew %v", tt.Texts())
 	}
 	if err := tt.Click("关闭任务"); err != nil {
 		t.Fatalf("choose close: %v", err)

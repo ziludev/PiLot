@@ -35,7 +35,8 @@ func main() {
 			Height:               820,
 			MinWidth:             720,
 			MinHeight:            480,
-			BackgroundColor:      "light-dark(#ffffff, #0a0a0a)",
+			BackgroundColor:      "light-dark(#F4F5F7, #0E1014)",
+			Vibrancy:             mygo.VibrancySidebar,
 			StateKey:             "main",
 			Content:              ui.View(a.View),
 		})

@@ -98,138 +98,138 @@ type Tokens struct {
 	SidebarBorder s.Color // Line
 }
 
-// Light is the site's :root block, oklch converted to sRGB.
+// Light is the Architectural Cockpit cool-stone palette from DESIGN.md.
 func Light() Tokens {
 	return Tokens{
-		Page:    s.Hex("#fafafb"),
-		Canvas:  s.Hex("#f1f2f3"),
-		Surface: s.Hex("#ffffff"),
-		Inset:   s.Hex("#f7f8f9"),
-		Field:   s.Hex("#f2f2f3"),
+		Page:    s.Hex("#F4F5F7"),
+		Canvas:  s.Hex("#ECEEF2"),
+		Surface: s.Hex("#FFFFFF"),
+		Inset:   s.Hex("#F3F5F8"),
+		Field:   s.Hex("#EAECEF"),
 
-		Hover:  s.Hex("#f4f5f6"),
-		Hover2: s.Hex("#e7e9eb"),
+		Hover:  s.Hex("#EFF1F5"),
+		Hover2: s.Hex("#E2E6EC"),
 
-		Ink:  s.Hex("#1f2124"),
-		Ink2: s.Hex("#62656b"),
-		Ink3: s.Hex("#9a9da3"),
+		Ink:  s.Hex("#111318"),
+		Ink2: s.Hex("#4B5160"),
+		Ink3: s.Hex("#636A7B"),
 
-		Line:       s.Hex("#ecedef"),
-		LineStrong: s.Hex("#e0e2e5"),
-		LineSoft:   s.Hex("#f3f4f5"),
+		Line:       s.Hex("#DFE3EA"),
+		LineStrong: s.Hex("#CFD5DF"),
+		LineSoft:   s.Hex("#EAEEF3"),
 
-		Brand:     s.Hex("#0285ff"),
-		BrandInk:  s.Hex("#0070dd"),
-		BrandTint: s.Hex("#e9f3ff"),
+		Brand:     s.Hex("#1F6FEB"),
+		BrandInk:  s.Hex("#1558C0"),
+		BrandTint: s.Hex("#EBF3FF"),
 
-		Green:      s.Hex("#199a4d"),
-		GreenTint:  s.Hex("#e8f5ed"),
-		Orange:     s.Hex("#ef720d"),
-		OrangeTint: s.Hex("#fdf1e5"),
-		Red:        s.Hex("#e3474c"),
-		RedTint:    s.Hex("#fcecec"),
+		Green:      s.Hex("#15803D"),
+		GreenTint:  s.Hex("#E7F6EC"),
+		Orange:     s.Hex("#C2410C"),
+		OrangeTint: s.Hex("#FEF1E6"),
+		Red:        s.Hex("#B91C1C"),
+		RedTint:    s.Hex("#FDECEC"),
 
-		TipBg:     s.Hex("#25272b"),
-		TipFg:     s.Hex("#f6f7f8"),
-		TipMuted:  s.Hex("#a5a8ad"),
-		TipBorder: s.Hex("#3a3c40"),
+		TipBg:     s.Hex("#191D24"),
+		TipFg:     s.Hex("#F0F3F8"),
+		TipMuted:  s.Hex("#A4AEBE"),
+		TipBorder: s.Hex("#353D4B"),
 
-		Background: s.Hex("#fafafb"),
-		Foreground: s.Hex("#1f2124"),
-		Card:       s.Hex("#ffffff"),
-		Popover:    s.Hex("#ffffff"),
-		PopoverFg:  s.Hex("#1f2124"),
+		Background: s.Hex("#F4F5F7"),
+		Foreground: s.Hex("#111318"),
+		Card:       s.Hex("#FFFFFF"),
+		Popover:    s.Hex("#FFFFFF"),
+		PopoverFg:  s.Hex("#111318"),
 
-		Primary:   s.Hex("#1f2124"),
-		PrimaryFg: s.Hex("#fafafb"),
-		Secondary: s.Hex("#f4f5f6"),
-		SecondFg:  s.Hex("#1f2124"),
+		Primary:   s.Hex("#111318"),
+		PrimaryFg: s.Hex("#F4F5F7"),
+		Secondary: s.Hex("#EFF1F5"),
+		SecondFg:  s.Hex("#111318"),
 
-		Muted:    s.Hex("#f7f8f9"),
-		MutedFg:  s.Hex("#9a9da3"),
-		Accent:   s.Hex("#f4f5f6"),
-		AccentFg: s.Hex("#1f2124"),
+		Muted:    s.Hex("#F3F5F8"),
+		MutedFg:  s.Hex("#636A7B"),
+		Accent:   s.Hex("#EFF1F5"),
+		AccentFg: s.Hex("#111318"),
 
-		Warning:     s.Hex("#ef720d"),
-		Success:     s.Hex("#199a4d"),
-		Selection:   s.RGBA(2, 133, 255, 0.18),
-		Destructive: s.Hex("#e3474c"),
-		Border:      s.Hex("#ecedef"),
-		Input:       s.Hex("#e0e2e5"),
-		Ring:        s.Hex("#0285ff"),
+		Warning:     s.Hex("#C2410C"),
+		Success:     s.Hex("#15803D"),
+		Selection:   s.RGBA(31, 111, 235, 0.18),
+		Destructive: s.Hex("#B91C1C"),
+		Border:      s.Hex("#DFE3EA"),
+		Input:       s.Hex("#CFD5DF"),
+		Ring:        s.Hex("#1F6FEB"),
 
-		Sidebar:       s.Hex("#f1f2f3"),
-		SidebarFg:     s.Hex("#1f2124"),
-		SidebarAccent: s.Hex("#e7e9eb"),
-		SidebarBorder: s.Hex("#ecedef"),
+		Sidebar:       s.Hex("#ECEEF2"),
+		SidebarFg:     s.Hex("#111318"),
+		SidebarAccent: s.Hex("#E2E6EC"),
+		SidebarBorder: s.Hex("#DFE3EA"),
 	}
 }
 
-// Dark is the site's .dark block. Its lines are opaque greys, not white at ten
-// percent, so the chrome stays crisp over the darker layers.
+// Dark is the Architectural Cockpit deep-graphite palette from DESIGN.md. Its
+// lines are opaque greys so chrome stays crisp over dark layers.
 func Dark() Tokens {
 	return Tokens{
-		Page:    s.Hex("#17181a"),
-		Canvas:  s.Hex("#1c1d1f"),
-		Surface: s.Hex("#232427"),
-		Inset:   s.Hex("#1f2022"),
-		Field:   s.Hex("#2b2c2f"),
+		Page:    s.Hex("#0E1014"),
+		Canvas:  s.Hex("#14171D"),
+		Surface: s.Hex("#191D24"),
+		Inset:   s.Hex("#13161C"),
+		Field:   s.Hex("#222732"),
 
-		Hover:  s.Hex("#2a2b2e"),
-		Hover2: s.Hex("#313236"),
+		Hover:  s.Hex("#212630"),
+		Hover2: s.Hex("#282E3A"),
 
-		Ink:  s.Hex("#f2f3f4"),
-		Ink2: s.Hex("#a5a8ad"),
-		Ink3: s.Hex("#6c6f75"),
+		Ink:  s.Hex("#F0F3F8"),
+		Ink2: s.Hex("#A4AEBE"),
+		Ink3: s.Hex("#7F8A9E"),
 
-		Line:       s.Hex("#2e3033"),
-		LineStrong: s.Hex("#3a3c40"),
-		LineSoft:   s.Hex("#27282b"),
+		Line:       s.Hex("#272D38"),
+		LineStrong: s.Hex("#353D4B"),
+		LineSoft:   s.Hex("#1F242D"),
 
-		Brand:     s.Hex("#3d9aff"),
-		BrandInk:  s.Hex("#7ec0ff"),
-		BrandTint: s.RGBA(61, 154, 255, 0.16),
+		Brand:     s.Hex("#58A6FF"),
+		BrandInk:  s.Hex("#8BC2FF"),
+		BrandTint: s.RGBA(88, 166, 255, 0.16),
 
-		Green:      s.Hex("#3cbb72"),
-		GreenTint:  s.RGBA(60, 187, 114, 0.14),
-		Orange:     s.Hex("#f68f3c"),
-		OrangeTint: s.RGBA(246, 143, 60, 0.14),
-		Red:        s.Hex("#ee5c61"),
-		RedTint:    s.RGBA(238, 92, 97, 0.14),
+		Green:      s.Hex("#3FB950"),
+		GreenTint:  s.RGBA(63, 185, 80, 0.14),
+		Orange:     s.Hex("#F0883E"),
+		OrangeTint: s.RGBA(240, 136, 62, 0.14),
+		Red:        s.Hex("#F85149"),
+		RedTint:    s.RGBA(248, 81, 73, 0.14),
 
-		TipBg:     s.Hex("#111214"),
-		TipFg:     s.Hex("#f2f3f4"),
-		TipMuted:  s.Hex("#a5a8ad"),
-		TipBorder: s.Hex("#2e3033"),
+		TipBg:     s.Hex("#0E1014"),
+		TipFg:     s.Hex("#F0F3F8"),
+		TipMuted:  s.Hex("#A4AEBE"),
+		TipBorder: s.Hex("#272D38"),
 
-		Background: s.Hex("#17181a"),
-		Foreground: s.Hex("#f2f3f4"),
-		Card:       s.Hex("#232427"),
-		Popover:    s.Hex("#232427"),
-		PopoverFg:  s.Hex("#f2f3f4"),
+		Background: s.Hex("#0E1014"),
+		Foreground: s.Hex("#F0F3F8"),
+		Card:       s.Hex("#191D24"),
+		Popover:    s.Hex("#191D24"),
+		PopoverFg:  s.Hex("#F0F3F8"),
 
-		Primary:   s.Hex("#f2f3f4"),
-		PrimaryFg: s.Hex("#17181a"),
-		Secondary: s.Hex("#2a2b2e"),
-		SecondFg:  s.Hex("#f2f3f4"),
+		Primary:   s.Hex("#F0F3F8"),
+		PrimaryFg: s.Hex("#0E1014"),
+		Secondary: s.Hex("#212630"),
+		SecondFg:  s.Hex("#F0F3F8"),
 
-		Muted:    s.Hex("#1f2022"),
-		MutedFg:  s.Hex("#6c6f75"),
-		Accent:   s.Hex("#2a2b2e"),
-		AccentFg: s.Hex("#f2f3f4"),
+		Muted:    s.Hex("#13161C"),
+		MutedFg:  s.Hex("#7F8A9E"),
+		Accent:   s.Hex("#212630"),
+		AccentFg: s.Hex("#F0F3F8"),
 
-		Warning:     s.Hex("#f68f3c"),
-		Success:     s.Hex("#3cbb72"),
-		Selection:   s.RGBA(61, 154, 255, 0.35),
-		Destructive: s.Hex("#ee5c61"),
-		Border:      s.Hex("#2e3033"),
-		Input:       s.Hex("#3a3c40"),
-		Ring:        s.Hex("#3d9aff"),
+		Warning:     s.Hex("#F0883E"),
+		Success:     s.Hex("#3FB950"),
+		Selection:   s.RGBA(88, 166, 255, 0.30),
+		Destructive: s.Hex("#F85149"),
+		Border:      s.Hex("#272D38"),
+		Input:       s.Hex("#353D4B"),
+		Ring:        s.Hex("#58A6FF"),
 
-		Sidebar:       s.Hex("#1c1d1f"),
-		SidebarFg:     s.Hex("#f2f3f4"),
-		SidebarAccent: s.Hex("#2a2b2e"),
-		SidebarBorder: s.Hex("#2e3033"),
+		Sidebar:       s.Hex("#14171D"),
+		SidebarFg:     s.Hex("#F0F3F8"),
+		SidebarAccent: s.Hex("#282E3A"),
+		SidebarBorder: s.Hex("#272D38"),
 	}
 }
 
@@ -256,24 +256,21 @@ const (
 	RadiusWindow float32 = 14
 )
 
-// Type sizes, in DIPs. One ladder, every step an integer: the size a painter
-// asks for is the only thing that carries hierarchy, so the steps have to be
-// far enough apart to be read as steps. Two half-pixel neighbours (12.5 next to
-// 11.5) read as one size, and a 14 against a 13 reads as nothing at all.
+// Type sizes, in DIPs. Disciplined 4-step Architectural Cockpit ladder from
+// DESIGN.md: 16 title, 14 body, 13 UI chrome, 12 meta/mono floor.
 const (
 	// TextTitle is a panel or workspace title.
 	TextTitle float32 = 16
 	// TextBody is an answer in the transcript, and the composer's input.
 	TextBody float32 = 14
-	// TextRow is a rail row or a tool chip header.
+	// TextRow is a rail row, task title, or primary UI label.
 	TextRow float32 = 13
-	// TextSmall is a step inside a chip.
-	TextSmall float32 = 12
-	// TextMicro is metadata: timestamps, counters, key hints.
-	TextMicro float32 = 11
-	// TextFine is dense mono detail inside a tool step. Ten is the floor; below
-	// it the CJK fallback stops being legible at 100% zoom.
-	TextFine float32 = 10
+	// TextSmall shares the 13px UI floor with TextRow so chrome stays legible.
+	TextSmall float32 = 13
+	// TextMicro is metadata: timestamps, counters, key hints, and node subtitles.
+	TextMicro float32 = 12
+	// TextFine shares the 12px floor for dense monospace detail inside tool steps.
+	TextFine float32 = 12
 )
 
 // Use installs the palette for this frame: the window's two themes, light and

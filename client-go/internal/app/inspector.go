@@ -94,7 +94,7 @@ func (a *App) inspectorView(t theme.Tokens) {
 }
 
 func (a *App) inspectorTabBar(t theme.Tokens) {
-	ui.Row().Style(s.Width(s.Fill), s.Height(38), s.Padding(0, 8), s.Gap(4), s.Align(s.Center)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Height(40), s.Padding(0, 8), s.Gap(8), s.Align(s.Center)).Children(func() {
 		tabs := []struct {
 			tab   inspectorTabKind
 			label string
@@ -104,24 +104,27 @@ func (a *App) inspectorTabBar(t theme.Tokens) {
 			{inspectorChanges, fmt.Sprintf("%s(%d)", i18n.T("changesTab"), a.changesCount()), "inspector-tab-changes"},
 			{inspectorMemory, i18n.T("memory"), "inspector-tab-memory"},
 		}
-		for _, entry := range tabs {
-			entry := entry
-			on := a.inspectorTab == entry.tab
-			btn := ui.ButtonBase().Key(entry.key).Style(s.Height(24), s.Padding(0, 8), s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
-			if on {
-				btn = btn.Style(s.Background(t.Secondary))
-			}
-			btn.Children(func() {
-				color, weight := t.Ink2, 500
+		// Connected segmented track matching Mission Control's header toggle.
+		ui.Row().Style(s.Height(32), s.Padding(4), s.Gap(4), s.Radius(theme.RadiusControl), s.Background(t.Hover), s.Align(s.Center)).Children(func() {
+			for _, entry := range tabs {
+				entry := entry
+				on := a.inspectorTab == entry.tab
+				btn := ui.ButtonBase().Key(entry.key).Style(s.Height(24), s.Padding(0, 8), s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
 				if on {
-					color, weight = t.Ink, 600
+					btn = btn.Style(s.Background(t.Surface))
 				}
-				ui.Text(entry.label).Style(s.FontSize(theme.TextSmall), s.FontWeight(weight), s.TextColor(color), s.MaxLines(1))
-			})
-			btn.OnClick(func() { a.setInspectorTab(entry.tab) })
-		}
+				btn.Children(func() {
+					color, weight := t.Ink2, 500
+					if on {
+						color, weight = t.Ink, 600
+					}
+					ui.Text(entry.label).Style(s.FontSize(theme.TextMicro), s.FontWeight(weight), s.TextColor(color), s.MaxLines(1))
+				})
+				btn.OnClick(func() { a.setInspectorTab(entry.tab) })
+			}
+		})
 		ui.Spacer()
-		close := ui.ButtonBase().Key("inspector-close").Style(s.Width(22), s.Height(22), s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("inspector"))
+		close := ui.ButtonBase().Key("inspector-close").Style(s.Width(24), s.Height(24), s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("inspector"))
 		close.Children(func() {
 			ui.Text("×").Style(s.FontSize(theme.TextTitle), s.TextColor(t.MutedFg))
 		})

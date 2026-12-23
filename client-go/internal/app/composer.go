@@ -243,7 +243,7 @@ func (a *App) sendButton(t theme.Tokens) {
 // the question as its heading, the answers as a quiet pair at the foot. The
 // click that decides is the only loud thing on it.
 func (a *App) approvalCard(t theme.Tokens, approval protocol.PendingApproval, more int) {
-	card := ui.Column().Key("approval-card").Style(style.Width(style.Fill), style.Radius(theme.Radius), style.Background(t.Surface), style.Shadow(style.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: 0, Color: style.RGBA(0, 0, 0, 0.10)}), style.Padding(16), style.Gap(12)).Style(flyTransition("bottom-bar", 220, false))
+	card := ui.Column().Key("approval-card").Style(style.Width(style.Fill), style.Radius(theme.Radius), style.Background(t.Surface), style.BorderWidth(1), style.BorderColor(t.Line), style.Shadow(style.BoxShadow{X: 0, Y: 8, Blur: 24, Spread: 0, Color: style.RGBA(0, 0, 0, 0.10)}), style.Padding(16), style.Gap(12)).Style(flyTransition("bottom-bar", 220, false))
 	card.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
 			ui.Text(i18n.TF("approvalTitle", map[string]any{"tool": approval.Tool})).

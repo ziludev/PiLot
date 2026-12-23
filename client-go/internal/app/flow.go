@@ -767,19 +767,20 @@ func (a *App) flowNodeCard(t theme.Tokens, node protocol.FlowNode) {
 	card.Children(func() {
 		ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Bottom(0), style.Left(0), style.Width(3), style.Background(kindColor))
 		ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
-			kind := strings.ToUpper(node.Kind)
-			if kind == "" {
-				kind = "STEP"
-			}
-			ui.Text(kind).Style(style.FontSize(theme.TextFine), style.FontWeight(700), style.TextColor(kindColor), style.Height(16), style.Padding(0, 8), style.Radius(5), style.Background(flowWithAlpha(kindColor, 0.14)), style.MaxLines(1))
 			ui.Box().Style(style.Width(7), style.Height(7), style.Radius(4), style.Background(flowNodeColor(t, node.State)))
-			ui.Text(node.Title).Style(style.FontSize(theme.TextSmall), style.FontWeight(600), style.TextColor(t.Ink), style.MaxLines(1), style.Grow(1))
+			ui.Text(node.Title).Style(style.FontSize(theme.TextRow), style.FontWeight(600), style.TextColor(t.Ink), style.MaxLines(1), style.Grow(1))
+			kind := strings.ToLower(strings.TrimSpace(node.Kind))
+			if kind == "" {
+				kind = "step"
+			}
+			ui.Text(kind).Style(style.FontSize(theme.TextMicro), style.TextColor(t.Ink3), style.MaxLines(1))
 		})
 		if node.Subtitle != "" {
 			ui.Text(node.Subtitle).Style(style.FontSize(theme.TextMicro), style.TextColor(t.Ink2), style.MaxLines(2))
 		}
 		if node.LastLine != "" {
-			ui.Row().Style(style.Width(style.Fill), style.Padding(4, 8), style.Radius(6), style.Background(t.Inset), style.BorderWidth(1), style.BorderColor(t.LineSoft)).Children(func() {
+			// Recessed borderless well avoids nesting a bordered box inside the card.
+			ui.Row().Style(style.Width(style.Fill), style.Padding(4, 8), style.Radius(theme.RadiusChip), style.Background(t.Inset)).Children(func() {
 				ui.Text(oneLine(node.LastLine)).Style(style.Font(monoFont), style.FontSize(theme.TextMicro), style.TextColor(t.Ink2), style.MaxLines(1))
 			})
 		}
@@ -790,11 +791,12 @@ func (a *App) flowNodeCard(t theme.Tokens, node protocol.FlowNode) {
 			if node.Steps > 0 {
 				ui.Text(i18n.TF("steps", map[string]any{"n": node.Steps})).Style(style.FontSize(theme.TextMicro), style.TextColor(t.Ink3), style.MaxLines(1))
 			}
+			ui.Spacer()
 			if len(node.Reads) > 0 {
-				ui.Text(fmt.Sprintf("R %d", len(node.Reads))).Style(style.FontSize(theme.TextMicro), style.FontWeight(600), style.TextColor(t.Brand), style.Height(18), style.Padding(0, 8), style.Radius(5), style.Background(t.Field), style.MaxLines(1))
+				ui.Text(fmt.Sprintf("R %d", len(node.Reads))).Style(style.FontSize(theme.TextMicro), style.FontWeight(600), style.TextColor(t.BrandInk), style.MaxLines(1))
 			}
 			if len(node.Writes) > 0 {
-				ui.Text(fmt.Sprintf("W %d", len(node.Writes))).Style(style.FontSize(theme.TextMicro), style.FontWeight(600), style.TextColor(t.Green), style.Height(18), style.Padding(0, 8), style.Radius(5), style.Background(t.Field), style.MaxLines(1))
+				ui.Text(fmt.Sprintf("W %d", len(node.Writes))).Style(style.FontSize(theme.TextMicro), style.FontWeight(600), style.TextColor(t.Green), style.MaxLines(1))
 			}
 		})
 	})

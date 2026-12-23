@@ -91,7 +91,9 @@ func (a *App) missionView(t theme.Tokens) {
 }
 
 func (a *App) missionList(t theme.Tokens) {
-	ui.Column().Key("mission-list-column").Style(style.Width(missionListWidth), style.Height(style.Fill), style.Background(t.Canvas), style.BorderWidth(1), style.BorderColor(t.LineSoft)).Children(func() {
+	// Keep one crisp right vertical hairline instead of wrapping the column in a nested border.
+	ui.Column().Key("mission-list-column").Style(style.Width(missionListWidth), style.Height(style.Fill), style.Background(t.Canvas), style.Position(style.Relative)).Children(func() {
+		ui.Box().Style(style.Position(style.Absolute), style.Right(0), style.Top(0), style.Bottom(0), style.Width(1), style.Background(t.Line))
 		ui.Box().Style(style.Width(style.Fill), style.Height(titleBar)).DragWindow()
 		ui.Row().Style(style.Width(style.Fill), style.Height(36), style.Padding(0, 12), style.Align(style.Center), style.Gap(8)).DragWindow().Children(func() {
 			ui.Text(i18n.T("tasks")).Style(style.FontSize(theme.TextRow), style.FontWeight(600), style.TextColor(t.Ink), style.MaxLines(1), style.Grow(1))
@@ -114,7 +116,10 @@ func (a *App) missionList(t theme.Tokens) {
 		}
 		ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1)).Children(func() {
 			ui.Column().Style(style.Width(style.Fill), style.Padding(0, 8, 12, 8), style.Gap(4)).Children(func() {
-				for _, task := range tasks {
+				for idx, task := range tasks {
+					if idx > 0 {
+						ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(t.LineSoft))
+					}
 					a.missionTaskRow(t, task)
 				}
 			})
@@ -180,29 +185,29 @@ func (a *App) missionFilterRow(t theme.Tokens) {
 
 func (a *App) missionTaskRow(t theme.Tokens, task protocol.Task) {
 	selected := task.ID == a.missionTaskID
+	tone := taskTone(t, task.State)
 	row := ui.Row().Key("mission-task:"+itoa(task.ID)).
-		Style(style.Width(style.Fill), style.Gap(8), style.Padding(8, 12), style.Radius(theme.RadiusControl), style.Background(t.Surface), style.BorderWidth(1), style.BorderColor(t.LineSoft), style.Cursor(style.CursorPointer)).
+		Style(style.Width(style.Fill), style.Gap(8), style.Padding(8, 12), style.Radius(theme.RadiusControl), style.Position(style.Relative), style.Overflow(style.Clip), style.Cursor(style.CursorPointer)).
 		OnClick(func() { a.selectMissionTask(task.ID) })
 	if selected {
-		row = row.Style(style.Background(t.BrandTint), style.BorderColor(t.Brand))
+		row = row.Style(style.Background(t.BrandTint))
 	} else {
-		row = row.Style(style.Hover(style.Background(t.Hover)))
+		row = row.Style(style.Hover(style.Background(t.Hover2)))
 	}
 	row.Children(func() {
+		if selected {
+			ui.Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Bottom(0), style.Width(3), style.Background(t.Brand))
+		}
 		ui.Column().Style(style.Grow(1), style.Gap(4)).Children(func() {
-			ui.Row().Style(style.Width(style.Fill), style.Gap(4), style.Align(style.Center)).Children(func() {
-				ui.Text(a.taskTitle(task)).Style(style.FontSize(theme.TextBody), style.FontWeight(500), style.TextColor(t.Ink), style.MaxLines(2), style.Grow(1))
-				taskStatePill(t, task.State)
+			ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Box().Style(style.Width(6), style.Height(6), style.Radius(3), style.Background(tone.color))
+				ui.Text(a.taskTitle(task)).Style(style.FontSize(theme.TextRow), style.FontWeight(500), style.TextColor(t.Ink), style.MaxLines(2), style.Grow(1))
+				ui.Text(taskStateLabel(task.State)).Style(style.FontSize(theme.TextMicro), style.FontWeight(500), style.TextColor(tone.color), style.MaxLines(1))
 			})
 			ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
 				ui.Text(a.missionTaskMeta(task)).Style(style.FontSize(theme.TextMicro), style.TextColor(t.Ink3), style.MaxLines(1), style.Grow(1))
 				if spend := money(task.Spend); spend != "" {
 					ui.Text(spend).Style(style.FontSize(theme.TextMicro), style.TextColor(t.Ink3), style.MaxLines(1))
-				}
-				if taskStoppable(task.State) || taskClosable(task.State) {
-					a.missionActionButton(t, taskCancelLabel(task.State), "mission-row-"+itoa(task.ID)+"-action-"+map[bool]string{true: "stop", false: "close"}[taskStoppable(task.State)], false, func() {
-						a.stopTask(task.ID, !taskStoppable(task.State))
-					})
 				}
 			})
 		})

@@ -57,7 +57,7 @@ func (a *App) openChatWorkspace() {
 // activityRail is the 52pt workspace switcher: primary destinations up top,
 // projects and settings pinned to the bottom.
 func (a *App) activityRail(t theme.Tokens) {
-	col := ui.Column().Key("activity-rail").Style(s.Width(activityWidth), s.Height(s.Fill), s.Background(t.Canvas), s.Align(s.Center), s.Overflow(s.Clip))
+	col := ui.Column().Key("activity-rail").Style(s.Width(activityWidth), s.Height(s.Fill), s.Background(chromeBackground(t.Canvas)), s.Align(s.Center), s.Overflow(s.Clip))
 	col.Children(func() {
 		ui.Box().Style(s.Width(s.Fill), s.Height(titleBar)).DragWindow()
 		ui.Box().Key("activity-avatar").Style(s.Width(s.Fill), s.Height(44), s.Justify(s.Center), s.Align(s.Center)).Children(func() {

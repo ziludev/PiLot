@@ -21,7 +21,7 @@ func (a *App) railView(t theme.Tokens) {
 	}
 	// The edge sits over the seam between the two columns, so the pointer finds
 	// it before the list underneath does.
-	col := ui.Column().Key("rail-col").Style(s.Width(func() float32 { return a.railCurrentWidth() }), s.Height(s.Fill), s.Background(t.Canvas))
+	col := ui.Column().Key("rail-col").Style(s.Width(func() float32 { return a.railCurrentWidth() }), s.Height(s.Fill), s.Background(chromeBackground(t.Canvas)))
 	// A width transition would lag the seam behind the pointer: the drag writes
 	// the width signal, so the animation is the signal's own.
 	// The rail is where the rows live: leaving it clears the row under the

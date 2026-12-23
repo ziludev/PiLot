@@ -26,11 +26,20 @@ const (
 	paneInset = 8
 )
 
+// chromeBackground lets native macOS sidebar vibrancy show behind window chrome
+// while keeping opaque palette pixels in headless tests and non-vibrant surfaces.
+func chromeBackground(fallback s.Color) s.Color {
+	if ui.Current().Vibrancy().Get() {
+		return s.Transparent
+	}
+	return fallback
+}
+
 // shell is the window: the canvas, the rail on it, and one surface card for the
 // conversation. Beautiful UI separates chrome from content by layer, not by a
 // 1px divider, so there is no hairline between the two columns.
 func (a *App) shell(t theme.Tokens) {
-	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(t.Page)).Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(chromeBackground(t.Page))).Children(func() {
 		a.activityRail(t)
 		switch a.workspace {
 		case wsTasks:
