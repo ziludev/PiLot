@@ -74,7 +74,7 @@ func TestFlowFileClickOpensPatch(t *testing.T) {
 	}
 	waitFor(t, func() bool {
 		a.drain()
-		return a.active == 6 && a.drawer == drawerChanges && a.changes.openFile == "notes.md" && a.changes.pendingFile == ""
+		return a.active == 6 && a.inspectorOpen && a.inspectorTab == inspectorChanges && a.changes.openFile == "notes.md" && a.changes.pendingFile == ""
 	})
 	if !strings.Contains(strings.Join(a.changes.lines, "\n"), "+second") {
 		t.Fatalf("opened patch lines = %v", a.changes.lines)

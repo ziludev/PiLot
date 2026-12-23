@@ -140,13 +140,13 @@ func TestOpeningOneDrawerShutsTheOther(t *testing.T) {
 
 	a.openDrawer(drawerMemory)
 	a.toggleChanges()
-	if !(a.drawer == drawerChanges) || (a.drawer == drawerMemory) {
-		t.Fatalf("opening changes left both drawers: changes=%v memory=%v", (a.drawer == drawerChanges), (a.drawer == drawerMemory))
+	if !a.inspectorOpen || a.inspectorTab != inspectorChanges || a.drawer != drawerNone {
+		t.Fatalf("opening changes left wrong panel: open=%v tab=%v drawer=%v", a.inspectorOpen, a.inspectorTab, a.drawer)
 	}
 
 	a.toggleMemory()
-	if !(a.drawer == drawerMemory) || (a.drawer == drawerChanges) {
-		t.Fatalf("opening memory left both drawers: changes=%v memory=%v", (a.drawer == drawerChanges), (a.drawer == drawerMemory))
+	if !a.inspectorOpen || a.inspectorTab != inspectorMemory || a.drawer != drawerNone {
+		t.Fatalf("opening memory left wrong panel: open=%v tab=%v drawer=%v", a.inspectorOpen, a.inspectorTab, a.drawer)
 	}
 }
 

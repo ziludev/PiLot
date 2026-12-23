@@ -77,21 +77,17 @@ func (a *App) workspaceSurface(t theme.Tokens, body func(theme.Tokens)) {
 
 // drawersInRow draws the open drawer as a sibling of the conversation card.
 func (a *App) drawersInRow(t theme.Tokens) {
-	if !(a.drawer == drawerMemory) && !(a.drawer == drawerChanges) && !(a.drawer == drawerProjects) {
+	showInspector := a.inspectorOpen && a.workspace == wsChat
+	if !showInspector && a.drawer != drawerProjects {
 		return
 	}
 	ui.Row().Key("drawer-in-row").Style(s.Height(s.Fill)).Style(s.Of(ui.Animate(&ui.Transition{Animation: animCurve(220)}))).Children(func() {
-		if a.drawer == drawerMemory {
+		if showInspector {
 			a.drawerSlot(t)
-			a.memoryView(t)
+			a.inspectorView(t)
+			return
 		}
-		// One right edge, one drawer: two columns of detail do not fit, and a stale
-		// flag must not be able to draw one over the other.
-		if (a.drawer == drawerChanges) && !(a.drawer == drawerProjects) {
-			a.drawerSlot(t)
-			a.changesView(t)
-		}
-		if (a.drawer == drawerProjects) && !(a.drawer == drawerMemory) {
+		if a.drawer == drawerProjects {
 			a.drawerSlot(t)
 			a.projectsView(t)
 		}
@@ -107,11 +103,9 @@ func (a *App) drawerOverlayView(t theme.Tokens) {
 	sheet := ui.Column().Key("drawer-overlay").Style(s.Position(s.Absolute), s.Top(paneInset), s.Right(paneInset), s.Bottom(paneInset), s.Radius(theme.RadiusWindow), s.BorderWidth(1), s.BorderColor(t.Line), s.Background(t.Surface), s.Overflow(s.Clip), s.Shadow(s.BoxShadow{X: 0, Y: 14, Blur: 34, Spread: 0, Color: s.RGBA(0, 0, 0, 0.20)})).Style(s.Of(ui.Animate(&ui.Transition{Animation: animCurve(220)})))
 	sheet.Children(func() {
 		switch {
-		case (a.drawer == drawerChanges):
-			a.changesView(t)
-		case (a.drawer == drawerMemory):
-			a.memoryView(t)
-		case (a.drawer == drawerProjects):
+		case a.inspectorOpen && a.workspace == wsChat:
+			a.inspectorView(t)
+		case a.drawer == drawerProjects:
 			a.projectsView(t)
 		}
 	})
@@ -132,8 +126,9 @@ func (a *App) paneView(t theme.Tokens) {
 			a.flowView(t)
 			return
 		}
-		a.ledgerBar(t)
-		a.agentsPanel(t)
+		if !(a.inspectorOpen && a.inspectorTab == inspectorRun) {
+			a.ledgerBar(t)
+		}
 		a.syncFind()
 		a.findBar(t)
 		a.region(a.threadRev, func() {
@@ -177,15 +172,11 @@ func (a *App) paneHeader(t theme.Tokens) {
 		}
 		ui.Spacer()
 		a.flowChip(t)
-		if th := a.threads[a.active]; th != nil && len(th.agents) > 0 {
-			a.agentsChip(t, th.agents)
-		}
 		// What the chat has cost so far sits with its name: the prompt bar is
 		// [+ | field | model | send] exactly, and a fourth control in that row
 		// pushed the input out of shape.
 		a.usageChip(t)
-		a.memoryToggle(t)
-		a.changesToggle(t)
+		a.inspectorToggle(t)
 		if !a.online {
 			ui.Icon(icons.AlertTriangle).Style(s.Width(11), s.Height(11)).Style(s.TextColor(t.Destructive))
 			ui.Text(i18n.T("loadFailed")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.MutedFg), s.MaxLines(1))
@@ -196,6 +187,25 @@ func (a *App) paneHeader(t theme.Tokens) {
 			retry.OnClick(a.requestRefresh)
 		}
 	})
+}
+
+// inspectorToggle is the single way into the right-hand session inspector.
+func (a *App) inspectorToggle(t theme.Tokens) {
+	btn := ui.ButtonBase().Key("inspector-toggle").Style(s.Width(24), s.Height(22), s.Radius(theme.RadiusChip), s.Gap(4), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("inspector"))
+	if a.inspectorOpen {
+		btn.Style(s.Background(t.Secondary))
+	}
+	btn.Children(func() {
+		color := t.MutedFg
+		if a.inspectorOpen {
+			color = t.Foreground
+		}
+		ui.Icon(icons.Panel).Style(s.Width(12), s.Height(12)).Style(s.TextColor(color))
+		if n := a.changesCount(); n > 0 {
+			ui.Text(strconv.Itoa(n)).Style(s.FontSize(theme.TextMicro), s.FontWeight(600), s.TextColor(t.Primary), s.MaxLines(1))
+		}
+	})
+	btn.OnClick(a.toggleInspector)
 }
 
 // memoryToggle is the header's way into the drawer. It sits before the offline
@@ -244,54 +254,55 @@ func (a *App) statusStrip(t theme.Tokens) {
 	if len(inbox) == 0 && a.notice == "" && !running {
 		return
 	}
-	ui.Column().Style(s.Width(s.Fill), s.Padding(0, gutter, 0, gutter), s.Gap(4)).Children(func() {
-		if running {
-			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-				ui.Icon(icons.Clock).Style(s.Width(10), s.Height(10)).Style(s.TextColor(t.MutedFg))
-				ui.Text(i18n.TF("runElapsed", map[string]any{"t": shortDuration(elapsed)})).
-					Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg))
-			})
-			a.activeToolRows(t)
-		}
-		for index, item := range inbox {
-			if index == queueRows {
-				ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-					ui.Icon(icons.Clock).Style(s.Width(10), s.Height(10)).Style(s.TextColor(t.MutedFg))
-					ui.Text(i18n.TF("queueMore", map[string]any{"n": len(inbox) - index})).
-						Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg))
-				})
-				break
-			}
-			text := inboxText(item.Content)
-			if text == "" {
-				text = i18n.T("queueUntitled")
-			}
-			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-				// A chip names what the line is; the words after it are the
-				// message. Same shape as a tool chip, so a queued turn reads as
-				// something that will happen rather than as a passing note.
-				label := i18n.T("queued")
-				if item.Mode == "steer" {
-					label = i18n.T("queueSteer")
+	// Same centered reading measure as the composer, so the strip and the card
+	// share their left and right edges.
+	ui.Column().Style(s.Width(s.Fill), s.Padding(0, gutter, 0, gutter)).Children(func() {
+		ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center)).Children(func() {
+			ui.Column().Style(s.Grow(1), s.MaxWidth(maxContent), s.Gap(4)).Children(func() {
+				if running {
+					ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+						ui.Icon(icons.Clock).Style(s.Width(10), s.Height(10)).Style(s.TextColor(t.MutedFg))
+						ui.Text(i18n.TF("runElapsed", map[string]any{"t": shortDuration(elapsed)})).
+							Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg))
+					})
+					a.activeToolRows(t)
 				}
-				chip := ui.Row().Style(s.Height(20), s.Radius(theme.RadiusChip), s.Padding(0, 8), s.Align(s.Center), s.Background(t.Field))
-				chip.Children(func() {
-					ui.Text(label).Style(s.FontSize(theme.TextSmall), s.FontWeight(500), s.TextColor(t.Ink2))
-				})
-				ui.Text(text).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink3), s.MaxLines(1), s.Grow(1))
+				for index, item := range inbox {
+					if index == queueRows {
+						ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+							ui.Icon(icons.Clock).Style(s.Width(10), s.Height(10)).Style(s.TextColor(t.MutedFg))
+							ui.Text(i18n.TF("queueMore", map[string]any{"n": len(inbox) - index})).
+								Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg))
+						})
+						break
+					}
+					text := inboxText(item.Content)
+					if text == "" {
+						text = i18n.T("queueUntitled")
+					}
+					ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+						label := i18n.T("queued")
+						if item.Mode == "steer" {
+							label = i18n.T("queueSteer")
+						}
+						chip := ui.Row().Style(s.Height(20), s.Radius(theme.RadiusChip), s.Padding(0, 8), s.Align(s.Center), s.Background(t.Field))
+						chip.Children(func() {
+							ui.Text(label).Style(s.FontSize(theme.TextSmall), s.FontWeight(500), s.TextColor(t.Ink2))
+						})
+						ui.Text(text).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink3), s.MaxLines(1), s.Grow(1))
+					})
+				}
+				if a.notice != "" {
+					color, icon := t.Destructive, icons.AlertTriangle
+					if a.noticeOK {
+						color, icon = t.MutedFg, icons.Check
+					}
+					ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+						ui.Icon(icon).Style(s.Width(10), s.Height(10)).Style(s.TextColor(color))
+						ui.Text(a.notice).Style(s.FontSize(theme.TextMicro), s.TextColor(color), s.MaxLines(2))
+					})
+				}
 			})
-		}
-		if a.notice != "" {
-			// A notice is either news or a complaint, and the color says which:
-			// an export that worked should not look like a file that failed.
-			color, icon := t.Destructive, icons.AlertTriangle
-			if a.noticeOK {
-				color, icon = t.MutedFg, icons.Check
-			}
-			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-				ui.Icon(icon).Style(s.Width(10), s.Height(10)).Style(s.TextColor(color))
-				ui.Text(a.notice).Style(s.FontSize(theme.TextMicro), s.TextColor(color), s.MaxLines(2))
-			})
-		}
+		})
 	})
 }

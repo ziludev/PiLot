@@ -649,9 +649,12 @@ func (a *App) openFlowFile(path string) {
 	if a.flow.flow != nil && a.flow.flow.ConversationID > 0 && a.flow.flow.ConversationID != a.active {
 		a.selectConversation(a.flow.flow.ConversationID)
 	}
-	a.openDrawer(drawerChanges)
-	a.closeDrawer(drawerMemory)
-	a.closeDrawer(drawerProjects)
+	if a.workspace != wsChat {
+		a.setWorkspace(wsChat)
+	}
+	a.drawer = drawerNone
+	a.inspectorOpen = true
+	a.inspectorTab = inspectorChanges
 	a.changes.pendingFile = path
 	if a.changes.conv == a.active && filePatch(a.changes.patch, path) != nil {
 		a.changes.pendingFile = ""

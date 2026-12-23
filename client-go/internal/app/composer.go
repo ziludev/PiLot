@@ -63,7 +63,7 @@ func (a *App) composerCard(t theme.Tokens) {
 			a.attachButton(t)
 			input := ui.TextArea(a.bindStr(&a.draft)).Lines(1, 8).
 				Placeholder(i18n.T("composerPlaceholder"))
-			input.Style(style.Grow(1), style.MinHeight(22), style.FontSize(theme.TextBody))
+			input.Style(style.Grow(1), style.MinHeight(22), style.FontSize(theme.TextBody), style.BorderWidth(0), style.Background(t.Surface))
 			// A build makes a new field, and a new field has no caret: if the
 			// keyboard was in the prompt when this build started, the caret
 			// goes back where the reader left it. A dialog over the prompt has

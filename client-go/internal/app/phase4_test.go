@@ -153,15 +153,12 @@ func TestAgentsChipListAndJump(t *testing.T) {
 		{Name: "reviewer", Role: "critic", ConversationID: 10, Status: "failed", Current: "review diff", UpdatedAt: a.now.UnixMilli()},
 	}
 
+	a.openInspector(inspectorRun)
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
 	if !tt.HasText("Collaborators (2)") {
-		t.Fatalf("agents chip missing: %v", tt.Texts())
+		t.Fatalf("agents list missing: %v", tt.Texts())
 	}
-	if err := tt.Click("Collaborators (2)"); err != nil {
-		t.Fatalf("agents chip not clickable: %v", err)
-	}
-	frame(a, tt)
 	for _, want := range []string{"worker", "coder", "working", "fix tests", "reviewer", "failed"} {
 		if !tt.HasText(want) {
 			t.Fatalf("agents panel missing %q; drew %v", want, tt.Texts())

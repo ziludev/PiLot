@@ -32,7 +32,7 @@ import (
 const (
 	// changesWidth fits a diff line at 10.5pt and still leaves the transcript
 	// more than half the window.
-	changesWidth = 460
+	changesWidth = inspectorWidth
 	// gitLimit is how much of the branch's log to ask for. The drawer wants the
 	// branch, the base and the remote out of that reply, not the history: one
 	// commit is enough to make the bridge's own read small.
@@ -84,20 +84,21 @@ type changesPanel struct {
 // window would leave the transcript a stripe.
 func (a *App) toggleChanges() {
 	a.openChatWorkspace()
-	a.toggleDrawerKind(drawerChanges)
-	if a.drawer == drawerChanges {
-		// One right edge, one drawer.
-		a.closeDrawer(drawerMemory)
-		a.closeDrawer(drawerProjects)
-		a.refreshChanges()
+	if a.inspectorOpen && a.inspectorTab == inspectorChanges {
+		a.closeInspector()
+		return
 	}
-	a.invalidate()
+	a.openInspector(inspectorChanges)
 }
 
 // refreshChanges reads the worktree patch of the open chat.
 func (a *App) refreshChanges() {
 	if a.active == 0 {
 		a.changesClear("")
+		return
+	}
+	if a.api == nil {
+		a.changes.busy = false
 		return
 	}
 	conv := a.active
@@ -235,36 +236,31 @@ func (a *App) applyFileText(convID int, path, text string, truncated bool, err e
 	a.changes.textCut = truncated
 }
 
-// changesView is the drawer.
+// changesView is the inspector's Changes tab.
 func (a *App) changesView(t theme.Tokens) {
-	// Shrinks on a narrow window: 260 of rail plus 460 of drawer would leave the
-	// transcript nothing at the window's smallest width.
-	ui.Column().Style(s.Width(changesWidth), s.Shrink(1), s.MinWidth(300), s.Height(s.Fill), s.Radius(theme.RadiusWindow), s.BorderWidth(1), s.BorderColor(t.Line), s.Background(t.Surface), s.Overflow(s.Clip)).
-		Children(func() {
-			a.changesHeader(t)
-			ui.Box().Style(s.Width(changesWidth), s.Height(1), s.Background(t.Line))
-			if a.changes.failed != "" {
-				ui.Column().Style(s.Width(s.Fill), s.Padding(12, 12)).Children(func() {
-					ui.Text(a.changes.failed).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Destructive), s.MaxLines(4))
-				})
-			}
-			if a.changes.openFile != "" {
-				a.changesFileHead(t, a.changes.openFile)
-				if a.changes.whole {
-					a.fileTextView(t)
-				} else {
-					a.diffView(t)
-				}
+	ui.Column().Key("changes-view").Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip)).Children(func() {
+		a.changesHeader(t)
+		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
+		if a.changes.failed != "" {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(12, 12)).Children(func() {
+				ui.Text(a.changes.failed).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Destructive), s.MaxLines(4))
+			})
+		}
+		if a.changes.openFile != "" {
+			a.changesFileHead(t, a.changes.openFile)
+			if a.changes.whole {
+				a.fileTextView(t)
 			} else {
-				a.changesBody(t)
+				a.diffView(t)
 			}
-		})
+		} else {
+			a.changesBody(t)
+		}
+	})
 }
 
 func (a *App) changesHeader(t theme.Tokens) {
-	// DragWindow: the drawer sits at the top too, so its header drags as well.
-	ui.Row().Style(s.Width(s.Fill), s.Height(48), s.Padding(0, 12), s.Align(s.Center), s.Gap(8)).
-		DragWindow().Children(func() {
+	ui.Row().Style(s.Width(s.Fill), s.Height(36), s.Padding(0, 12), s.Align(s.Center), s.Gap(8)).Children(func() {
 		// The workspace, not the tab: the tabs below already say which half this
 		// is, and naming the repository is what tells a person where they are.
 		title := a.changes.workspace
@@ -290,11 +286,6 @@ func (a *App) changesHeader(t theme.Tokens) {
 			ui.Icon(icons.Code).Style(s.Width(11), s.Height(11)).Style(s.TextColor(t.MutedFg))
 		})
 		editor.OnClick(func() { a.OpenInEditor() })
-		close := ui.ButtonBase().Style(s.Width(20), s.Height(20)).Style(s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
-		close.Children(func() {
-			ui.Text("×").Style(s.FontSize(theme.TextTitle), s.TextColor(t.MutedFg))
-		})
-		close.OnClick(func() { a.closeDrawer(drawerChanges) })
 	})
 }
 

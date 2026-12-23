@@ -79,14 +79,11 @@ var memTabKeys = [3]string{"memGlobal", "memWork", "memChat"}
 // copy from last time would be a small lie.
 func (a *App) toggleMemory() {
 	a.openChatWorkspace()
-	a.toggleDrawerKind(drawerMemory)
-	if a.drawer == drawerMemory {
-		// One right edge, one drawer.
-		a.closeDrawer(drawerChanges)
-		a.closeDrawer(drawerProjects)
-		a.mem.saved = ""
-		a.loadMemory()
+	if a.inspectorOpen && a.inspectorTab == inspectorMemory {
+		a.closeInspector()
+		return
 	}
+	a.openInspector(inspectorMemory)
 }
 
 // loadMemory reads the three lists for the open chat. The chat list belongs to
@@ -94,6 +91,10 @@ func (a *App) toggleMemory() {
 // the user moved on before it landed.
 func (a *App) loadMemory() {
 	if a.mem.loading && a.mem.chatID == a.active {
+		return
+	}
+	if a.api == nil {
+		a.mem.loading = false
 		return
 	}
 	conv := a.active
@@ -310,41 +311,29 @@ func (a *App) memoryAddRow(t theme.Tokens) {
 	})
 }
 
-// memoryView is the drawer itself.
+// memoryView is the inspector's Memory tab.
 func (a *App) memoryView(t theme.Tokens) {
-	ui.Column().Style(s.Width(memWidth), s.Shrink(1), s.MinWidth(260), s.Height(s.Fill), s.Radius(theme.RadiusWindow), s.BorderWidth(1), s.BorderColor(t.Line), s.Background(t.Surface), s.Overflow(s.Clip)).
-		Children(func() {
+	ui.Column().Key("memory-view").Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip)).Children(func() {
+		if a.mem.suggesting {
 			a.memoryHeader(t)
-			ui.Box().Style(s.Width(memWidth), s.Height(1), s.Background(t.Line))
-			if a.mem.suggesting {
-				a.memoryProposal(t)
-			} else {
-				a.memoryTabs(t)
-				a.memoryAddRow(t)
-				a.memoryNotes(t)
-			}
-			a.memoryFooter(t)
-		})
+			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
+			a.memoryProposal(t)
+		} else {
+			a.memoryTabs(t)
+			a.memoryAddRow(t)
+			a.memoryNotes(t)
+		}
+		a.memoryFooter(t)
+	})
 }
 
 func (a *App) memoryHeader(t theme.Tokens) {
-	// DragWindow: the drawer sits at the top too, so its header drags as well.
-	ui.Row().Style(s.Width(s.Fill), s.Height(48), s.Padding(0, 12), s.Align(s.Center), s.Gap(8)).
-		DragWindow().Children(func() {
-		title := i18n.T("memory")
-		if a.mem.suggesting {
-			title = i18n.T("memSuggest")
-		}
-		ui.Text(title).Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1))
+	ui.Row().Style(s.Width(s.Fill), s.Height(32), s.Padding(0, 12), s.Align(s.Center), s.Gap(8)).Children(func() {
+		ui.Text(i18n.T("memSuggest")).Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1))
 		ui.Spacer()
-		if a.mem.loading && !a.mem.suggesting {
+		if a.mem.loading {
 			ui.Icon(icons.Clock).Style(s.Width(10), s.Height(10)).Style(s.TextColor(t.MutedFg))
 		}
-		close := ui.ButtonBase().Style(s.Width(20), s.Height(20), s.Radius(theme.RadiusChip), s.Cursor(s.CursorPointer))
-		close.Children(func() {
-			ui.Text("×").Style(s.FontSize(theme.TextTitle), s.TextColor(t.MutedFg))
-		})
-		close.OnClick(func() { a.closeDrawer(drawerMemory) })
 	})
 }
 

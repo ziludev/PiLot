@@ -142,8 +142,10 @@ type App struct {
 	// modal is the one dialog currently above the chat; drawer is the one
 	// right-hand panel. Both are enums so opening one closes the previous one
 	// by construction instead of by every toggle remembering its siblings.
-	modal  modalKind
-	drawer drawerKind
+	modal         modalKind
+	drawer        drawerKind
+	inspectorOpen bool
+	inspectorTab  inspectorTabKind
 	// modalSig is the visibility signal Dialog widgets bind to; syncBinds
 	// reflects a dialog's own dismissal back into modal.
 	modalSig *ui.Signal[bool]
@@ -613,8 +615,11 @@ func (a *App) selectConversation(convID int) {
 	if th, ok := a.threads[convID]; !ok || !th.loaded {
 		a.loadThread(convID)
 	}
-	if a.drawer == drawerMemory {
+	if a.inspectorOpen && a.inspectorTab == inspectorMemory {
 		a.loadMemory()
+	}
+	if a.inspectorOpen && a.inspectorTab == inspectorChanges {
+		a.refreshChanges()
 	}
 	a.isRunning.Store(a.running())
 	a.invalidate()

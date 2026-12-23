@@ -57,10 +57,36 @@ func (a *App) modalSignal() *ui.Signal[bool] {
 	}
 	return a.modalSig
 }
-func (a *App) openDrawer(k drawerKind) { a.drawer = k }
+func (a *App) openDrawer(k drawerKind) {
+	switch k {
+	case drawerChanges:
+		a.drawer = drawerNone
+		a.inspectorOpen = true
+		a.inspectorTab = inspectorChanges
+		a.invalidate()
+	case drawerMemory:
+		a.drawer = drawerNone
+		a.inspectorOpen = true
+		a.inspectorTab = inspectorMemory
+		a.invalidate()
+	default:
+		a.inspectorOpen = false
+		a.drawer = k
+	}
+}
 func (a *App) closeDrawer(k drawerKind) {
 	if a.drawer == k {
 		a.drawer = drawerNone
+	}
+	switch k {
+	case drawerChanges:
+		if a.inspectorTab == inspectorChanges {
+			a.closeInspector()
+		}
+	case drawerMemory:
+		if a.inspectorTab == inspectorMemory {
+			a.closeInspector()
+		}
 	}
 }
 func (a *App) toggleModal(k modalKind) {
@@ -74,6 +100,7 @@ func (a *App) toggleDrawerKind(k drawerKind) {
 	if a.drawer == k {
 		a.drawer = drawerNone
 	} else {
+		a.inspectorOpen = false
 		a.drawer = k
 	}
 }
@@ -113,12 +140,10 @@ var workArea = func(bounds mygo.Rectangle) float32 {
 
 // drawerSpan is how much width the open drawer claims, gap included.
 func (a *App) drawerSpan() float32 {
-	switch {
-	case (a.drawer == drawerChanges):
-		return changesWidth + paneInset
-	case (a.drawer == drawerMemory):
-		return memWidth + paneInset
-	case (a.drawer == drawerProjects):
+	if a.inspectorOpen && a.workspace == wsChat {
+		return inspectorWidth + paneInset
+	}
+	if a.drawer == drawerProjects {
 		return memWidth + paneInset
 	}
 	return 0
