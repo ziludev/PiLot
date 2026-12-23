@@ -238,6 +238,50 @@ type Conversation struct {
 	Usage          *Usage          `json:"usage"`
 	PendingClarify *PendingClarify `json:"pendingClarify"`
 	PendingPages   []PendingPage   `json:"pendingPages"`
+	Ledger         *Ledger         `json:"ledger"`
+	Handoff        *Handoff        `json:"handoff"`
+	Agents         []Agent         `json:"agents"`
+	DoneClaim      *DoneClaim      `json:"doneClaim"`
+}
+
+// Ledger is the ordered task checklist the kernel keeps per conversation.
+type Ledger struct {
+	Title string       `json:"title"`
+	Items []LedgerItem `json:"items"`
+	At    int64        `json:"at"`
+}
+
+// LedgerItem is one step; blocked carries why the step cannot move.
+type LedgerItem struct {
+	Text    string `json:"text"`
+	Done    bool   `json:"done"`
+	Blocked string `json:"blocked,omitempty"`
+}
+
+// Handoff is the note carried across a page turn (POST /api/reset).
+type Handoff struct {
+	Text      string `json:"text"`
+	At        int64  `json:"at"`
+	Requested bool   `json:"requested,omitempty"`
+	From      int    `json:"from,omitempty"`
+}
+
+// Agent is one named collaborator in the conversation's agent registry.
+type Agent struct {
+	Name           string `json:"name"`
+	Role           string `json:"role"`
+	ConversationID int    `json:"conversationId"`
+	Status         string `json:"status"`
+	Current        string `json:"current"`
+	Last           string `json:"last"`
+	UpdatedAt      int64  `json:"updatedAt"`
+}
+
+// DoneClaim is the kernel's report_done verdict for the latest turn.
+type DoneClaim struct {
+	Met bool   `json:"met"`
+	Why string `json:"why"`
+	At  int64  `json:"at"`
 }
 
 // PendingClarify is a question the turn is blocked on: the composer shows it

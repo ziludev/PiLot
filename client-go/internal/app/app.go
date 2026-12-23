@@ -105,6 +105,16 @@ type App struct {
 	// never written to prefs, draft or logs.
 	secretInput string
 	secretToken string
+	// ledgerOpen folds the task ledger bar, and handoffOpen its note block.
+	ledgerOpen  bool
+	handoffOpen bool
+	resetOpen   bool
+	resetNote   string
+	// agentsOpen shows the collaborator panel, and agentReturn remembers the
+	// main conversation while viewing one collaborator's transcript.
+	agentsOpen  bool
+	agentReturn int
+	agentJump   bool
 	// queued is the bridge's queue split by conversation: the rail badges the
 	// chat a waiting message sits behind.
 	queued map[int]int
@@ -301,6 +311,10 @@ type threadStore struct {
 	usage          *protocol.Usage
 	pendingClarify *protocol.PendingClarify
 	pendingPages   []protocol.PendingPage
+	ledger         *protocol.Ledger
+	handoff        *protocol.Handoff
+	agents         []protocol.Agent
+	doneClaim      *protocol.DoneClaim
 	// hasMore says the bridge holds entries older than this page, and
 	// loadingOlder keeps one fetch of them in flight.
 	hasMore      bool
@@ -544,6 +558,9 @@ func (a *App) selectConversation(convID int) {
 	// window starts pointing at the one being opened.
 	a.prefs.setDraft(a.active, a.draft)
 	a.active = convID
+	if !a.agentJump {
+		a.agentReturn = 0
+	}
 	a.vm.newFrom[convID] = a.vm.seen[convID]
 	a.revealChatSection(convID)
 	a.vm.unread[convID] = false
@@ -571,6 +588,11 @@ func (a *App) selectConversation(convID int) {
 // resetConversationPanels clears every panel whose state is scoped to a single
 // conversation so switching chats cannot leak stale UI or in-flight reads.
 func (a *App) resetConversationPanels(convID int) {
+	a.ledgerOpen = false
+	a.handoffOpen = false
+	a.resetOpen = false
+	a.resetNote = ""
+	a.agentsOpen = false
 	a.resetChangesForConversation(convID)
 	a.resetRepoFilesForConversation(convID)
 	a.mention.reset()

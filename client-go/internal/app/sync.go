@@ -37,6 +37,10 @@ type pageResult struct {
 	hasMore        bool
 	pendingClarify *protocol.PendingClarify
 	pendingPages   []protocol.PendingPage
+	ledger         *protocol.Ledger
+	handoff        *protocol.Handoff
+	agents         []protocol.Agent
+	doneClaim      *protocol.DoneClaim
 	err            error
 }
 
@@ -250,6 +254,10 @@ func (a *App) loadThread(convID int) {
 			result.hasMore = conversation.HasMore
 			result.pendingClarify = conversation.PendingClarify
 			result.pendingPages = conversation.PendingPages
+			result.ledger = conversation.Ledger
+			result.handoff = conversation.Handoff
+			result.agents = conversation.Agents
+			result.doneClaim = conversation.DoneClaim
 		}
 		a.post(threadEvent{page: result})
 	}()
@@ -352,6 +360,10 @@ func (a *App) applyPage(result *pageResult) {
 	th.usage = result.usage
 	th.pendingClarify = result.pendingClarify
 	th.pendingPages = result.pendingPages
+	th.ledger = result.ledger
+	th.handoff = result.handoff
+	th.agents = result.agents
+	th.doneClaim = result.doneClaim
 	// A one-time page's value belongs to that page only: keep it in memory and
 	// drop it as soon as the page is gone or replaced.
 	if len(th.pendingPages) > 0 {

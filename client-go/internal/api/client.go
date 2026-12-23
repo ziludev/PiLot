@@ -227,6 +227,17 @@ func (c *Client) Abort(ctx context.Context, conversationID int, all bool) (Abort
 	return outcome, err
 }
 
+// Reset turns the page: the kernel starts a fresh context seeded with the
+// optional handoff note. An empty note is fine and leaves the old transcript
+// readable as history.
+func (c *Client) Reset(ctx context.Context, conversationID int, handoff string) error {
+	body := struct {
+		ConversationID int    `json:"conversationId"`
+		Handoff        string `json:"handoff,omitempty"`
+	}{ConversationID: conversationID, Handoff: handoff}
+	return c.post(ctx, "/api/reset", body, nil)
+}
+
 // doAny decodes the reply whatever the status code says: the projects
 // endpoints refuse with the reason in the body ("not a repo", "missing"), and a
 // window that shows "400 Bad Request" instead of the reason is a window that

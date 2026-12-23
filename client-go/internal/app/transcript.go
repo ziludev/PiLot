@@ -291,7 +291,33 @@ func (a *App) threadRow(t theme.Tokens, row threadRow) {
 		a.liveRowView(t, row)
 	case rowDay:
 		a.dayRow(t, row)
+	case rowDone:
+		a.doneRow(t, row)
 	}
+}
+
+// doneRow is the report_done verdict: a light badge closing a settled turn.
+func (a *App) doneRow(t theme.Tokens, row threadRow) {
+	label := i18n.T("goalNotMet")
+	color, tint := t.Orange, t.OrangeTint
+	if row.doneMet {
+		label = i18n.T("goalMet")
+		color, tint = t.Green, t.GreenTint
+	}
+	if row.text != "" {
+		label += " · " + row.text
+	}
+	ui.Row().Style(style.Width(style.Fill), style.Padding(8, 0), style.Justify(style.Start)).Children(func() {
+		badge := ui.Row().Style(style.Padding(4, 8), style.Radius(theme.RadiusChip), style.Background(tint), style.Align(style.Center), style.Gap(4))
+		badge.Children(func() {
+			if row.doneMet {
+				ui.Icon(icons.Check).Style(style.Width(11), style.Height(11)).Style(style.TextColor(color))
+			} else {
+				ui.Icon(icons.AlertTriangle).Style(style.Width(11), style.Height(11)).Style(style.TextColor(color))
+			}
+			ui.Text(label).Style(style.FontSize(theme.TextSmall), style.FontWeight(500), style.TextColor(color), style.MaxLines(2))
+		})
+	})
 }
 
 // dayRow is the rule between two days of a conversation: a hairline either

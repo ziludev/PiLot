@@ -110,6 +110,8 @@ func (a *App) drawerSlot(t theme.Tokens) {
 func (a *App) paneView(t theme.Tokens) {
 	ui.Column().Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
 		a.paneHeader(t)
+		a.ledgerBar(t)
+		a.agentsPanel(t)
 		a.syncFind()
 		a.findBar(t)
 		a.region(a.threadRev, func() {
@@ -134,10 +136,20 @@ func (a *App) paneHeader(t theme.Tokens) {
 	header := ui.Row().Style(s.Width(s.Fill), s.Height(48), s.Padding(0, gutter), s.Align(s.Center), s.Gap(8)).
 		DragWindow()
 	header.Children(func() {
+		if a.agentReturn != 0 && a.active != a.agentReturn {
+			back := ui.ButtonBase().Key("agent-back").Style(s.Height(24), s.Padding(0, 8), s.Radius(theme.RadiusChip), s.Background(t.Surface), s.BorderWidth(1), s.BorderColor(t.Line), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
+			back.Children(func() {
+				ui.Text(i18n.T("agentBack")).Style(s.FontSize(theme.TextSmall), s.FontWeight(500), s.TextColor(t.Ink2), s.MaxLines(1))
+			})
+			back.OnClick(a.backToMain)
+		}
 		if surface, ok := a.activeConv(); ok {
 			ui.Text(surface.Title).Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1))
 		}
 		ui.Spacer()
+		if th := a.threads[a.active]; th != nil && len(th.agents) > 0 {
+			a.agentsChip(t, th.agents)
+		}
 		// What the chat has cost so far sits with its name: the prompt bar is
 		// [+ | field | model | send] exactly, and a fourth control in that row
 		// pushed the input out of shape.

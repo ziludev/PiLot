@@ -421,6 +421,8 @@ const (
 	// property of the message under it, because it has to survive scrolling
 	// past the first message of the day.
 	rowDay
+	// rowDone is the report_done verdict shown at the end of a settled turn.
+	rowDone
 )
 
 type step struct {
@@ -493,6 +495,8 @@ type threadRow struct {
 	// message to read, and an avatar before every block turns that message
 	// into a column of identical faces.
 	lead bool
+	// doneMet is the report_done verdict on a rowDone row.
+	doneMet bool
 }
 
 // foldKey addresses one turn's disclosure state.
@@ -512,6 +516,14 @@ func (a *App) threadRows(conversationID int) []threadRow {
 		return cache.rows
 	}
 	rows, turns := projectEntries(conversationID, th.entries)
+	if th.doneClaim != nil && !a.running() {
+		rows = append(rows[:len(rows):len(rows)], threadRow{
+			kind:    rowDone,
+			id:      "done-claim",
+			text:    th.doneClaim.Why,
+			doneMet: th.doneClaim.Met,
+		})
+	}
 	a.vm.projection[conversationID] = projectionCache{version: th.version, rows: rows, turns: turns}
 	return rows
 }
