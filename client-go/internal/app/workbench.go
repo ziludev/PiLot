@@ -27,8 +27,20 @@ func (a *App) setWorkspace(ws workspaceKind) {
 		return
 	}
 	a.workspace = ws
-	if ws != wsChat && (a.drawer == drawerMemory || a.drawer == drawerChanges) {
-		a.closeDrawer(a.drawer)
+	if ws != wsChat {
+		switch a.drawer {
+		case drawerMemory, drawerChanges, drawerProjects:
+			a.closeDrawer(a.drawer)
+		}
+	}
+	if ws == wsTasks {
+		a.ensureMissionSelection()
+	} else if ws != wsTasks && !a.flow.open {
+		if a.missionTaskID > 0 && a.flow.taskID == a.missionTaskID {
+			a.stopFlowPolling()
+			a.flow.seq++
+			a.flowActive.Store(false)
+		}
 	}
 	a.invalidate()
 }
@@ -117,30 +129,6 @@ func (a *App) activityButton(t theme.Tokens, icon *ui.SVG, label, key string, ac
 		})
 	})
 	btn.OnClick(onClick)
-}
-
-// tasksWorkspacePlaceholder is the interim task workspace: a full-width list
-// over the activity rail until Phase 2 adds Mission Control's detail surface.
-func (a *App) tasksWorkspacePlaceholder(t theme.Tokens) {
-	ui.Column().Key("mission-placeholder").Style(s.Grow(1), s.Height(s.Fill), s.Radius(theme.RadiusWindow), s.BorderWidth(1), s.BorderColor(t.Line), s.Background(t.Surface), s.Overflow(s.Clip)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Height(48), s.Padding(0, gutter), s.Align(s.Center), s.Gap(8)).DragWindow().Children(func() {
-			ui.Text(i18n.T("tasks")).Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1))
-			ui.Spacer()
-			ui.Text(itoa(len(a.tasks))).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink3))
-		})
-		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
-		ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Padding(0, 12), s.Gap(8)).Children(func() {
-			a.taskFilterRow(t)
-			a.taskTableHead(t)
-			rows := a.taskRows(lowerTrim(a.filter), a.taskFilter)
-			list := ui.List(withIndex(rows), func(r indexed[railRow]) int { return r.I }, func(r indexed[railRow], _ ui.ListRow) {
-				a.railRow(t, rows[r.I])
-			}).Style(s.Grow(1), s.Width(s.Fill))
-			list.Key("mission-list")
-			a.vm.railList = list
-			a.taskTableFoot(t)
-		})
-	})
 }
 
 // memoryWorkspacePlaceholder is the Phase 1 shell for Memory & Ops; Phase 4

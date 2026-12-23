@@ -59,8 +59,8 @@ import (
 // clarify/page cards and the per-tool interrupt button (12 strings). Phase 4
 // adds the task ledger/handoff bar, collaborator panel and goal verdict badge
 // (18 strings).
-// 320 keys: the live flow view adds its chip, file list, gate states and copy.
-const maxKeys = 320
+// 330 keys: Mission Control adds its tab labels and empty state.
+const maxKeys = 330
 
 func TestDictionariesMatch(t *testing.T) {
 	keys := Keys()

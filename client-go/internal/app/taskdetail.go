@@ -98,10 +98,22 @@ func (a *App) loadTaskDetail(id int) {
 	}()
 }
 
+// taskDetailTarget reports whether id is still the task shown either in the
+// modal dialog or on Mission Control's detail tab.
+func (a *App) taskDetailTarget(id int) bool {
+	if a.detail.id != id {
+		return false
+	}
+	if a.modal == modalTaskDetail {
+		return true
+	}
+	return a.workspace == wsTasks && a.missionTaskID == id
+}
+
 // applyTaskDetail fills the dialog, unless the dialog moved on: a slow reply for
 // a task nobody is looking at any more must not overwrite the one that is up.
 func (a *App) applyTaskDetail(id, seq int, task *api.TaskDetail, err error) {
-	if !(a.modal == modalTaskDetail) || a.detail.seq != seq || a.detail.id != id {
+	if !a.taskDetailTarget(id) || a.detail.seq != seq {
 		return
 	}
 	a.detail.busy = false
@@ -122,7 +134,7 @@ func (a *App) applyTaskDetail(id, seq int, task *api.TaskDetail, err error) {
 // asked except "what did it do", and a red line for a missing bonus row would
 // read as the task itself being broken.
 func (a *App) applyTaskLog(id, seq int, stages []api.TaskLogStage, err error) {
-	if !(a.modal == modalTaskDetail) || a.detail.seq != seq || a.detail.id != id || err != nil {
+	if !a.taskDetailTarget(id) || a.detail.seq != seq || err != nil {
 		return
 	}
 	a.detail.log = stages

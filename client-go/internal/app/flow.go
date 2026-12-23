@@ -244,8 +244,15 @@ type flowStopEvent struct {
 
 func (e flowStopEvent) apply(a *App) { a.applyFlowStop(e) }
 
+func (a *App) flowSurfaceOpen() bool {
+	if a.flow.open {
+		return true
+	}
+	return a.workspace == wsTasks && a.missionTaskID > 0 && a.flow.taskID == a.missionTaskID
+}
+
 func (a *App) applyFlow(e flowEvent) {
-	if !a.flow.open || e.seq != a.flow.seq {
+	if !a.flowSurfaceOpen() || e.seq != a.flow.seq {
 		return
 	}
 	a.flowActive.Store(true)
@@ -267,12 +274,13 @@ func (a *App) applyFlow(e flowEvent) {
 	a.ensureFlowSelection(e.flow)
 	if flowTerminalStatus(e.flow.Status) {
 		a.stopFlowPolling()
+		a.flowActive.Store(false)
 	}
 	a.invalidate()
 }
 
 func (a *App) applyFlowPoll(e flowPollEvent) {
-	if !a.flow.open || e.seq != a.flow.seq {
+	if !a.flowSurfaceOpen() || e.seq != a.flow.seq {
 		return
 	}
 	if a.flow.flow != nil && flowTerminalStatus(a.flow.flow.Status) {
@@ -292,7 +300,7 @@ func (a *App) applyFlowStop(e flowStopEvent) {
 	}
 	a.notice = i18n.T("taskStopRequested")
 	a.noticeOK = true
-	if a.flow.open && e.seq == a.flow.seq {
+	if a.flowSurfaceOpen() && e.seq == a.flow.seq {
 		a.loadFlow(e.seq)
 	}
 	a.invalidate()
@@ -352,25 +360,29 @@ func (a *App) selectedFlowNode(f *protocol.TaskFlow) *protocol.FlowNode {
 func (a *App) flowView(t theme.Tokens) {
 	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 		a.flowHeader(t)
-		if a.flow.failed != "" {
-			ui.Row().Style(style.Width(style.Fill), style.Padding(8, gutter), style.Gap(8), style.Align(style.Center)).Children(func() {
-				ui.Text(a.flow.failed).Style(style.FontSize(theme.TextSmall), style.TextColor(t.Destructive), style.MaxLines(2), style.Grow(1))
-				a.cardButton(t, i18n.T("retry"), false, "", func() {
-					a.flow.failed = ""
-					a.loadFlow(a.flow.seq)
-					a.invalidate()
-				})
-			})
-		}
-		if a.flow.flow == nil {
-			ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.Padding(24, gutter), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-				ui.Text(i18n.T("loading")).Style(style.FontSize(theme.TextSmall), style.TextColor(t.Ink3))
-			})
-			return
-		}
-		a.flowCanvas(t, a.flow.flow)
-		a.flowFooter(t, a.flow.flow)
+		a.flowBody(t)
 	})
+}
+
+func (a *App) flowBody(t theme.Tokens) {
+	if a.flow.failed != "" {
+		ui.Row().Style(style.Width(style.Fill), style.Padding(8, gutter), style.Gap(8), style.Align(style.Center)).Children(func() {
+			ui.Text(a.flow.failed).Style(style.FontSize(theme.TextSmall), style.TextColor(t.Destructive), style.MaxLines(2), style.Grow(1))
+			a.cardButton(t, i18n.T("retry"), false, "", func() {
+				a.flow.failed = ""
+				a.loadFlow(a.flow.seq)
+				a.invalidate()
+			})
+		})
+	}
+	if a.flow.flow == nil {
+		ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.Padding(24, gutter), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			ui.Text(i18n.T("loading")).Style(style.FontSize(theme.TextSmall), style.TextColor(t.Ink3))
+		})
+		return
+	}
+	a.flowCanvas(t, a.flow.flow)
+	a.flowFooter(t, a.flow.flow)
 }
 
 func (a *App) flowHeader(t theme.Tokens) {

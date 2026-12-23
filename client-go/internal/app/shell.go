@@ -34,7 +34,7 @@ func (a *App) shell(t theme.Tokens) {
 		a.activityRail(t)
 		switch a.workspace {
 		case wsTasks:
-			a.workspaceSurface(t, a.tasksWorkspacePlaceholder)
+			a.workspaceSurface(t, a.missionView)
 		case wsMemory:
 			a.workspaceSurface(t, a.memoryWorkspacePlaceholder)
 		default:

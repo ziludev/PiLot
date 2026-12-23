@@ -1,0 +1,59 @@
+package app
+
+import (
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	"pilot/internal/api"
+	"pilot/internal/i18n"
+	"pilot/internal/protocol"
+)
+
+func TestMissionControlAutoSelectsAndSwitchesTabs(t *testing.T) {
+	i18n.Set(i18n.ZH)
+	a := fixtureApp(t, false)
+	a.setWorkspace(wsTasks)
+	defer a.stopFlowPolling()
+	tt := ui.NewTester(a.View, 1180, 820)
+	frame(a, tt)
+
+	if a.missionTaskID != 1084 {
+		t.Fatalf("mission auto-selected task %d, want the working task 1084", a.missionTaskID)
+	}
+	for _, want := range []string{"Follow up on the review thread", "运行流", "详情与日志"} {
+		if !tt.HasText(want) {
+			t.Fatalf("mission workspace missing %q; drew %v", want, tt.Texts())
+		}
+	}
+	if _, ok := tt.Find("mission-plan"); ok {
+		t.Fatal("mission workspace still draws the Phase 1 placeholder")
+	}
+	if err := tt.Click("详情与日志"); err != nil {
+		t.Fatalf("detail tab not clickable: %v", err)
+	}
+	if a.missionTab != missionTabDetail {
+		t.Fatalf("clicking detail tab set missionTab=%d", a.missionTab)
+	}
+	task := &api.TaskDetail{ID: 1084, Title: "Follow up on the review thread", Status: "running", Kind: "pi.generation", ConversationID: 11}
+	a.applyTaskDetail(1084, a.detail.seq, task, nil)
+	frame(a, tt)
+	if !tt.HasText(i18n.T("taskID")) || !tt.HasText("1084") {
+		t.Fatalf("detail tab did not render the shared task facts; drew %v", tt.Texts())
+	}
+	if a.modal == modalTaskDetail {
+		t.Fatal("mission detail tab opened the modal wrapper")
+	}
+}
+
+func TestMissionFlowTerminalClearsActive(t *testing.T) {
+	a := fixtureApp(t, false)
+	a.flow.open = true
+	a.flow.seq = 1
+	a.flow.conv = 11
+	a.flowActive.Store(true)
+	a.applyFlow(flowEvent{seq: 1, flow: &protocol.TaskFlow{Status: "done", Nodes: []protocol.FlowNode{{ID: "n1", Title: "done"}}}})
+	if a.flowActive.Load() {
+		t.Fatal("terminal flow left flowActive armed")
+	}
+}

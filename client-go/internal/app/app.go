@@ -186,9 +186,11 @@ type App struct {
 	refreshBusy atomic.Bool
 	tailBusy    atomic.Bool
 
-	workspace workspaceKind
-	rail      railSection
-	filter    string
+	workspace     workspaceKind
+	missionTaskID int
+	missionTab    int
+	rail          railSection
+	filter        string
 	// taskFilter narrows the task tab to one state; empty means all three.
 	taskFilter string
 	now        time.Time

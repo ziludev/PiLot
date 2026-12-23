@@ -51,11 +51,10 @@ func TestTaskRowOpensItsDetail(t *testing.T) {
 	if err := tt.Click("Follow up on the review thread"); err != nil {
 		t.Fatalf("the task row was not clickable: %v", err)
 	}
-	if !(a.modal == modalTaskDetail) || a.detail.id != id {
-		t.Fatalf("clicking the row opened %+v", a.detail)
+	if a.workspace != wsTasks || a.missionTaskID != id || a.detail.id != id || a.modal == modalTaskDetail {
+		t.Fatalf("clicking the row did not select it in Mission Control: %+v", a.detail)
 	}
-
-	a.openTaskDetail(id)
+	a.missionTab = missionTabDetail
 	// Let the dialog's own read land and settle, then hand it the body the stub
 	// was given: the stub answers the detail and the step list, and which of the
 	// two arrives last is not this test's business.
@@ -69,7 +68,7 @@ func TestTaskRowOpensItsDetail(t *testing.T) {
 	frame(a, tt)
 
 	// The prompt reads as the sentence it was, not as the JSON that carried it.
-	for _, want := range []string{"Follow up on the review thread", "运行中", "要求", "read the week", "原始输入", "步骤", "扫日志", "停止任务", "收起"} {
+	for _, want := range []string{"Follow up on the review thread", "运行中", "要求", "read the week", "原始输入", "步骤", "扫日志", "停止任务"} {
 		if !tt.HasText(want) {
 			t.Errorf("the dialog does not say %q; drew %v", want, tt.Texts())
 		}
@@ -710,19 +709,12 @@ func TestTheRowMenuClosesASleepingTask(t *testing.T) {
 
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
-	title, ok := tt.Find("记忆整理")
-	if !ok {
+	if !tt.HasText("记忆整理") {
 		t.Fatalf("the task row did not draw; %v", tt.Texts())
 	}
-	// The ⋯ belongs to the row under the pointer, so the pointer has to get there.
-	tt.MoveTo(ui.Point{X: title.X + title.W/2, Y: title.Y + title.H/2})
-	frame(a, tt)
-	if err := tt.Click("⋯"); err != nil {
-		t.Fatalf("the task row has no menu: %v", err)
-	}
-	frame(a, tt)
+	// Mission Control's task row and header both carry the close verb directly.
 	if !tt.HasText("关闭任务") {
-		t.Fatalf("the task menu has no 关闭任务; drew %v", tt.Texts())
+		t.Fatalf("the task row has no 关闭任务; drew %v", tt.Texts())
 	}
 	if err := tt.Click("关闭任务"); err != nil {
 		t.Fatalf("choose close: %v", err)
