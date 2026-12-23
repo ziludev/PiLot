@@ -58,6 +58,7 @@ type App struct {
 	railRev     *ui.Signal[int]
 	threadRev   *ui.Signal[int]
 	composerRev *ui.Signal[int]
+	modalRev    *ui.Signal[int]
 	overlayRev  *ui.Signal[int]
 	// railSig and countSig are where the two dragged widths live: a pointer
 	// drag writes them and the layout follows frame by frame, without a build
@@ -389,6 +390,7 @@ func newApp(cfg Config) *App {
 		railRev:     ui.NewSignal(0),
 		threadRev:   ui.NewSignal(0),
 		composerRev: ui.NewSignal(0),
+		modalRev:    ui.NewSignal(0),
 		overlayRev:  ui.NewSignal(0),
 		railSig:     ui.NewSignal[float32](railWidth),
 		countSig:    ui.NewSignal[float32](0),
@@ -467,6 +469,9 @@ func (a *App) forceBuild() {
 	}
 	a.revDirty.Store(false)
 	a.rev.Set(a.rev.Get() + 1)
+	if a.modalRev != nil {
+		a.modalRev.Set(a.modalRev.Get() + 1)
+	}
 }
 
 // setRailW// setRailW is how the seam moves the rail: the number the preference saves and
@@ -497,6 +502,26 @@ func (a *App) postThread(ev appEvent) {
 	default:
 	}
 	a.invalidateThread()
+}
+
+// postRail is post for an event that only the rail shows: a tail probe must not
+// rebuild an open model picker or the composer.
+func (a *App) postRail(ev appEvent) {
+	select {
+	case a.inbox <- ev:
+	default:
+	}
+	a.invalidateRail()
+}
+
+// postBackground is post for periodic background work. It keeps an open modal
+// region intact so a tick cannot flicker the dialog the reader is using.
+func (a *App) postBackground(ev appEvent) {
+	select {
+	case a.inbox <- ev:
+	default:
+	}
+	a.invalidateBackground()
 }
 
 func (a *App) surfaceSnapshot() []protocol.Surface {
@@ -745,7 +770,7 @@ func (a *App) View() {
 		// Dialogs and the floating drawer are the window's layer over the
 		// chat: they build on their own count, so a streaming frame does not
 		// rebuild a sheet that is open over it.
-		a.region(a.overlayRev, func() {
+		a.region(a.modalRev, func() {
 			a.paletteDialog(t)
 			a.modelDialog(t)
 			a.cheatsheetDialog(t)

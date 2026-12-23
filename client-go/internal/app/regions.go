@@ -25,7 +25,7 @@ func (a *App) region(rev *ui.Signal[int], body func()) {
 // one, which rebuilds the skeleton, and one per region inside it.
 func (a *App) regionSignals() []*ui.Signal[int] {
 	out := []*ui.Signal[int]{a.rev, a.overlayRev}
-	for _, sig := range []*ui.Signal[int]{a.railRev, a.threadRev, a.composerRev} {
+	for _, sig := range []*ui.Signal[int]{a.railRev, a.threadRev, a.composerRev, a.modalRev} {
 		if sig != nil {
 			out = append(out, sig)
 		}
@@ -46,6 +46,62 @@ func (a *App) invalidateThread() {
 	}
 	// A test has no window: the frame it draws next is a full build anyway.
 	a.revDirty.Store(true)
+}
+
+// invalidateRail updates only the rail's own count.
+func (a *App) invalidateRail() {
+	if a.railRev == nil {
+		return
+	}
+	if a.win != nil {
+		a.win.Update(func() { a.bumpOne(a.railRev) })
+		return
+	}
+	if !a.building {
+		a.railRev.Set(a.railRev.Get() + 1)
+	}
+	a.revDirty.Store(true)
+}
+
+// invalidateModal updates only the modal layer's own count.
+func (a *App) invalidateModal() {
+	if a.modalRev == nil {
+		return
+	}
+	if a.win != nil {
+		a.win.Update(func() { a.bumpOne(a.modalRev) })
+		return
+	}
+	if !a.building {
+		a.modalRev.Set(a.modalRev.Get() + 1)
+	}
+	a.revDirty.Store(true)
+}
+
+// invalidateBackground bumps everything but the open modal, so periodic calls
+// do not rebuild a picker or dialog while the reader uses it.
+func (a *App) invalidateBackground() {
+	if a.win != nil {
+		a.win.Update(a.bumpBackground)
+		return
+	}
+	a.revDirty.Store(true)
+}
+
+func (a *App) bumpBackground() {
+	if a.building {
+		a.revDirty.Store(true)
+		return
+	}
+	for _, sig := range a.regionSignals() {
+		if sig == a.modalRev && a.modal != modalNone {
+			continue
+		}
+		sig.Set(sig.Get() + 1)
+	}
+	if a.win != nil {
+		a.win.Invalidate()
+	}
 }
 
 // bumpOne is bump for a single counter, with the same rule about building.

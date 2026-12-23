@@ -86,7 +86,7 @@ func (a *App) elapsedLoop() {
 		case <-ticker.C:
 			// Only the frame goroutine writes these flags, so these loads are race-free.
 			if a.isRunning.Load() || a.flowActive.Load() {
-				a.invalidate()
+				a.invalidateBackground()
 			}
 		}
 	}
@@ -162,7 +162,7 @@ func (a *App) requestRefresh() {
 			}
 		}()
 		wg.Wait()
-		a.post(snapshotEvent{snapshot: result})
+		a.postBackground(snapshotEvent{snapshot: result})
 	}()
 }
 
@@ -178,7 +178,7 @@ func (a *App) tailLoop() {
 		case <-ticker.C:
 			// The prober reads the view-model, so it is asked for on the frame
 			// goroutine rather than run from this one.
-			a.post(probeTailsEvent{})
+			a.postBackground(probeTailsEvent{})
 		}
 	}
 }
@@ -215,7 +215,7 @@ func (a *App) probeTails() {
 					page, err := a.api.ConversationTail(ctx, s.ConversationID)
 					cancel()
 					if err == nil {
-						a.post(tailEvent{tail: &tailResult{convID: s.ConversationID, at: newestTime(page.Entries)}})
+						a.postRail(tailEvent{tail: &tailResult{convID: s.ConversationID, at: newestTime(page.Entries)}})
 					}
 				}
 			}()

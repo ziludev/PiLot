@@ -208,6 +208,7 @@ func (a *App) togglePick(key string) {
 		a.pick.closed = map[string]bool{}
 	}
 	a.pick.closed[key] = a.pickOpen(key)
+	a.invalidateModal()
 }
 
 // providerLabel is the name a provider goes by in the panel.
@@ -390,7 +391,7 @@ func (a *App) applyModelEvent(e modelSetEvent) {
 			if a.modal != modalModelPick {
 				a.openModal(modalModelPick)
 			}
-			a.invalidate()
+			a.invalidateModal()
 			return
 		}
 		a.modelRefusal = nil
@@ -440,6 +441,7 @@ func (a *App) movePick(delta int) {
 	}
 	a.pick.sel = (a.pick.sel + delta + n) % n
 	a.revealPick()
+	a.invalidateModal()
 }
 
 // revealPick makes sure the highlighted model is on screen: its provider is
@@ -735,11 +737,13 @@ func (a *App) applyModels(list *protocol.Models, err error) {
 	if err != nil || list == nil {
 		a.pick.failed = true
 		a.pick.fetched = false
+		a.invalidateModal()
 		return
 	}
 	a.pick.failed = false
 	a.pick.catalog = list.Models
 	a.defaultModel = list.Default
+	a.invalidateModal()
 }
 
 // applyModelSet is the write's answer. On failure the chat is reloaded so the

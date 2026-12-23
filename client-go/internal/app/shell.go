@@ -41,6 +41,7 @@ func (a *App) shell(t theme.Tokens) {
 			// The chat sidebar builds on its own count: a frame of a running turn
 			// does not rebuild the list the reader is scrolling.
 			a.region(a.railRev, func() {
+				a.drain()
 				a.rememberRailScroll()
 				a.railView(t)
 				a.restoreRailScroll()

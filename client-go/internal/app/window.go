@@ -40,6 +40,7 @@ func (a *App) openModal(k modalKind) {
 	if a.modalSig != nil {
 		a.modalSig.Set(true)
 	}
+	a.invalidateModal()
 }
 func (a *App) closeModal(k modalKind) {
 	if a.modal == k {
@@ -47,6 +48,7 @@ func (a *App) closeModal(k modalKind) {
 		if a.modalSig != nil {
 			a.modalSig.Set(false)
 		}
+		a.invalidateModal()
 	}
 }
 
