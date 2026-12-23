@@ -83,6 +83,7 @@ type changesPanel struct {
 // right edge, so opening one shuts the other: two columns of 460 in a 1180-point
 // window would leave the transcript a stripe.
 func (a *App) toggleChanges() {
+	a.openChatWorkspace()
 	a.toggleDrawerKind(drawerChanges)
 	if a.drawer == drawerChanges {
 		// One right edge, one drawer.

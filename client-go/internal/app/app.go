@@ -186,8 +186,9 @@ type App struct {
 	refreshBusy atomic.Bool
 	tailBusy    atomic.Bool
 
-	rail   railSection
-	filter string
+	workspace workspaceKind
+	rail      railSection
+	filter    string
 	// taskFilter narrows the task tab to one state; empty means all three.
 	taskFilter string
 	now        time.Time
@@ -397,6 +398,7 @@ func newApp(cfg Config) *App {
 		busy:        map[string]bool{},
 		histIndex:   -1,
 		railW:       railWidth,
+		workspace:   wsChat,
 		detail:      taskDetailPanel{scroll: ui.NewScrollState()},
 		vm: viewModel{
 			tails:      map[int]time.Time{},
@@ -571,9 +573,14 @@ func (th *threadStore) upsert(entry protocol.Entry) {
 
 // selectConversation opens a chat: its page, its live socket, and no unread.
 func (a *App) selectConversation(convID int) {
-	if convID == 0 || convID == a.active {
+	if convID == 0 {
 		return
 	}
+	if convID == a.active {
+		a.openChatWorkspace()
+		return
+	}
+	a.openChatWorkspace()
 	a.remember(a.active)
 	// The draft belongs to the chat being left, so it is filed before the
 	// window starts pointing at the one being opened.

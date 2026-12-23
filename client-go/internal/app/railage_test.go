@@ -111,7 +111,7 @@ func TestFoldedRailPutsTheLogoOnTheIconsAxis(t *testing.T) {
 	img := image_RGBA{w: b.Dx(), h: b.Dy(), pix: func(x, y int) (uint32, uint32, uint32, uint32) {
 		return shot.At(x, y).RGBA()
 	}}
-	bands := railBands(img, railCollapsedWidth)
+	bands := railBands(img, activityWidth-4)
 	if len(bands) < 3 {
 		t.Fatalf("folded rail painted %d bands, wanted the logo and the nav icons", len(bands))
 	}

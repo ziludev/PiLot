@@ -12,13 +12,11 @@ import (
 	"pilot/internal/theme"
 )
 
-// railCollapsedWidth is the rail folded to its icons, the way Beautiful UI's
-// sidebar collapses: 52 there, plus the seam's room here.
+// railCollapsedWidth is the chat sidebar folded to its icon strip.
 const railCollapsedWidth = 56
 
-// railView is the left column, drawn as Beautiful UI's SidebarNav: a workspace
-// control over the list, the primary destinations as icon rows, the search
-// folded behind its icon, and one full-width button at the foot.
+// railView is the chat-only sidebar: new chat, search and collapse over the
+// chat list. Workspace navigation lives in the activity rail.
 func (a *App) railView(t theme.Tokens) {
 	// The edge sits over the seam between the two columns, so the pointer finds
 	// it before the list underneath does.
@@ -40,14 +38,13 @@ func (a *App) railView(t theme.Tokens) {
 		// The window hides its title bar, so this strip is the title bar: it is
 		// what the traffic lights sit over and what a press drags the window by.
 		ui.Box().Style(s.Height(titleBar)).DragWindow()
-		a.sideHeader(t)
-		a.sideNav(t)
 		if a.railCollapsed {
+			a.chatSidebarCollapsed(t)
 			return
 		}
+		a.chatSidebarHeader(t)
 		a.sideSearch(t)
 		a.railList(t)
-		a.sideFooter(t)
 	})
 }
 
@@ -76,63 +73,63 @@ func (a *App) toggleRailCollapsed() {
 	a.invalidate()
 }
 
-// sideHeader is the workspace control: logo, name, chevron — the row that says
-// which workspace this window belongs to. Collapsed, it is the logo alone, and
-// pressing it unfolds the rail.
-func (a *App) sideHeader(t theme.Tokens) {
-	ui.Row().Style(s.Width(s.Fill), s.Height(40), s.Padding(0, 8, 12, 8), s.Align(s.Start), s.Gap(4)).Children(func() {
-		if a.railCollapsed {
-			// Full width, centred like a nav row: a 28-point button sat six points
-			// left of the icons, so the logo was off the rail's axis.
-			open := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(32), s.Radius(theme.RadiusControl), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
-			a.sideTip(t, open, i18n.T("expandRail"))
-			open = open.Style(s.Hover(s.Background(t.Hover2)))
-			open.Children(func() { a.avatarView(20) })
-			open.OnClick(a.toggleRailCollapsed)
-			return
-		}
-		ws := ui.ButtonBase().Style(s.Grow(1), s.Height(32), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer))
-		a.sideTip(t, ws, i18n.T("projects"))
-		ws = ws.Style(s.Hover(s.Background(t.Hover2)))
-		ws.Children(func() {
-			a.avatarView(20)
-			ui.Text("PiLot").Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(t.Ink2), s.MaxLines(1))
-			if n := len(a.pending); n > 0 {
-				badge := ui.Box().Style(s.Radius(theme.RadiusChip), s.Padding(4, 8), s.Background(t.Red))
-				badge.Children(func() {
-					ui.Text(itoa(n)).Style(s.FontSize(theme.TextMicro), s.FontWeight(600), s.TextColor(t.Surface))
-				})
-			}
-			ui.Spacer()
-			ui.Icon(icons.ChevronDown).Style(s.Width(14), s.Height(14)).Style(s.TextColor(t.Ink3))
+// chatSidebarHeader is the chat sidebar's compact control row: new chat,
+// search and collapse. Workspace controls live in the activity rail.
+func (a *App) chatSidebarHeader(t theme.Tokens) {
+	ui.Row().Style(s.Width(s.Fill), s.Height(40), s.Padding(0, 12, 8, 8), s.Align(s.Center), s.Gap(4)).Children(func() {
+		newBtn := ui.ButtonBase().Key("chat-new").Style(s.Grow(1), s.Height(28), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Gap(4), s.Background(t.Primary), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
+		newBtn.Children(func() {
+			ui.Icon(icons.Plus).Style(s.Width(12), s.Height(12)).Style(s.TextColor(t.PrimaryFg))
+			ui.Text(i18n.T("newChat")).Style(s.FontSize(theme.TextSmall), s.FontWeight(500), s.TextColor(t.PrimaryFg), s.MaxLines(1))
 		})
-		ws.OnClick(a.toggleProjects)
-
-		fold := ui.ButtonBase().Style(s.Width(32), s.Height(32)).Style(s.Radius(theme.RadiusControl), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
+		newBtn.OnClick(a.newChat)
+		search := ui.ButtonBase().Key("chat-search").Style(s.Width(28), s.Height(28), s.Radius(theme.RadiusControl), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
+		a.sideTip(t, search, i18n.T("filter"))
+		search = search.Style(s.Hover(s.Background(t.Hover2)))
+		search.Children(func() {
+			ui.Icon(icons.Search).Style(s.Width(14), s.Height(14)).Style(s.TextColor(t.Ink3))
+		})
+		search.OnClick(func() {
+			a.railSearch = !a.railSearch
+			a.invalidate()
+		})
+		fold := ui.ButtonBase().Key("chat-collapse").Style(s.Width(28), s.Height(28), s.Radius(theme.RadiusControl), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
 		a.sideTip(t, fold, i18n.T("collapseRail"))
 		fold = fold.Style(s.Hover(s.Background(t.Hover2)))
 		fold.Children(func() {
-			ui.Icon(icons.Panel).Style(s.Width(15), s.Height(15)).Style(s.TextColor(t.Ink3))
+			ui.Icon(icons.Panel).Style(s.Width(14), s.Height(14)).Style(s.TextColor(t.Ink3))
 		})
 		fold.OnClick(a.toggleRailCollapsed)
 	})
 }
 
-// sideNav is the primary navigation: the destinations, not the content. 新会话
-// is first because it is what the rail is for on a quiet afternoon; 会话 and
-// 任务 are the two lists, and the drawer of projects is a place too.
-func (a *App) sideNav(t theme.Tokens) {
-	ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.Padding(0, 8, 0, 8)).Children(func() {
-		a.sideRow(t, icons.Pencil, i18n.T("newChat"), 0, false, a.newChat)
-		a.sideRow(t, icons.MessagePlus, i18n.T("chats"), len(a.surfaceSnapshot()),
-			a.rail == railChats, func() { a.setRail(railChats) })
-		a.sideRow(t, icons.Checklist, i18n.T("tasks"), len(a.tasks),
-			a.rail == railTasks, func() { a.setRail(railTasks) })
-		// 项目 opens a drawer rather than switching the list, so it does not take
-		// the row highlight: with it lit, the drawer and the section the rail is
-		// showing were both marked, and two lit rows say nothing about where you
-		// are. The drawer is its own cue; folded, the logo carries it.
-		a.sideRow(t, icons.Folder, i18n.T("projects"), 0, false, a.toggleProjects)
+// chatSidebarCollapsed is the narrow chat sidebar: expand, new chat and search.
+func (a *App) chatSidebarCollapsed(t theme.Tokens) {
+	ui.Column().Style(s.Width(s.Fill), s.Padding(0, 8), s.Gap(4), s.Align(s.Center)).Children(func() {
+		open := ui.ButtonBase().Key("chat-expand").Style(s.Width(36), s.Height(32), s.Radius(theme.RadiusControl), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
+		a.sideTip(t, open, i18n.T("expandRail"))
+		open = open.Style(s.Hover(s.Background(t.Hover2)))
+		open.Children(func() { a.avatarView(20) })
+		open.OnClick(a.toggleRailCollapsed)
+
+		newBtn := ui.ButtonBase().Key("chat-new-collapsed").Style(s.Width(36), s.Height(32), s.Radius(theme.RadiusControl), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
+		a.sideTip(t, newBtn, i18n.T("newChat"))
+		newBtn = newBtn.Style(s.Hover(s.Background(t.Hover2)))
+		newBtn.Children(func() {
+			ui.Icon(icons.Plus).Style(s.Width(15), s.Height(15)).Style(s.TextColor(t.Ink2))
+		})
+		newBtn.OnClick(a.newChat)
+
+		search := ui.ButtonBase().Style(s.Width(36), s.Height(32), s.Radius(theme.RadiusControl), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
+		a.sideTip(t, search, i18n.T("filter"))
+		search = search.Style(s.Hover(s.Background(t.Hover2)))
+		search.Children(func() {
+			ui.Icon(icons.Search).Style(s.Width(15), s.Height(15)).Style(s.TextColor(t.Ink2))
+		})
+		search.OnClick(func() {
+			a.railSearch = true
+			a.invalidate()
+		})
 	})
 }
 
@@ -150,39 +147,7 @@ func (a *App) sideTip(t theme.Tokens, anchor ui.Element, label string) {
 	}, ui.Placement{Side: ui.SideRight, Align: s.Center, Offset: 8})
 }
 
-// sideRow is one destination, the shape Beautiful UI's RailButton has: a 20px
-// icon box, the label at 14 medium, and a count at the right edge.
-func (a *App) sideRow(t theme.Tokens, icon *ui.SVG, label string, count int, active bool, onClick func()) {
-	btn := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(32), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer), ui.Animate(&ui.Transition{Animation: animCurve(180), Colors: true})).Tooltip(label)
-
-	if a.railCollapsed {
-		btn = btn.Style(s.Justify(s.Center)).Style(s.Padding(0, 4))
-	}
-	btn = btn.Style(s.Hover(s.Background(t.Hover2)))
-	if active {
-		btn = btn.Style(s.Background(t.Hover2))
-	}
-	btn.Children(func() {
-		color := t.Ink2
-		if active {
-			color = t.Ink
-		}
-		ui.Box().Style(s.Width(20), s.Height(20)).Style(s.Justify(s.Center), s.Align(s.Center)).Children(func() {
-			ui.Icon(icon).Style(s.Width(16), s.Height(16)).Style(s.TextColor(color))
-		})
-		if a.railCollapsed {
-			return
-		}
-		ui.Text(label).Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(color), s.MaxLines(1), s.Grow(1))
-		if count > 0 {
-			ui.Text(itoa(count)).Style(s.FontSize(theme.TextRow), s.FontWeight(500), s.TextColor(t.Ink3))
-		}
-	})
-	btn.OnClick(onClick)
-}
-
-// setRail switches which list the rail shows. The list's scroll and selection
-// belong to the tab that had them, so they are dropped when it changes.
+// setRail is kept for tests that switch the chat list's grouping state.
 func (a *App) setRail(section railSection) {
 	if a.rail == section {
 		return
@@ -192,15 +157,9 @@ func (a *App) setRail(section railSection) {
 	a.invalidate()
 }
 
-// sideSearch is the list header: the list's own name with the search folded
-// behind its icon, exactly as Beautiful UI keeps "Chats" until you ask for the
-// field. Expanded, the field takes the whole row.
+// sideSearch is the chat list header with the search folded behind its icon.
 func (a *App) sideSearch(t theme.Tokens) {
 	name := i18n.T("chats")
-	switch a.rail {
-	case railTasks:
-		name = i18n.T("tasks")
-	}
 	ui.Row().Style(s.Width(s.Fill), s.Height(32), s.Padding(0, 8, 8, 8), s.Align(s.Center), s.Gap(4)).Children(func() {
 		if a.railSearch {
 			ui.Row().Key("rail-search-box").Style(s.Grow(1), s.Height(32), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Gap(8), s.Background(t.Field), s.BorderWidth(1), s.BorderColor(t.LineSoft), s.Align(s.Center)).Style(s.Of(ui.Animate(&ui.Transition{Animation: animCurve(180)}))).Children(func() {
@@ -224,11 +183,6 @@ func (a *App) sideSearch(t theme.Tokens) {
 			return
 		}
 		ui.Text(name).Style(s.FontSize(theme.TextRow), s.FontWeight(500), s.TextColor(t.Ink3), s.MaxLines(1), s.Grow(1), s.Padding(8, 0))
-		// The calendar belongs to the task tab: that is the tab whose rows are
-		// the work, and the work is what the calendar counts.
-		if a.rail == railTasks {
-			a.usageButton(t)
-		}
 		find := ui.ButtonBase().Style(s.Width(28), s.Height(28)).Style(s.Radius(theme.RadiusControl), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("filter"))
 		find = find.Style(s.Hover(s.Background(t.Hover2)))
 		find.Children(func() {
@@ -244,53 +198,6 @@ func (a *App) sideSearch(t theme.Tokens) {
 	a.watchSearch()
 }
 
-// sideFooter is the foot of the sidebar: a hairline and one full-width button,
-// the way Beautiful UI ends its nav. The button is 设置 because that panel is
-// where this window's own choices live.
-func (a *App) sideFooter(t theme.Tokens) {
-	ui.Column().Style(s.Width(s.Fill), s.Padding(8, 8, 12, 8), s.Gap(8)).Children(func() {
-		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
-		btn := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(32), s.Radius(theme.RadiusControl), s.Gap(8), s.Justify(s.Center), s.Align(s.Center), s.Background(t.Hover2), s.Cursor(s.CursorPointer))
-		btn = btn.Style(s.Hover(s.Background(t.Hover2), s.BorderWidth(1), s.BorderColor(t.LineStrong)))
-		btn.Children(func() {
-			ui.Icon(icons.Gear).Style(s.Width(14), s.Height(14)).Style(s.TextColor(t.Ink))
-			ui.Text(i18n.T("settings")).Style(s.FontSize(theme.TextRow), s.FontWeight(500), s.TextColor(t.Ink))
-		})
-		btn.OnClick(a.toggleSettings)
-	})
-}
-
-// projectsButton opens the drawer of repositories a chat can live in. It sits
-// in the rail because a project is not a property of the chat that happens to be
-// open: it is where the next chat could go.
-func (a *App) projectsButton(t theme.Tokens) {
-	color := t.MutedFg
-	btn := ui.ButtonBase().Style(s.Width(22), s.Height(22)).Style(s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("projects"))
-	if a.drawer == drawerProjects {
-		color = t.Foreground
-		btn = btn.Style(s.Background(t.Secondary))
-	}
-	btn.Children(func() {
-		ui.Icon(icons.Folder).Style(s.Width(12), s.Height(12)).Style(s.TextColor(color))
-	})
-	btn.OnClick(a.toggleProjects)
-}
-
-// usageButton opens the calendar. It exists only on the task tab, because the
-// calendar counts the work that tab lists.
-func (a *App) usageButton(t theme.Tokens) {
-	color := t.MutedFg
-	btn := ui.ButtonBase().Style(s.Width(22), s.Height(22)).Style(s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("usage"))
-	if a.modal == modalUsage {
-		color = t.Foreground
-		btn = btn.Style(s.Background(t.Secondary))
-	}
-	btn.Children(func() {
-		ui.Icon(icons.Calendar).Style(s.Width(12), s.Height(12)).Style(s.TextColor(color))
-	})
-	btn.OnClick(a.toggleUsage)
-}
-
 func (a *App) railList(t theme.Tokens) {
 	rows := a.railRowsCached()
 	// The list's width is spelled out: its items are laid out at the viewport's
@@ -300,19 +207,12 @@ func (a *App) railList(t theme.Tokens) {
 	// below the window (the footer's already spent 30 of it), so the list would
 	// think all its rows were on screen and refuse to scroll.
 	ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.Padding(0, 8, 12, 8), s.Gap(8)).Children(func() {
-		if a.rail == railTasks {
-			a.taskFilterRow(t)
-			a.taskTableHead(t)
-		}
 		list := ui.List(withIndex(rows), func(r indexed[railRow]) int { return r.I }, func(r indexed[railRow], _ ui.ListRow) {
 			row := r.I
 			a.railRow(t, rows[row])
 		}).Style(s.Grow(1), s.Width(func() float32 { return a.railCurrentWidth() - 16 }))
 		list.Key("rail-list")
 		a.vm.railList = list
-		if a.rail == railTasks {
-			a.taskTableFoot(t)
-		}
 	})
 }
 

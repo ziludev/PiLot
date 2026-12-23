@@ -18,7 +18,7 @@ func TestTipBesideTheLogoStaysOffTheTrafficLights(t *testing.T) {
 	a.toggleRailCollapsed()
 	tt := ui.NewTester(a.View, 900, 620)
 	frame(a, tt)
-	tt.MoveTo(ui.Point{X: 28, Y: 54}) // the folded logo, in the rail's top strip
+	tt.MoveTo(ui.Point{X: activityWidth + railCollapsedWidth/2, Y: 54}) // the folded chat sidebar expand control
 	tt.Advance(800 * time.Millisecond)
 	frame(a, tt)
 	rect, ok := tt.Find(i18n.T("expandRail"))

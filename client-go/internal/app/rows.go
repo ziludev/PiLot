@@ -20,7 +20,6 @@ type railSection int
 
 const (
 	railChats railSection = iota
-	railTasks
 )
 
 type railRowKind int
@@ -80,10 +79,7 @@ func sourceLabel(kind string) string {
 // The chats come with the bridge's search hits above them, since that is where
 // the user is looking when they type.
 func (a *App) railRows() []railRow {
-	if a.rail == railChats {
-		return append(a.searchRows(), a.chatRows(lowerTrim(a.filter))...)
-	}
-	return a.taskRows(lowerTrim(a.filter), a.taskFilter)
+	return append(a.searchRows(), a.chatRows(lowerTrim(a.filter))...)
 }
 
 // searchRows is the 「搜索结果」 block: one line per hit, the chat it sits in and

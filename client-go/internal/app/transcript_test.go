@@ -81,7 +81,7 @@ func TestNarrowPaneKeepsItsGutter(t *testing.T) {
 	// The rail ends at railWidth, then the canvas gap and the card's hairline:
 	// the transcript's own gutter starts inside the card. Only text counts as a
 	// fault here, so the threshold clears the hairline and the card's fill.
-	cardEdge := railWidth + paneInset + 1
+	cardEdge := activityWidth + railWidth + paneInset + 1
 	for x := cardEdge + 1; x < cardEdge+gutter-4; x++ {
 		for y := 60; y < height-120; y++ {
 			r, g, b, _ := img.At(x, y).RGBA()

@@ -109,6 +109,9 @@ func (a *App) paletteVerbs() []paletteRow {
 	verbs := []paletteRow{
 		{label: i18n.T("newChat"), alias: i18n.Alt("newChat"), hint: "⌘N", slug: "verb.new", run: a.newChat},
 		{label: i18n.T("findMenu"), alias: i18n.Alt("findMenu"), hint: "⌘F", slug: "verb.find", run: a.ToggleFind},
+		{label: i18n.T("chats"), alias: i18n.Alt("chats"), slug: "verb.workspace.chats", run: func() { a.setWorkspace(wsChat) }},
+		{label: i18n.T("tasks"), alias: i18n.Alt("tasks"), slug: "verb.workspace.tasks", run: func() { a.setWorkspace(wsTasks) }},
+		{label: i18n.T("memory"), alias: i18n.Alt("memory"), slug: "verb.workspace.memory", run: func() { a.setWorkspace(wsMemory) }},
 		{label: i18n.T("exportMarkdown"), alias: i18n.Alt("exportMarkdown"), hint: "⇧⌘E", slug: "verb.export", run: a.exportMarkdown},
 		{label: i18n.T("shortcuts"), alias: i18n.Alt("shortcuts"), hint: "⌘⇧/", slug: "verb.shortcuts", run: a.toggleCheatsheet},
 		{label: i18n.T("railGroupVerb"), alias: i18n.Alt("railGroupVerb"), slug: "verb.group", run: a.toggleRailGroup},

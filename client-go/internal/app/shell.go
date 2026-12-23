@@ -12,13 +12,12 @@ import (
 )
 
 const (
-	// railWidth is the rail in points before anyone drags its edge. Beautiful
-	// UI's own sidebar is 224; a Chinese title needs a little more.
-	railWidth = 232
+	// railWidth is the chat sidebar in points before anyone drags its edge.
+	railWidth = 240
 	// railMin and railMax bound the drag: narrower than the first, titles are
-	// initials; wider than the second, the transcript has no room.
+	// cut; wider than the second, the transcript has no room.
 	railMin = 200
-	railMax = 420
+	railMax = 360
 	// gutter is the horizontal breathing room of the transcript and composer.
 	gutter = 22
 	// titleBar is the strip the window's traffic lights sit over.
@@ -32,31 +31,48 @@ const (
 // 1px divider, so there is no hairline between the two columns.
 func (a *App) shell(t theme.Tokens) {
 	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(t.Page)).Children(func() {
-		// The rail builds on its own count: a frame of a running turn does not
-		// rebuild the list the reader is scrolling.
-		a.region(a.railRev, func() {
-			a.rememberRailScroll()
-			a.railView(t)
-			a.restoreRailScroll()
-		})
-		// The inset is padding on a wrapper, not margin on each sheet: a Row
-		// drops a child's vertical margin, so a margin here would leave the card
-		// touching the window's top and bottom edges.
-		ui.Row().Style(s.Grow(1), s.Height(s.Fill), s.Padding(paneInset, paneInset)).Children(func() {
-			pane := ui.Column().Style(s.Height(s.Fill), s.Grow(1), s.Radius(theme.RadiusWindow), s.BorderWidth(1), s.BorderColor(t.Line), s.Background(t.Surface), s.Overflow(s.Clip))
-			pane.Children(func() { a.paneView(t) })
-			// A drawer takes a column of its own only when the window could grow
-			// for it. On a display with no room left it would have to come out of
-			// the chat, so it floats above the chat's right edge instead — same
-			// sheet, still on the canvas, and the reading measure never moves.
-			if !a.drawerOverlay {
-				a.drawersInRow(t)
-			}
-		})
+		a.activityRail(t)
+		switch a.workspace {
+		case wsTasks:
+			a.workspaceSurface(t, a.tasksWorkspacePlaceholder)
+		case wsMemory:
+			a.workspaceSurface(t, a.memoryWorkspacePlaceholder)
+		default:
+			// The chat sidebar builds on its own count: a frame of a running turn
+			// does not rebuild the list the reader is scrolling.
+			a.region(a.railRev, func() {
+				a.rememberRailScroll()
+				a.railView(t)
+				a.restoreRailScroll()
+			})
+			a.chatSurface(t)
+		}
 	})
 	if a.drawerOverlay {
 		a.region(a.overlayRev, func() { ui.Overlay(func() { a.drawerOverlayView(t) }) })
 	}
+}
+
+// chatSurface is the conversation card and any sibling drawers in chat mode.
+func (a *App) chatSurface(t theme.Tokens) {
+	ui.Row().Style(s.Grow(1), s.Height(s.Fill), s.Padding(paneInset, paneInset)).Children(func() {
+		pane := ui.Column().Style(s.Height(s.Fill), s.Grow(1), s.Radius(theme.RadiusWindow), s.BorderWidth(1), s.BorderColor(t.Line), s.Background(t.Surface), s.Overflow(s.Clip))
+		pane.Children(func() { a.paneView(t) })
+		if !a.drawerOverlay {
+			a.drawersInRow(t)
+		}
+	})
+}
+
+// workspaceSurface pads a full-width workspace card the same way the chat card
+// is inset, keeping drawers as sibling columns when there is room.
+func (a *App) workspaceSurface(t theme.Tokens, body func(theme.Tokens)) {
+	ui.Row().Style(s.Grow(1), s.Height(s.Fill), s.Padding(paneInset, paneInset)).Children(func() {
+		body(t)
+		if !a.drawerOverlay {
+			a.drawersInRow(t)
+		}
+	})
 }
 
 // drawersInRow draws the open drawer as a sibling of the conversation card.

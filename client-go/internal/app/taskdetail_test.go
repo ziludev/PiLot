@@ -23,12 +23,12 @@ import (
 func TestTaskRowOpensItsDetail(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
-	a.rail = railTasks
+	a.workspace = wsTasks
 	a.invalidate()
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
 
-	rows := a.railRowsCached()
+	rows := a.taskRows(lowerTrim(a.filter), a.taskFilter)
 	target := -1
 	for index, row := range rows {
 		if row.kind == railTask {
@@ -704,7 +704,7 @@ func TestTheRowMenuClosesASleepingTask(t *testing.T) {
 	defer server.Close()
 
 	a := railApp(t, server.URL)
-	a.rail = railTasks
+	a.workspace = wsTasks
 	a.tasks = []protocol.Task{{ID: 12, Title: "记忆整理", State: "sleeping", Kind: "app.routine"}}
 	a.invalidate()
 

@@ -139,7 +139,7 @@ func TestRailRowsChats(t *testing.T) {
 		t.Fatalf("filtered rows = %+v", rows)
 	}
 	a.filter = "nothing"
-	if rows := a.railRows(); len(rows) != 1 || rows[0].kind != railHint {
+	if rows := a.taskRows(lowerTrim(a.filter), a.taskFilter); len(rows) != 1 || rows[0].kind != railHint {
 		t.Fatalf("empty filter rows = %+v", rows)
 	}
 }
@@ -147,7 +147,6 @@ func TestRailRowsChats(t *testing.T) {
 func TestRailRowsTasks(t *testing.T) {
 	i18n.Set(i18n.EN)
 	a := newApp(Config{})
-	a.rail = railTasks
 	until := time.Date(2026, 11, 19, 15, 4, 0, 0, time.Local)
 	a.tasks = []protocol.Task{
 		{ID: 12, Title: "follow up on the review", State: "sleeping", Until: until.UnixMilli()},
@@ -155,7 +154,7 @@ func TestRailRowsTasks(t *testing.T) {
 		{ID: 11, State: "running", Kind: "app.usage-sampler", ConversationID: 7},
 	}
 	a.setSurfaces([]protocol.Surface{{ConversationID: 7, Kind: "direct", Title: "Sky's build"}})
-	rows := a.railRows()
+	rows := a.taskRows(lowerTrim(a.filter), a.taskFilter)
 	// working, waiting, sleeping: three groups, each with its own header.
 	var groups []string
 	var tasks []railRow
@@ -592,7 +591,6 @@ func TestOnlyTheFirstRowOfATurnCarriesTheAvatar(t *testing.T) {
 func TestRailRowsTaskFilter(t *testing.T) {
 	i18n.Set(i18n.EN)
 	a := newApp(Config{})
-	a.rail = railTasks
 	a.tasks = []protocol.Task{
 		{ID: 12, Title: "follow up", State: "sleeping", Until: time.Now().UnixMilli()},
 		{ID: 9, Title: "waiting on a human", State: "waiting"},
@@ -600,7 +598,7 @@ func TestRailRowsTaskFilter(t *testing.T) {
 	}
 
 	a.taskFilter = "waiting"
-	rows := a.railRows()
+	rows := a.taskRows(lowerTrim(a.filter), a.taskFilter)
 	var groups, tasks int
 	for _, row := range rows {
 		if row.kind == railGroup {
@@ -617,14 +615,14 @@ func TestRailRowsTaskFilter(t *testing.T) {
 	}
 
 	a.taskFilter = ""
-	if got := len(a.railRows()); got != 6 { // three groups, three tasks
+	if got := len(a.taskRows(lowerTrim(a.filter), a.taskFilter)); got != 6 { // three groups, three tasks
 		t.Fatalf("all rows = %d, want 6", got)
 	}
 
 	// A state with no task of its own says so rather than drawing nothing.
 	a.taskFilter = "sleeping"
 	a.tasks = []protocol.Task{{ID: 9, Title: "waiting", State: "waiting"}}
-	if rows := a.railRows(); len(rows) != 1 || rows[0].kind != railHint {
+	if rows := a.taskRows(lowerTrim(a.filter), a.taskFilter); len(rows) != 1 || rows[0].kind != railHint {
 		t.Fatalf("empty state rows = %+v", rows)
 	}
 }

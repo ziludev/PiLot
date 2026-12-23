@@ -105,7 +105,6 @@ func TestSnapshotWindow(t *testing.T) {
 	} {
 		a := fixtureApp(t, c.pending)
 		if c.pending {
-			a.rail = railTasks
 			a.tasks[0].State = "working"
 		} else {
 			// The composer's own layers: a draft, a queued message, an attachment.
@@ -131,7 +130,7 @@ func TestSnapshotWindow(t *testing.T) {
 		if countColor(img, want.Sidebar) < 1000 {
 			t.Fatalf("%s: rail %v missing", c.name, want.Sidebar)
 		}
-		for _, text := range []string{"会话", "任务", "Why is the sky blue"} {
+		for _, text := range []string{"会话", "Why is the sky blue"} {
 			if !tt.HasText(text) {
 				t.Fatalf("%s: missing %q; drew %v", c.name, text, tt.Texts())
 			}
@@ -155,7 +154,7 @@ func TestSnapshotWindow(t *testing.T) {
 			t.Fatalf("%s: folded summary missing; drew %v", c.name, tt.Texts())
 		}
 		if c.pending {
-			for _, text := range []string{"需要批准：bash", "允许", "拒绝", "进行中", "休眠"} {
+			for _, text := range []string{"需要批准：bash", "允许", "拒绝"} {
 				if !tt.HasText(text) {
 					t.Fatalf("%s: missing %q", c.name, text)
 				}
@@ -499,7 +498,7 @@ func TestSnapshotTasks(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
 	now := a.now
-	a.rail = railTasks
+	a.workspace = wsTasks
 	a.tasks = []protocol.Task{
 		{ID: 84338, Kind: "app.routine", Title: "从过去 24 小时的真实痕迹里找出流程哪里不对", State: "waiting", Until: now.Add(4 * time.Hour).UnixMilli()},
 		{ID: 100316, Kind: "pi.generation", ConversationID: 11, State: "working", Until: now.Add(20 * time.Minute).UnixMilli(), Spend: &protocol.TaskSpend{Cost: 0.031, Tokens: 12043}},
@@ -563,7 +562,7 @@ func TestSnapshotTasksNarrowRail(t *testing.T) {
 	i18n.Set(i18n.EN)
 	a := fixtureApp(t, false)
 	now := a.now
-	a.rail = railTasks
+	a.workspace = wsTasks
 	a.railW = railMin
 	a.taskFilter = "sleeping"
 	a.tasks = []protocol.Task{

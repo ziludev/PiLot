@@ -78,6 +78,7 @@ var memTabKeys = [3]string{"memGlobal", "memWork", "memChat"}
 // change while the window is up (the agent writes them mid-turn), so a stale
 // copy from last time would be a small lie.
 func (a *App) toggleMemory() {
+	a.openChatWorkspace()
 	a.toggleDrawerKind(drawerMemory)
 	if a.drawer == drawerMemory {
 		// One right edge, one drawer.
