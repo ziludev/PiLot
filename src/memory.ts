@@ -255,6 +255,79 @@ export async function clearChatNotes(harness: Harness, context: Context, convers
   return removed;
 }
 
+export type MemoryScope = "global" | "work" | "chat";
+
+/** Adds a note on behalf of the local desktop client, sharing the agent's limits and isolation rules. */
+export async function addMemoryNote(
+  harness: Harness,
+  context: Context,
+  conversationId: number,
+  requestedScope: MemoryScope,
+  rawText: string,
+): Promise<{ added: boolean; total: number; error?: string }> {
+  const text = rawText.trim();
+  if (text.length === 0) return { added: false, total: 0, error: "text required" };
+  const policy = await harness.snapshot(ChatPolicy, toConversationId(conversationId), context).catch(() => undefined);
+  const isolated = isIsolatedPolicy(policy);
+  const scope: MemoryScope = isolated && requestedScope !== "chat" ? "chat" : requestedScope;
+  if (scope === "global" && text.length > HARD_LIMIT) {
+    return { added: false, total: 0, error: `全局记忆不能超过 ${HARD_LIMIT} 字` };
+  }
+  const owner = memoryOwnerOf(policy, conversationId);
+  let added = false;
+  let total = 0;
+  await harness.commit(async (tx) => {
+    const doc =
+      scope === "global"
+        ? await tx.doc(GlobalMemory)
+        : scope === "work"
+          ? await tx.doc(WorkMemory)
+          : await tx.doc(ChatMemory, toConversationId(owner));
+    if (doc.notes.some((note) => note.text.trim() === text)) {
+      total = doc.notes.length;
+      return;
+    }
+    doc.notes.push({ at: new Date().toISOString(), text, source: "client" });
+    total = doc.notes.length;
+    added = true;
+  }, context);
+  return { added, total };
+}
+
+/** Deletes one note by exact text and tombstones it so the curator cannot resurrect it. */
+export async function deleteMemoryNote(
+  harness: Harness,
+  context: Context,
+  conversationId: number,
+  requestedScope: MemoryScope,
+  rawText: string,
+): Promise<{ removed: boolean; total: number }> {
+  const text = rawText.trim();
+  if (text.length === 0) return { removed: false, total: 0 };
+  const policy = await harness.snapshot(ChatPolicy, toConversationId(conversationId), context).catch(() => undefined);
+  const scope: MemoryScope = isIsolatedPolicy(policy) && requestedScope !== "chat" ? "chat" : requestedScope;
+  const owner = memoryOwnerOf(policy, conversationId);
+  let removed = false;
+  let total = 0;
+  await harness.commit(async (tx) => {
+    const doc =
+      scope === "global"
+        ? await tx.doc(GlobalMemory)
+        : scope === "work"
+          ? await tx.doc(WorkMemory)
+          : await tx.doc(ChatMemory, toConversationId(owner));
+    const kept = doc.notes.filter((note) => note.text.trim() !== text);
+    removed = kept.length !== doc.notes.length;
+    doc.notes.splice(0, doc.notes.length, ...kept);
+    total = doc.notes.length;
+    if (removed) {
+      const tombstones = await tx.doc(MemoryTombstones);
+      if (!tombstones.texts.includes(text)) tombstones.texts.push(text);
+    }
+  }, context);
+  return { removed, total };
+}
+
 const forget = defineTool({
   name: "forget",
   description:
@@ -300,6 +373,7 @@ export const MemoryTombstones = defineDoc<{ texts: string[] }>({
   initial: () => ({ texts: [] }),
   checkpointWhen: () => false,
 });
+
 
 export const recall = defineTool({
   name: "recall",

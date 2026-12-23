@@ -19,7 +19,7 @@ import { recent } from "../audit.ts";
 
 
 
-import { ChatMemory, GlobalMemory, WorkMemory } from "../memory.ts";
+import { addMemoryNote, ChatMemory, deleteMemoryNote, GlobalMemory, WorkMemory, type MemoryScope } from "../memory.ts";
 import { healthReport } from "./health.ts";
 import { healthKey, modelVerdicts, recordModelOutcome, type ModelVerdict } from "../model-health.ts";
 import { probeModel } from "../model-probe.ts";
@@ -189,6 +189,26 @@ if (req.method === "GET" && path === "/api/memory") {
     work: work?.notes ?? [],
     chat: chat?.notes ?? [],
   });
+}
+if (req.method === "POST" && (path === "/api/memory/add" || path === "/api/memory/delete")) {
+  const body = await readJson(req);
+  const scope = body["scope"];
+  if (scope !== "global" && scope !== "work" && scope !== "chat") {
+    return reply(res, 400, { error: "scope must be global, work or chat" });
+  }
+  const rawText = typeof body["text"] === "string" ? body["text"] : "";
+  if (rawText.trim().length === 0) return reply(res, 400, { error: "text required" });
+  let conversationId = conversationIdOf(body);
+  if (conversationId === undefined && scope === "chat") return reply(res, 400, { error: "conversationId required" });
+  conversationId ??= 0;
+  if (path === "/api/memory/add") {
+    const result = await addMemoryNote(runtime.harness, context, conversationId, scope as MemoryScope, rawText);
+    if (result.error !== undefined) return reply(res, 400, { error: result.error });
+    return reply(res, 200, { ok: true, ...result });
+  }
+  const result = await deleteMemoryNote(runtime.harness, context, conversationId, scope as MemoryScope, rawText);
+  if (!result.removed) return reply(res, 404, { error: "note not found", ...result });
+  return reply(res, 200, { ok: true, ...result });
 }
 if (req.method === "POST" && path === "/api/memory/curate") {
   const body = await readJson(req);

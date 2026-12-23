@@ -2,7 +2,7 @@ import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import { bool, obj, str } from "@earendil-works/pi-schema";
 import { getHarness, getSessionContext } from "./runtime-ref.ts";
 import { DONE_EVENT, noteTaskEvent } from "./task-events.ts";
-import { onTurnFinally } from "./turn-lifecycle.ts";
+import { onTurnFinally, onTurnStart } from "./turn-lifecycle.ts";
 import { idNumber } from "./ids.ts";
 
 /**
@@ -18,9 +18,18 @@ import { idNumber } from "./ids.ts";
 type DoneClaim = { met: boolean; why: string; at: number };
 
 const CLAIMS = new Map<string, DoneClaim>();
+/** Latest claim per conversation for the local bridge; cleared when the next turn starts. */
+const LATEST = new Map<number, DoneClaim>();
 
 export function claimDone(key: string, claim: DoneClaim): void {
   CLAIMS.set(key, claim);
+  const conversationId = Number(key);
+  if (Number.isInteger(conversationId) && conversationId > 0) LATEST.set(conversationId, claim);
+}
+
+/** Peeks the latest verdict for a conversation without consuming the card claim. */
+export function peekDone(conversationId: number): DoneClaim | undefined {
+  return LATEST.get(conversationId);
 }
 
 /** Reads and clears: the verdict belongs to exactly one card. */
@@ -32,6 +41,10 @@ export function takeDone(key: string): DoneClaim | undefined {
 
 onTurnFinally((conversationId) => {
   CLAIMS.delete(String(conversationId));
+});
+
+onTurnStart((conversationId) => {
+  LATEST.delete(conversationId);
 });
 
 /** What the card header says for a claim. Undeclared turns keep the plain "答完了". */

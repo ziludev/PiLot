@@ -21,6 +21,12 @@ import { ownerChatId } from "../access.ts";
 
 
 import { ConversationProjectDoc } from "../projects.ts";
+import { Agents } from "../agents.ts";
+import { clearPendingClarify, getPendingClarify } from "../clarify.ts";
+import { peekDone } from "../done.ts";
+import { HandoffDoc } from "../handoff.ts";
+import { LedgerDoc } from "../ledger.ts";
+import { pendingPages } from "../pages.ts";
 
 
 import { topicTitle, type ThreadInfo } from "../threads.ts";
@@ -190,17 +196,49 @@ if (req.method === "GET" && path === "/api/conversation") {
   );
   const hasMore = page.items.length > limit;
   const newestFirst = [...page.items.slice(0, limit)].reverse();
+  const conversationId = idNumber(conversation.id);
   const agent = await conversation.agent(context).catch(() => undefined);
-  const waits = await runtime.approvalWaits(idNumber(conversation.id)).catch(() => []);
-  const spend = await usageOf(idNumber(conversation.id)).catch(() => ({ cost: 0, tokens: 0 }));
+  const waits = await runtime.approvalWaits(conversationId).catch(() => []);
+  const spend = await usageOf(conversationId).catch(() => ({ cost: 0, tokens: 0 }));
+  const [ledgerDoc, handoffDoc, agentsDoc] = await Promise.all([
+    runtime.harness.snapshot(LedgerDoc, context).catch(() => undefined),
+    runtime.harness.snapshot(HandoffDoc, context).catch(() => undefined),
+    runtime.harness.snapshot(Agents, toConversationId(conversationId), context).catch(() => undefined),
+  ]);
+  const pendingClarify = getPendingClarify(conversationId);
+  const done = peekDone(conversationId);
   return reply(res, 200, {
-    conversationId: idNumber(conversation.id),
+    conversationId,
     // Another page waits behind this one: the client offers to read it.
     hasMore,
     approvalWaits: waits,
-    usage: { ...spend, turns: await countTurns(idNumber(conversation.id)) },
+    usage: { ...spend, turns: await countTurns(conversationId) },
     model: agent?.model ?? null,
     thinkingLevel: agent?.thinkingLevel ?? null,
+    ledger: ledgerDoc?.byConversation[String(conversationId)] ?? null,
+    handoff: handoffDoc?.byConversation[String(conversationId)] ?? null,
+    agents: Object.entries(agentsDoc?.agents ?? {}).map(([name, record]) => ({
+      name,
+      role: record.role,
+      conversationId: record.conversationId,
+      status: record.status,
+      current: record.current ?? null,
+      last: record.last ?? null,
+      updatedAt: record.updatedAt,
+    })),
+    pendingClarify:
+      pendingClarify === undefined
+        ? null
+        : { question: pendingClarify.question, options: pendingClarify.options, at: pendingClarify.at },
+    pendingPages: pendingPages(conversationId).map((page) => ({
+      token: page.token,
+      title: page.title,
+      hint: page.hint,
+      kind: page.kind,
+      url: page.url,
+      at: page.at,
+    })),
+    doneClaim: done === undefined ? null : { met: done.met, why: done.why, at: done.at },
     entries: newestFirst.map((entry) =>
       buildEntry({
         id: idNumber(entry.id),
@@ -248,6 +286,7 @@ if (req.method === "POST" && path === "/api/submit") {
     turnEnded(conversationIdNum);
     throw error;
   }
+  clearPendingClarify(conversationIdNum);
   // The CLI has no reliable way to know when a run ended otherwise; let it wait
   // here rather than poll the view for a busy/idle transition it can miss.
   if (body["wait"] === true) {

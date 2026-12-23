@@ -49,6 +49,8 @@ type PendingClarifyEntry = { cardId: string; question: string; options: string[]
 
 const CLARIFY_CARDS = new Map<string, StoredClarifyCard>();
 const PENDING_BY_CHAT = new Map<string, PendingClarifyEntry>();
+/** Latest clarification per local desktop conversation, cleared on the next submitted answer. */
+const PENDING_BY_CONV = new Map<number, Clarify>();
 
 function pruneExpiredClarifyCards(now: number): void {
   for (const [id, entry] of CLARIFY_CARDS) {
@@ -59,6 +61,9 @@ function pruneExpiredClarifyCards(now: number): void {
   }
   for (const [chatId, entry] of PENDING_BY_CHAT) {
     if (now - entry.at >= CLARIFY_CARD_TTL_MS) PENDING_BY_CHAT.delete(chatId);
+  }
+  for (const [conversationId, entry] of PENDING_BY_CONV) {
+    if (now - entry.at >= CLARIFY_CARD_TTL_MS) PENDING_BY_CONV.delete(conversationId);
   }
 }
 
@@ -115,6 +120,22 @@ export function forgetPendingClarify(chatId: string): void {
 
 export function claimClarify(key: string, clarify: Clarify): void {
   CLARIFIES.set(key, clarify);
+  const conversationId = Number(key);
+  if (Number.isInteger(conversationId) && conversationId > 0) {
+    pruneExpiredClarifyCards(Date.now());
+    PENDING_BY_CONV.set(conversationId, clarify);
+  }
+}
+
+/** Reads the latest unanswered clarification for a local conversation; survives turn end for the UI. */
+export function getPendingClarify(conversationId: number, now = Date.now()): Clarify | undefined {
+  pruneExpiredClarifyCards(now);
+  return PENDING_BY_CONV.get(conversationId);
+}
+
+/** Clears the per-conversation clarification once the next user message is submitted. */
+export function clearPendingClarify(conversationId: number): void {
+  PENDING_BY_CONV.delete(conversationId);
 }
 
 /** Reads and clears: the buttons belong to exactly one card. */

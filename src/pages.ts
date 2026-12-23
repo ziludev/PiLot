@@ -34,6 +34,7 @@ export type PageRequest = {
   kind: PageKind;
   at: number;
   used: boolean;
+  conversationId?: number;
 };
 
 const open = new Map<string, PageRequest>();
@@ -50,10 +51,42 @@ export function pageUrl(token: string): string {
 }
 
 /** Register a page and answer its token; the caller waits with `waitFor`. */
-export function openPage(input: { title: string; hint: string; kind: PageKind }, now: number = Date.now()): PageRequest {
+export function openPage(
+  input: { title: string; hint: string; kind: PageKind; conversationId?: number },
+  now: number = Date.now(),
+): PageRequest {
   const request: PageRequest = { token: newToken(), ...input, at: now, used: false };
   open.set(request.token, request);
   return request;
+}
+
+/** Unexpired one-time pages for the desktop client; never exposes any answered value. */
+export function pendingPages(
+  conversationId?: number,
+  now: number = Date.now(),
+): Array<{
+  token: string;
+  title: string;
+  hint: string;
+  kind: PageKind;
+  conversationId: number | null;
+  url: string;
+  at: number;
+}> {
+  for (const [token, request] of open) {
+    if (request.used || now - request.at > PAGE_TTL_MS) open.delete(token);
+  }
+  return [...open.values()]
+    .filter((request) => conversationId === undefined || request.conversationId === conversationId)
+    .map((request) => ({
+      token: request.token,
+      title: request.title,
+      hint: request.hint,
+      kind: request.kind,
+      conversationId: request.conversationId ?? null,
+      url: pageUrl(request.token),
+      at: request.at,
+    }));
 }
 
 /** The value typed into a page, or why it never arrived. One answer per token, ever. */
@@ -204,6 +237,7 @@ const askPage = defineTool({
       title: args.title,
       hint: args.hint ?? "填好后派多多接着做；这个值不会进聊天记录。",
       kind: args.kind === "password" ? "password" : "code",
+      conversationId: idNumber(api.conversationId),
     });
     const url = pageUrl(request.token);
     if (surface !== undefined) {
