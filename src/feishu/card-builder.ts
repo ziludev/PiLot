@@ -244,6 +244,7 @@ export function detailPanel(details: Omit<TurnDetails, "at">): Record<string, un
     if (details.seconds > 0) metaParts.push(`耗时 ${spanText(details.seconds * 1000)}`);
     if (details.costUsd > 0.00005) metaParts.push(`花费 $${details.costUsd.toFixed(4)}`);
     if (details.model !== undefined && details.model.length > 0) metaParts.push(`模型 ${details.model}`);
+    elements.push({ tag: "hr" });
     elements.push({ tag: "markdown", content: metaParts.join(" · "), text_size: "notation" });
   }
   return {
@@ -251,15 +252,12 @@ export function detailPanel(details: Omit<TurnDetails, "at">): Record<string, un
     expanded: false,
     header: {
       title: { tag: "markdown", content: `**本轮执行详情** · ${summary}` },
-      vertical_align: "center",
+      background_style: "grey-50", padding: "6px 10px 6px 10px", vertical_align: "center",
       icon: { tag: "standard_icon", token: "down-small-ccm_outlined", size: "16px 16px" },
-      icon_position: "right",
-      icon_expanded_angle: -180,
+      icon_position: "right", icon_expanded_angle: -180,
     },
-    border: { color: "grey", corner_radius: "8px" },
-    vertical_spacing: "8px",
-    padding: "8px 12px 8px 12px",
-    elements,
+    border: { color: "grey-300", corner_radius: "8px" },
+    vertical_spacing: "8px", padding: "10px 12px 10px 12px", elements,
   };
 }
 
@@ -332,7 +330,7 @@ function tableElement(block: TableBlock): Record<string, unknown> {
     tag: "table",
     page_size: 10,
     row_height: "low",
-    header_style: { text_align: "left", text_size: "normal", background_style: "grey", bold: true, lines: 1 },
+    header_style: { text_align: "left", text_size: "normal", background_style: "grey-50", bold: true, lines: 1 },
     columns: block.columns.map((name, index) => ({
       name: `col_${index}`,
       display_name: name.length > 0 ? name : " ",
@@ -519,20 +517,14 @@ function buildHeader(header: CardHeader): Record<string, unknown> {
   };
 }
 
+const cardBody = (elements: Array<Record<string, unknown>>): Record<string, unknown> => ({
+  direction: "vertical", padding: "12px 16px 12px 16px", vertical_spacing: "10px", elements,
+});
+
 function calloutBox(tint: CardTint, elements: Array<Record<string, unknown>>): Record<string, unknown> {
   return {
-    tag: "column_set",
-    flex_mode: "stretch",
-    background_style: tint,
-    columns: [
-      {
-        tag: "column",
-        width: "weighted",
-        weight: 1,
-        padding: "10px 12px 10px 12px",
-        elements,
-      },
-    ],
+    tag: "column_set", flex_mode: "stretch", background_style: tint, horizontal_spacing: "8px",
+    columns: [{ tag: "column", width: "weighted", weight: 1, vertical_spacing: "8px", padding: "12px 14px 12px 14px", elements }],
   };
 }
 
@@ -577,11 +569,12 @@ export function card(
       excerpt.length > 0
         ? [{ tag: "markdown", content: `💬 ${excerpt}`, text_size: "notation" }, ...bodyList]
         : bodyList;
+    const footerElements: Array<Record<string, unknown>> = [];
     if (trail !== undefined && (trail.steps.length > 0 || (trail.decisions?.length ?? 0) > 0)) {
-      elements.push(detailPanel(trail));
+      footerElements.push(detailPanel(trail));
     }
     if (meta !== undefined && meta.trim().length > 0) {
-      elements.push({ tag: "markdown", content: demoteImages(meta), text_size: "notation" });
+      footerElements.push({ tag: "markdown", content: demoteImages(meta), text_size: "notation" });
     }
     if (buttons !== undefined && buttons.length > 0) {
       const inForm = cardExtras?.memo !== undefined;
@@ -602,7 +595,7 @@ export function card(
       });
       if (stackVertically) {
         for (const [index, button] of buttons.entries()) {
-          elements.push(makeButton(button, index, true));
+          footerElements.push(makeButton(button, index, true));
         }
       } else {
         const row: Record<string, unknown> = {
@@ -617,7 +610,7 @@ export function card(
         };
         // A form is the only element Feishu collects text in, and a button has to sit inside it for
         // the typed text to come back as `action.form_value`. Without a note box the row is unchanged.
-        elements.push(
+        footerElements.push(
           cardExtras?.memo === undefined
             ? row
             : {
@@ -641,7 +634,7 @@ export function card(
     }
     if (cardExtras?.freeInput !== undefined) {
       const input = cardExtras.freeInput;
-      elements.push({
+      footerElements.push({
         tag: "form",
         // Feishu refuses a form whose name repeats a field name.
         name: `${input.name}_form`,
@@ -664,6 +657,11 @@ export function card(
         ],
       });
     }
+    if (footerElements.length > 0 && elements.length > 0) {
+      // Keep the answer prose visually separate from collapsible traces, meta, and actions.
+      elements.push({ tag: "hr" });
+    }
+    elements.push(...footerElements);
     return elements;
   };
   // Cleaned once, here, so the summary line and the body agree and nothing downstream has to
@@ -684,7 +682,7 @@ export function card(
       ...(summary.length === 0 ? {} : { summary: { content: summary } }),
     },
     ...(header === undefined ? {} : { header: buildHeader(header) }),
-    body: { elements: elementsFor(body, trail, cardExtras) },
+    body: cardBody(elementsFor(body, trail, cardExtras)),
   });
 
   let draft = envelope(clean, details, extras);
@@ -928,43 +926,24 @@ export function approvalCard(request: ApprovalRequest, outcome?: ApprovalOutcome
       : waitedBadge !== undefined
         ? [{ text: waitedBadge, color: outcome.ok ? "green" : "red" }]
         : [];
-  const calloutTint: CardTint = !settled
-    ? "orange-50"
-    : nobodyAnswered
-      ? "grey-50"
-      : outcome.ok
-        ? "green-50"
-        : "red-50";
+  const calloutTint: CardTint = !settled ? "orange-50" : nobodyAnswered ? "grey-50" : outcome.ok ? "green-50" : "red-50";
   const header = buildHeader({
     template: headerTemplate,
     title: verdict === undefined ? "PiLot · 需要授权确认" : stripLeadingEmoji(verdict.title),
     ...(sourceText === undefined ? {} : { subtitle: sourceText }),
-    icon: headerIcon,
-    tags: headerTags,
+    icon: headerIcon, tags: headerTags,
   });
   return {
-    schema: "2.0",
-    config: { update_multi: true, width_mode: "fill" },
-    header,
-    body: {
-      elements: [
-        calloutBox(calloutTint, [
-          { tag: "markdown", content: `${toolIcon(request.tool)} **${request.tool}** — ${request.reason}` },
-          { tag: "markdown", content: "```\n" + request.summary.slice(0, 1200) + "\n```" },
-        ]),
-        {
-          tag: "markdown",
-          content: verdict?.line ?? `${Math.round(request.timeoutMs / 1000)}s 内不选则视为拒绝`,
-          text_size: "notation",
-        },
-        {
-          tag: "column_set",
-          flex_mode: "flow",
-          horizontal_spacing: "8px",
-          columns: buttons.map((button) => ({ tag: "column", width: "auto", elements: [button] })),
-        },
-      ],
-    },
+    schema: "2.0", config: { update_multi: true, width_mode: "fill" }, header,
+    body: cardBody([
+      calloutBox(calloutTint, [
+        { tag: "markdown", content: `${toolIcon(request.tool)} **${request.tool}** — ${request.reason}` },
+        { tag: "markdown", content: "```\n" + request.summary.slice(0, 1200) + "\n```" },
+      ]),
+      { tag: "hr" },
+      { tag: "markdown", content: verdict?.line ?? `${Math.round(request.timeoutMs / 1000)}s 内不选则视为拒绝`, text_size: "notation" },
+      { tag: "column_set", flex_mode: "flow", horizontal_spacing: "8px", columns: buttons.map((button) => ({ tag: "column", width: "auto", elements: [button] })) },
+    ]),
   };
 }
 

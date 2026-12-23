@@ -411,7 +411,7 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
         ? "🎧 听语音…"
         : parsed.imageKeys.length > 0
           ? "🖼️ 看图…"
-          : "🤔 收到，处理中…";
+          : "已收到，处理中…";
     // A throw here used to skip the branch below entirely: the turn went to `handler failed` and the
     // user heard nothing at all. Returning undefined routes it to the notice that says so.
     const cardId = await replyCard(

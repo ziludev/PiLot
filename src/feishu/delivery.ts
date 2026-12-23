@@ -850,7 +850,7 @@ header?: CardHeader,
     };
     const body = (): string => {
       if (last !== undefined) return renderLive(last, trail, stages);
-      return "🤔 思考中…";
+      return "处理中…";
     };
     // How far the turn got, in the header badge: "第 3 步 · 2m18s" beats a bare clock.
     const workingTag = (): string => {

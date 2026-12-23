@@ -124,7 +124,7 @@ export function renderLive(live: LiveSnapshot, trail?: Trail, stages?: string[])
   // Thought sits directly above the answer: the order the model produced them in.
   if (showThought) parts.push(thought);
   if (body.length > 0) parts.push(clip(body));
-  else if (thought.length === 0 && (steps.length > 0 || live.tools.length === 0)) parts.push("🤔 思考中…");
+  else if (thought.length === 0 && (steps.length > 0 || live.tools.length === 0)) parts.push("处理中…");
   return parts.join("\n\n");
 }
 
