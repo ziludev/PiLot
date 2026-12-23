@@ -211,6 +211,22 @@ function filesLabel(node: FlowNode): string {
   return parts.length > 0 ? parts.join(" / ") : "阶段交接";
 }
 
+function latestStepSummary(steps: TaskLogStep[] | undefined): string | undefined {
+  if (steps === undefined) return undefined;
+  for (let index = steps.length - 1; index >= 0; index -= 1) {
+    const step = steps[index];
+    if (step === undefined) continue;
+    if (step.kind === "tool" && step.tool !== undefined && step.tool.length > 0) {
+      const detail = firstPath(step.args, step.label) ?? "";
+      return clip(detail.length > 0 ? `${step.tool} · ${detail}` : step.tool);
+    }
+    if (step.kind === "say" && step.text !== undefined && step.text.trim().length > 0) {
+      return clip(step.text);
+    }
+  }
+  return undefined;
+}
+
 function ledgerSubtitle(ledger: TaskFlowInput["ledger"], fallback: string): string {
   if (ledger === undefined || ledger === null || ledger.items.length === 0) return fallback;
   const done = ledger.items.filter((item) => item.done).length;
@@ -261,12 +277,13 @@ export function buildTaskFlow(input: TaskFlowInput): TaskFlow {
     input.stages?.find((stage) => stage.parent && stage.conversationId === task.conversationId) ??
     input.stages?.find((stage) => stage.parent);
   const parentFiles = parentStage === undefined ? { reads: [], writes: [] } : extractTouchedFiles(parentStage.steps);
-  const phase = task.phase ?? "等待开始";
+  const rawPhase = typeof task.phase === "string" ? task.phase.trim() : "";
+  const phase = rawPhase.length > 0 ? rawPhase : state === "running" ? (latestStepSummary(parentStage?.steps) ?? "思考与执行中") : "等待开始";
   const turn = addNode({
     id: `turn:${task.id}`,
     kind: "turn",
     title: `主会话 #${task.conversationId}`,
-    subtitle: ledgerSubtitle(input.ledger, state === "running" && task.phase ? clip(task.phase) : clip(phase)),
+    subtitle: ledgerSubtitle(input.ledger, clip(phase)),
     state,
     conversationId: task.conversationId,
     callId: "",
@@ -351,10 +368,50 @@ export function buildTaskFlow(input: TaskFlowInput): TaskFlow {
     return undefined;
   };
 
+  const activeTools = [...(input.activeTools ?? [])].sort((a, b) => a.startedAt - b.startedAt);
+  const consumedActive = new Set<string>();
+  const parentToolSteps =
+    activities.length === 0 && parentStage !== undefined
+      ? parentStage.steps.filter((step) => step.kind === "tool").slice(-6)
+      : [];
+  let chainTail: FlowNode = turn;
+  for (const step of parentToolSteps) {
+    const matched = activeTools.find(
+      (call) =>
+        (step.call !== undefined && step.call.length > 0 && call.callId === step.call) ||
+        (step.tool !== undefined && call.tool === step.tool && step.label !== undefined && (call.cwd === step.label || call.lastLine === step.label)),
+    );
+    if (matched !== undefined) consumedActive.add(matched.callId);
+    const runningStep = step.state === "running" || matched !== undefined;
+    const stepFiles = extractTouchedFiles([step]);
+    const stepId = step.call !== undefined && step.call.length > 0 ? `tool:${step.call}` : `tool:step:${step.id}`;
+    if (byId.has(stepId)) continue;
+    const detail = firstPath(step.args, step.label) ?? "";
+    const node = addNode({
+      id: stepId,
+      kind: "tool",
+      title: clip(step.tool ?? "工具"),
+      subtitle: clip(detail),
+      state: runningStep ? "running" : step.state === "failed" ? "failed" : "done",
+      conversationId: task.conversationId,
+      callId: step.call ?? matched?.callId ?? "",
+      startedAt: step.at,
+      endedAt: runningStep ? null : step.at,
+      elapsedMs: runningStep ? (matched?.elapsedMs ?? elapsed(step.at, null, now)) : 0,
+      steps: 1,
+      lastLine: clip(detail),
+      reads: stepFiles.reads,
+      writes: stepFiles.writes,
+    });
+    edge(chainTail.id, node.id, "调用工具");
+    chainTail = node;
+  }
+
   let toolParent = running() ?? turn;
   const attachTools = !ended && (state === "running" || nodes.some((node) => node.kind === "stage" && node.state === "running"));
   if (attachTools) {
-    for (const call of [...(input.activeTools ?? [])].sort((a, b) => a.startedAt - b.startedAt)) {
+    for (const call of activeTools) {
+      if (consumedActive.has(call.callId)) continue;
       if (byId.has(`tool:${call.callId}`)) continue;
       const toolStarted = call.startedAt ?? null;
       const node = addNode({
@@ -457,7 +514,7 @@ export function buildTaskFlow(input: TaskFlowInput): TaskFlow {
   }
   const touchedFiles = [...touched.values()].slice(0, MAX_TOUCHED_FILES);
 
-  const totalWrites = nodes.reduce((sum, node) => sum + node.writes.length, 0);
+  const totalWrites = [...touched.values()].filter((file) => file.op === "write").length;
   const done = input.doneClaim ?? null;
   if (totalWrites > 0 || done !== null || ended) {
     const outputState: FlowNodeState =

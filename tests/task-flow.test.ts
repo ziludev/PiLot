@@ -70,8 +70,21 @@ test("a single turn flow carries its trigger, ledger progress, touched files and
   assert.equal(output?.subtitle, "改动 2 个文件");
   assert.deepEqual(
     flow.edges.map((item) => `${item.from}->${item.to}:${item.label}`),
-    ["trigger:9->turn:9:任务输入", "turn:9->output:9:写入 2 个文件"],
+    [
+      "trigger:9->turn:9:任务输入",
+      "turn:9->tool:step:1:调用工具",
+      "tool:step:1->tool:step:2:调用工具",
+      "tool:step:2->tool:step:3:调用工具",
+      "tool:step:3->output:9:写入 2 个文件",
+    ],
   );
+  const tools = flow.nodes.filter((node) => node.kind === "tool");
+  assert.deepEqual(
+    tools.map((node) => `${node.title}:${node.subtitle}:${node.state}`),
+    ["read:src/a.ts:done", "edit:src/b.ts:done", "write:src/c.ts:done"],
+  );
+  assert.deepEqual(tools[0]?.reads, ["src/a.ts"]);
+  assert.deepEqual(tools[2]?.writes, ["src/c.ts"]);
   assert.deepEqual(flow.touchedFiles, [
     { path: "src/a.ts", op: "read", by: "主会话 #7" },
     { path: "src/b.ts", op: "write", by: "主会话 #7" },
@@ -323,4 +336,94 @@ test("GET /api/task/flow validates parameters, finds tasks by id or conversation
   const byConversation = await fetch(`http://127.0.0.1:${port}/api/task/flow?conversationId=7`, { headers });
   assert.equal(byConversation.status, 200);
   assert.equal(((await byConversation.json()) as { taskId: number }).taskId, 21);
+});
+
+
+test("a running single-agent task without a phase keeps a real latest-step subtitle", () => {
+  const withTool = buildTaskFlow({
+    task: {
+      id: 41,
+      kind: "pi.turn",
+      title: "补全工具链",
+      status: "running",
+      phase: null,
+      conversationId: 7,
+      startedAt: 1_000,
+    },
+    stages: [
+      {
+        conversationId: 7,
+        parent: true,
+        role: null,
+        more: 0,
+        steps: [step(1, "bash", "go test ./...")],
+      },
+    ],
+    now: 2_000,
+  });
+  assert.equal(withTool.nodes.find((node) => node.kind === "turn")?.subtitle, "bash · go test ./...");
+
+  const bare = buildTaskFlow({
+    task: {
+      id: 42,
+      kind: "pi.turn",
+      title: "思考中",
+      status: "running",
+      phase: "",
+      conversationId: 8,
+      startedAt: 1_000,
+    },
+    now: 2_000,
+  });
+  assert.equal(bare.nodes.find((node) => node.kind === "turn")?.subtitle, "思考与执行中");
+});
+
+test("single-agent parent tool chain marks running calls and deduplicates active tools", () => {
+  const many: TaskLogStep[] = [];
+  for (let index = 1; index <= 8; index += 1) {
+    many.push({
+      id: index,
+      kind: "tool",
+      at: 1_000 + index,
+      tool: index === 8 ? "bash" : "read",
+      label: index === 8 ? "go test ./..." : `src/f${index}.ts`,
+      args: JSON.stringify(index === 8 ? { command: "go test ./..." } : { path: `src/f${index}.ts` }),
+      state: index === 8 ? "running" : "ok",
+      call: index === 8 ? "call-8" : undefined,
+    });
+  }
+  const flow = buildTaskFlow({
+    task: {
+      id: 43,
+      kind: "pi.turn",
+      title: "单 Agent 工具链",
+      status: "running",
+      phase: "执行中",
+      conversationId: 7,
+      startedAt: 1_000,
+    },
+    stages: [{ conversationId: 7, parent: true, role: null, more: 0, steps: many }],
+    activeTools: [{ callId: "call-8", tool: "bash", cwd: "/repo", startedAt: 1_008, elapsedMs: 600, lastLine: "go test ./..." }],
+    now: 2_000,
+  });
+
+  const tools = flow.nodes.filter((node) => node.kind === "tool");
+  assert.equal(tools.length, 6);
+  assert.equal(tools[0]?.id, "tool:step:3");
+  assert.equal(tools[5]?.id, "tool:call-8");
+  assert.equal(tools[5]?.state, "running");
+  assert.equal(tools[5]?.subtitle, "go test ./...");
+  assert.equal(tools[5]?.elapsedMs, 600);
+  assert.deepEqual(
+    flow.edges.map((item) => `${item.from}->${item.to}`),
+    [
+      "trigger:43->turn:43",
+      "turn:43->tool:step:3",
+      "tool:step:3->tool:step:4",
+      "tool:step:4->tool:step:5",
+      "tool:step:5->tool:step:6",
+      "tool:step:6->tool:step:7",
+      "tool:step:7->tool:call-8",
+    ],
+  );
 });
