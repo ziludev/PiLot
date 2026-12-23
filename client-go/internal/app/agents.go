@@ -85,7 +85,7 @@ func (a *App) agentRow(t theme.Tokens, agent protocol.Agent) {
 		}
 	})
 	row.OnClick(func() {
-		a.openAgentConversation(agent.ConversationID)
+		a.openAgentConversation(agent.ConversationID, agent.Name)
 	})
 }
 
@@ -102,13 +102,14 @@ func agentStatusLabel(status string) string {
 
 // openAgentConversation jumps to a collaborator's chat and remembers where to
 // come back to.
-func (a *App) openAgentConversation(convID int) {
+func (a *App) openAgentConversation(convID int, name string) {
 	if convID == 0 || convID == a.active {
 		return
 	}
 	if a.agentReturn == 0 {
 		a.agentReturn = a.active
 	}
+	a.agentLabel = name
 	a.agentsOpen = false
 	a.agentJump = true
 	a.selectConversation(convID)
@@ -120,6 +121,7 @@ func (a *App) openAgentConversation(convID int) {
 // the agents list.
 func (a *App) backToMain() {
 	target := a.agentReturn
+	a.agentLabel = ""
 	if target == 0 || target == a.active {
 		a.agentReturn = 0
 		return

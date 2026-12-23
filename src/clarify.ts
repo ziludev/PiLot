@@ -1,7 +1,7 @@
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import { arr, obj, str } from "@earendil-works/pi-schema";
 import { card, verdictHeader, type CardButton, type CardExtras } from "./feishu/card-builder.ts";
-import { onTurnFinally } from "./turn-lifecycle.ts";
+import { onTurnFinally, onTurnStart } from "./turn-lifecycle.ts";
 
 /**
  * Option buttons on a clarification card are stateless: everything needed to resume rides in each
@@ -123,7 +123,14 @@ export function claimClarify(key: string, clarify: Clarify): void {
   const conversationId = Number(key);
   if (Number.isInteger(conversationId) && conversationId > 0) {
     pruneExpiredClarifyCards(Date.now());
+    // Re-insert so the most recent conversation is last to be evicted.
+    PENDING_BY_CONV.delete(conversationId);
     PENDING_BY_CONV.set(conversationId, clarify);
+    while (PENDING_BY_CONV.size > CLARIFY_CARD_MAX) {
+      const oldest = PENDING_BY_CONV.keys().next().value;
+      if (oldest === undefined) break;
+      PENDING_BY_CONV.delete(oldest);
+    }
   }
 }
 
@@ -144,6 +151,10 @@ export function takeClarify(key: string): Clarify | undefined {
   CLARIFIES.delete(key);
   return clarify;
 }
+
+onTurnStart((conversationId) => {
+  PENDING_BY_CONV.delete(conversationId);
+});
 
 onTurnFinally((conversationId) => {
   CLARIFIES.delete(String(conversationId));

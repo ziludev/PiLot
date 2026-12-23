@@ -118,6 +118,8 @@ type App struct {
 	agentsOpen  bool
 	agentReturn int
 	agentJump   bool
+	// agentLabel names the collaborator whose chat is open, for the header.
+	agentLabel string
 	// queued is the bridge's queue split by conversation: the rail badges the
 	// chat a waiting message sits behind.
 	queued map[int]int
@@ -339,6 +341,12 @@ type threadStore struct {
 	// prefetching marks the read ahead in flight, which draws no line: nothing
 	// is waiting on it yet.
 	prefetching bool
+	// pageLoading and pageQueued keep one conversation-page read in flight and
+	// fold a refresh that arrives meanwhile into one follow-up read.
+	pageLoading bool
+	pageQueued  bool
+	pageAt      time.Time
+	pageTimer   bool
 }
 
 // New builds the window state and starts the work that feeds it: a five-second
@@ -570,6 +578,7 @@ func (a *App) selectConversation(convID int) {
 	a.active = convID
 	if !a.agentJump {
 		a.agentReturn = 0
+		a.agentLabel = ""
 	}
 	a.vm.newFrom[convID] = a.vm.seen[convID]
 	a.revealChatSection(convID)

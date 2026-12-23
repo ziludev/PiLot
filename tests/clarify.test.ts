@@ -10,6 +10,7 @@ import {
   claimClarify,
   clarifyButtons,
   clarifyExtension,
+  getPendingClarify,
   normalizeClarify,
   rememberClarifyCard,
   settledClarifyCard,
@@ -17,7 +18,7 @@ import {
   takeClarifyCard,
   takePendingClarify,
 } from "../src/clarify.ts";
-import { turnEnded } from "../src/turn-lifecycle.ts";
+import { turnEnded, turnStarted } from "../src/turn-lifecycle.ts";
 import { card } from "../src/feishu/card-builder.ts";
 
 test("ask_clarify trims options, drops empty ones and caps the list at four", () => {
@@ -73,6 +74,19 @@ test("a clarification is read once and cleared when its turn ends", () => {
   claimClarify("22", { question: "查哪个？", options: ["线上", "测试"], at: 2_000 });
   turnEnded(22);
   assert.equal(takeClarify("22"), undefined);
+});
+
+test("a pending clarification clears when the next turn starts and the map stays bounded", () => {
+  claimClarify("93001", { question: "查哪个？", options: ["线上", "测试"], at: Date.now() });
+  assert.equal(getPendingClarify(93001)?.question, "查哪个？");
+  turnStarted(93001);
+  assert.equal(getPendingClarify(93001), undefined);
+
+  for (let i = 0; i < CLARIFY_CARD_MAX + 5; i++) {
+    claimClarify(String(93100 + i), { question: "查哪个？", options: ["线上", "测试"], at: Date.now() });
+  }
+  assert.equal(getPendingClarify(93100), undefined);
+  assert.equal(getPendingClarify(93100 + CLARIFY_CARD_MAX + 4)?.question, "查哪个？");
 });
 
 test("clarify buttons are stateless: the first option is primary and each value carries the choice", () => {

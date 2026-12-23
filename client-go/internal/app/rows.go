@@ -512,11 +512,12 @@ func (a *App) threadRows(conversationID int) []threadRow {
 		return nil
 	}
 	cache, ok := a.vm.projection[conversationID]
-	if ok && cache.version == th.version {
+	showDone := th.doneClaim != nil && !(conversationID == a.active && a.running())
+	if ok && cache.version == th.version && cache.showDone == showDone {
 		return cache.rows
 	}
 	rows, turns := projectEntries(conversationID, th.entries)
-	if th.doneClaim != nil && !a.running() {
+	if showDone {
 		rows = append(rows[:len(rows):len(rows)], threadRow{
 			kind:    rowDone,
 			id:      "done-claim",
@@ -524,14 +525,15 @@ func (a *App) threadRows(conversationID int) []threadRow {
 			doneMet: th.doneClaim.Met,
 		})
 	}
-	a.vm.projection[conversationID] = projectionCache{version: th.version, rows: rows, turns: turns}
+	a.vm.projection[conversationID] = projectionCache{version: th.version, showDone: showDone, rows: rows, turns: turns}
 	return rows
 }
 
 type projectionCache struct {
-	version uint64
-	rows    []threadRow
-	turns   []int
+	version  uint64
+	showDone bool
+	rows     []threadRow
+	turns    []int
 }
 
 // projectEntries is the pure half of threadRows: entries in, rows out.

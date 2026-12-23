@@ -33,6 +33,15 @@ type frameEvent struct{ frame *frameResult }
 
 func (e frameEvent) apply(a *App) { a.applyFrame(e.frame) }
 
+type threadRefreshEvent struct{ convID int }
+
+func (e threadRefreshEvent) apply(a *App) {
+	if th, ok := a.threads[e.convID]; ok {
+		th.pageTimer = false
+	}
+	a.refreshThread(e.convID)
+}
+
 type watchDownEvent struct{ convID int }
 
 func (e watchDownEvent) apply(a *App) {

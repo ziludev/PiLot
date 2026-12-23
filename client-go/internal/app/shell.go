@@ -1,6 +1,8 @@
 package app
 
 import (
+	"strconv"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
@@ -146,6 +148,12 @@ func (a *App) paneHeader(t theme.Tokens) {
 		}
 		if surface, ok := a.activeConv(); ok {
 			ui.Text(surface.Title).Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1))
+		} else if a.agentReturn != 0 {
+			label := "#" + strconv.Itoa(a.active)
+			if a.agentLabel != "" {
+				label = a.agentLabel + " · " + label
+			}
+			ui.Text(label).Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1))
 		}
 		ui.Spacer()
 		if th := a.threads[a.active]; th != nil && len(th.agents) > 0 {

@@ -57,19 +57,18 @@ func (a *App) outboxBar(t theme.Tokens) {
 	if len(dead) == 0 {
 		return
 	}
-	bar := ui.ButtonBase().Key("outbox-bar").Style(s.Width(s.Fill), s.Gap(8), s.Padding(4, gutter), s.Align(s.Center), s.Background(t.OrangeTint), s.BorderWidth(1), s.BorderColor(t.Orange), s.Cursor(s.CursorPointer))
-	bar.Children(func() {
-		ui.Icon(icons.AlertTriangle).Style(s.Width(11), s.Height(11)).Style(s.TextColor(t.Warning))
-		ui.Text(i18n.TF("outboxFailedCount", map[string]any{"n": len(dead)})).Style(s.FontSize(theme.TextSmall), s.FontWeight(600), s.TextColor(t.Warning), s.MaxLines(1))
-		ui.Spacer()
-		label := i18n.T("outboxShow")
-		if a.outboxOpen {
-			label = i18n.T("outboxHide")
-		}
-		ui.Text(label).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink2), s.MaxLines(1))
-	})
-	// The list and its buttons sit below the bar, inside the same column.
 	ui.Column().Style(s.Width(s.Fill)).Children(func() {
+		bar := ui.ButtonBase().Key("outbox-bar").Style(s.Width(s.Fill), s.Gap(8), s.Padding(4, gutter), s.Align(s.Center), s.Background(t.OrangeTint), s.BorderWidth(1), s.BorderColor(t.Orange), s.Cursor(s.CursorPointer))
+		bar.Children(func() {
+			ui.Icon(icons.AlertTriangle).Style(s.Width(11), s.Height(11)).Style(s.TextColor(t.Warning))
+			ui.Text(i18n.TF("outboxFailedCount", map[string]any{"n": len(dead)})).Style(s.FontSize(theme.TextSmall), s.FontWeight(600), s.TextColor(t.Warning), s.MaxLines(1))
+			ui.Spacer()
+			label := i18n.T("outboxShow")
+			if a.outboxOpen {
+				label = i18n.T("outboxHide")
+			}
+			ui.Text(label).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink2), s.MaxLines(1))
+		})
 		bar.OnClick(func() {
 			a.outboxOpen = !a.outboxOpen
 			a.invalidate()

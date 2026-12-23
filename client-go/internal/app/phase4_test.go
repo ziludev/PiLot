@@ -177,6 +177,9 @@ func TestAgentsChipListAndJump(t *testing.T) {
 	if !tt.HasText("Back to main chat") {
 		t.Fatalf("back to main chip missing: %v", tt.Texts())
 	}
+	if !tt.HasText("worker · #9") {
+		t.Fatalf("agent title missing: %v", tt.Texts())
+	}
 	if err := tt.Click("Back to main chat"); err != nil {
 		t.Fatalf("back chip not clickable: %v", err)
 	}
@@ -186,6 +189,9 @@ func TestAgentsChipListAndJump(t *testing.T) {
 	}
 	if tt.HasText("Back to main chat") {
 		t.Fatalf("back chip survived the return: %v", tt.Texts())
+	}
+	if tt.HasText("worker · #9") {
+		t.Fatalf("agent title survived the return: %v", tt.Texts())
 	}
 }
 

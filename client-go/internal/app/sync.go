@@ -249,7 +249,20 @@ func (a *App) tailTimes() tailMap {
 }
 
 // loadThread reads one chat's newest page; the watch follows it.
+// One read per chat is in flight at a time; a request that arrives meanwhile is
+// folded into a single reload once the reply lands.
 func (a *App) loadThread(convID int) {
+	if convID == 0 {
+		return
+	}
+	th := a.thread(convID)
+	if th.pageLoading {
+		th.pageQueued = true
+		return
+	}
+	th.pageLoading = true
+	th.pageQueued = false
+	th.pageAt = time.Now()
 	go func() {
 		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
 		defer cancel()
@@ -270,6 +283,41 @@ func (a *App) loadThread(convID int) {
 		}
 		a.post(threadEvent{page: result})
 	}()
+}
+
+// threadRefreshGap is the shortest interval between frame-triggered page reads,
+// so a burst of streaming frames collapses into one reload.
+const threadRefreshGap = 400 * time.Millisecond
+
+// refreshThread asks for the page after a frame says kernel state moved. It is
+// queued behind an in-flight read and throttled per chat.
+func (a *App) refreshThread(convID int) {
+	if convID == 0 {
+		return
+	}
+	th := a.thread(convID)
+	if th.pageLoading {
+		th.pageQueued = true
+		return
+	}
+	if !th.pageAt.IsZero() {
+		if wait := threadRefreshGap - time.Since(th.pageAt); wait > 0 {
+			if th.pageTimer {
+				return
+			}
+			th.pageTimer = true
+			go func() {
+				select {
+				case <-a.ctx.Done():
+					return
+				case <-time.After(wait):
+				}
+				a.post(threadRefreshEvent{convID: convID})
+			}()
+			return
+		}
+	}
+	a.loadThread(convID)
 }
 
 // watch keeps the active chat live until it is replaced or the app closes.
@@ -360,10 +408,15 @@ func (a *App) applySnapshot(result *snapshotResult) {
 }
 
 func (a *App) applyPage(result *pageResult) {
+	th := a.thread(result.convID)
+	th.pageLoading = false
+	if th.pageQueued {
+		th.pageQueued = false
+		a.loadThread(result.convID)
+	}
 	if result.convID != a.active {
 		return
 	}
-	th := a.thread(result.convID)
 	if result.err != nil {
 		th.failed = true
 		return
@@ -426,6 +479,8 @@ func (a *App) applyFrame(result *frameResult) {
 	if result.frame.Value == nil {
 		return
 	}
+	prevRunning := string(th.live.Run)
+	entriesChanged := false
 	changed := false
 	for _, entry := range result.frame.Value.Entries {
 		stamp := fingerprint(entry)
@@ -435,6 +490,7 @@ func (a *App) applyFrame(result *frameResult) {
 		th.rev[entry.ID] = stamp
 		th.upsert(entry)
 		a.noteSeen(result.convID, entry.ID)
+		entriesChanged = true
 		changed = true
 	}
 	if result.frame.Value.Docs != nil {
@@ -444,6 +500,14 @@ func (a *App) applyFrame(result *frameResult) {
 	}
 	if changed {
 		th.version++
+	}
+	// Kernel state (clarify card, page prompt, ledger, collaborators, verdict)
+	// lives on the conversation page, not in the streamed entries: a new entry
+	// or a running/idle flip means the page must be re-read while the socket is
+	// still healthy.
+	runningChanged := string(th.live.Run) != prevRunning
+	if (entriesChanged || runningChanged) && wasLive {
+		a.refreshThread(result.convID)
 	}
 }
 
