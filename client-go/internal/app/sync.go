@@ -17,12 +17,14 @@ type snapshotResult struct {
 	tasks       []protocol.Task
 	pending     []protocol.PendingApproval
 	activeTools []protocol.ActiveTool
+	outbox      *protocol.Outbox
 	queued      map[int]int
 	running     map[int]bool
 	ok          bool
 	tasksOK     bool
 	pendingOK   bool
 	toolsOK     bool
+	outboxOK    bool
 	err         error
 }
 
@@ -101,7 +103,7 @@ func (a *App) requestRefresh() {
 		defer cancel()
 		result := &snapshotResult{}
 		var wg sync.WaitGroup
-		wg.Add(5)
+		wg.Add(6)
 		go func() {
 			defer wg.Done()
 			state, err := a.api.State(ctx)
@@ -150,6 +152,13 @@ func (a *App) requestRefresh() {
 					}
 				}
 				result.running = running
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			outbox, err := a.api.Outbox(ctx)
+			if err == nil {
+				result.outbox, result.outboxOK = outbox, true
 			}
 		}()
 		wg.Wait()
@@ -305,6 +314,13 @@ func (a *App) applySnapshot(result *snapshotResult) {
 	}
 	if result.toolsOK {
 		a.activeTools = result.activeTools
+		a.stamp++
+	}
+	if result.outboxOK {
+		a.outbox = result.outbox
+		if a.outbox == nil || len(a.outbox.Dead) == 0 {
+			a.outboxOpen = false
+		}
 		a.stamp++
 	}
 	if result.queued != nil {

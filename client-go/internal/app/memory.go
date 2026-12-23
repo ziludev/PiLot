@@ -221,6 +221,94 @@ func (a *App) closeSuggestions() {
 	a.mem.err = ""
 }
 
+// memoryScopes maps the drawer's tab index to the bridge's scope name.
+var memoryScopes = [3]string{"global", "work", "chat"}
+
+// addMemory posts the active tab's quick-add field.
+func (a *App) addMemory() {
+	tab := a.mem.tab
+	text := strings.TrimSpace(a.memoryInputs[tab])
+	if text == "" || a.memoryBusy {
+		return
+	}
+	a.memoryBusy = true
+	a.mem.err = ""
+	conv := a.active
+	scope := memoryScopes[tab]
+	if scope != "chat" {
+		conv = 0
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
+		defer cancel()
+		err := a.api.AddMemory(ctx, scope, conv, text)
+		a.post(memoryWriteEvent{convID: conv, tab: tab, text: text, err: err})
+	}()
+}
+
+// deleteMemory removes one note from the active tab's scope.
+func (a *App) deleteMemory(tab, row int) {
+	if a.memoryBusy || tab < 0 || tab > 2 || row < 0 || row >= len(a.mem.notes[tab]) {
+		return
+	}
+	text := a.mem.notes[tab][row].Text
+	a.memoryBusy = true
+	a.mem.err = ""
+	conv := a.active
+	scope := memoryScopes[tab]
+	if scope != "chat" {
+		conv = 0
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
+		defer cancel()
+		err := a.api.DeleteMemory(ctx, scope, conv, text)
+		a.post(memoryWriteEvent{convID: conv, tab: tab, text: text, deleting: true, err: err})
+	}()
+}
+
+func (a *App) applyMemoryWrite(e memoryWriteEvent) {
+	a.memoryBusy = false
+	if e.err != nil {
+		a.mem.err = e.err.Error()
+		return
+	}
+	a.mem.err = ""
+	if e.deleting {
+		a.mem.saved = i18n.T("memDeleted")
+	} else {
+		if e.tab >= 0 && e.tab < len(a.memoryInputs) {
+			a.memoryInputs[e.tab] = ""
+		}
+		a.mem.saved = i18n.T("memAdded")
+	}
+	a.loadMemory()
+}
+
+// memoryAddRow is the quick-add field above the notes of the active scope.
+func (a *App) memoryAddRow(t theme.Tokens) {
+	tab := a.mem.tab
+	ui.Row().Style(s.Width(s.Fill), s.Padding(0, 12, 8, 12), s.Gap(4), s.Align(s.Center)).Children(func() {
+		field := ui.Row().Style(s.Grow(1), s.Height(26), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Background(t.Field), s.BorderWidth(1), s.BorderColor(t.LineSoft), s.Align(s.Center))
+		field.Children(func() {
+			input := ui.TextInput(a.bindStr(&a.memoryInputs[tab])).Placeholder(i18n.T("memAddPlaceholder"))
+			input.Style(s.Width(s.Fill), s.Height(20), s.FontSize(theme.TextSmall))
+			input.OnTextKey(func(k ui.TextKey) bool {
+				if k.Key == ui.KeyEnter && k.Mods == 0 {
+					a.addMemory()
+					return true
+				}
+				return false
+			})
+		})
+		add := ui.ButtonBase().Key("mem-add").Style(s.Height(24), s.Radius(theme.RadiusChip), s.Padding(0, 8), s.Background(t.Primary), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
+		add.Children(func() {
+			ui.Text(i18n.T("memAdd")).Style(s.FontSize(theme.TextSmall), s.FontWeight(500), s.TextColor(t.PrimaryFg), s.MaxLines(1))
+		})
+		add.OnClick(a.addMemory)
+	})
+}
+
 // memoryView is the drawer itself.
 func (a *App) memoryView(t theme.Tokens) {
 	ui.Column().Style(s.Width(memWidth), s.Shrink(1), s.MinWidth(260), s.Height(s.Fill), s.Radius(theme.RadiusWindow), s.BorderWidth(1), s.BorderColor(t.Line), s.Background(t.Surface), s.Overflow(s.Clip)).
@@ -231,6 +319,7 @@ func (a *App) memoryView(t theme.Tokens) {
 				a.memoryProposal(t)
 			} else {
 				a.memoryTabs(t)
+				a.memoryAddRow(t)
 				a.memoryNotes(t)
 			}
 			a.memoryFooter(t)
@@ -300,18 +389,26 @@ func (a *App) memoryNotes(t theme.Tokens) {
 	ui.Column().Style(s.Width(s.Fill), s.Padding(0, 12), s.Grow(1)).Children(func() {
 		ui.List(withIndex(notes), func(r indexed[protocol.Note]) int { return r.I }, func(r indexed[protocol.Note], _ ui.ListRow) {
 			row := r.I
-			a.memoryNote(t, notes[row])
+			a.memoryNote(t, notes[row], row)
 		}).Style(s.Grow(1), s.Width(memWidth-24))
 	})
 }
 
-func (a *App) memoryNote(t theme.Tokens, note protocol.Note) {
-	ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.Padding(8, 0)).Children(func() {
-		ui.Text(note.Text).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Foreground), s.MaxLines(memNoteLines))
-		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-			ui.Text(memWhen(note.At)).Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg), s.MaxLines(1))
-			a.memoryReceipt(t, note.Source)
+func (a *App) memoryNote(t theme.Tokens, note protocol.Note, row int) {
+	ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Padding(8, 0), s.Align(s.Start)).Children(func() {
+		ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
+			ui.Text(note.Text).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Foreground), s.MaxLines(memNoteLines))
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.Text(memWhen(note.At)).Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg), s.MaxLines(1))
+				a.memoryReceipt(t, note.Source)
+			})
 		})
+		tab := a.mem.tab
+		del := ui.ButtonBase().Key("mem-delete:"+itoa(tab)+":"+itoa(row)).Style(s.Width(18), s.Height(18), s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("memDelete"))
+		del.Children(func() {
+			ui.Icon(icons.X).Style(s.Width(10), s.Height(10)).Style(s.TextColor(t.MutedFg))
+		})
+		del.OnClick(func() { a.deleteMemory(tab, row) })
 	})
 }
 
@@ -455,8 +552,10 @@ func (a *App) memoryStatus() string {
 		return i18n.T("memCurating")
 	case a.mem.saved != "":
 		return a.mem.saved
+	case !a.mem.suggesting && a.mem.err != "":
+		return i18n.TF("memSaveFailed", map[string]any{"err": oneLine(a.mem.err)})
 	case a.mem.suggesting && a.mem.err != "":
-		return i18n.TF("memFailed", map[string]any{"err": oneLine(a.mem.err)})
+		return i18n.TF("memSaveFailed", map[string]any{"err": oneLine(a.mem.err)})
 	case a.mem.suggesting && a.mem.scanned > 0:
 		return i18n.TF("memScanned", map[string]any{"n": a.mem.scanned, "t": a.mem.tokens})
 	}

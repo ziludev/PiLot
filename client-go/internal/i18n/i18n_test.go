@@ -59,7 +59,7 @@ import (
 // clarify/page cards and the per-tool interrupt button (12 strings). Phase 4
 // adds the task ledger/handoff bar, collaborator panel and goal verdict badge
 // (18 strings).
-const maxKeys = 293
+const maxKeys = 311
 
 func TestDictionariesMatch(t *testing.T) {
 	keys := Keys()

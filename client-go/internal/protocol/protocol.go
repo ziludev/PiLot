@@ -443,3 +443,25 @@ type UsageDay struct {
 	Cost   float64 `json:"cost"`
 	Tokens int     `json:"tokens"`
 }
+
+// OutboxEntry is one Feishu message the bridge kept after a failed delivery.
+// Dead entries carry DiedAt and Reason explaining why they stopped retrying.
+type OutboxEntry struct {
+	ID        string `json:"id"`
+	ChatID    string `json:"chatId"`
+	Text      string `json:"text"`
+	Plain     bool   `json:"plain"`
+	Meta      string `json:"meta"`
+	LastError string `json:"lastError"`
+	CreatedAt int64  `json:"createdAt"`
+	Attempts  int    `json:"attempts"`
+	NextAt    int64  `json:"nextAt"`
+	DiedAt    int64  `json:"diedAt"`
+	Reason    string `json:"reason"`
+}
+
+// Outbox is GET /api/outbox: messages still waiting and the dead letters.
+type Outbox struct {
+	Pending []OutboxEntry `json:"pending"`
+	Dead    []OutboxEntry `json:"dead"`
+}

@@ -402,13 +402,32 @@ func (c *Client) Models(ctx context.Context) (*protocol.Models, error) {
 // SetModel points one chat at a model, and at a thinking level when the model
 // takes one. An empty level leaves the chat's level as the bridge has it.
 func (c *Client) SetModel(ctx context.Context, convID int, ref protocol.ModelRef, level string) error {
+	return c.SetModelForce(ctx, convID, ref, level, false)
+}
+
+// SetModelForce is SetModel with the probe bypass: force skips the health check
+// after the user has seen the refusal and asked to switch anyway.
+func (c *Client) SetModelForce(ctx context.Context, convID int, ref protocol.ModelRef, level string, force bool) error {
 	body := struct {
 		ConversationID int    `json:"conversationId"`
 		Provider       string `json:"provider"`
 		ModelID        string `json:"modelId"`
 		ThinkingLevel  string `json:"thinkingLevel,omitempty"`
-	}{convID, ref.Provider, ref.ModelID, level}
+		Force          bool   `json:"force,omitempty"`
+	}{convID, ref.Provider, ref.ModelID, level, force}
 	return c.post(ctx, "/api/model", body, nil)
+}
+
+// SetDefaultModel sets the model a new chat starts on. A failed probe comes
+// back as 422 with Reason; the caller can retry with force set.
+func (c *Client) SetDefaultModel(ctx context.Context, ref protocol.ModelRef, level string, force bool) error {
+	body := struct {
+		Provider      string `json:"provider"`
+		ModelID       string `json:"modelId"`
+		ThinkingLevel string `json:"thinkingLevel,omitempty"`
+		Force         bool   `json:"force,omitempty"`
+	}{ref.Provider, ref.ModelID, level, force}
+	return c.post(ctx, "/api/default-model", body, nil)
 }
 
 // PatchSurface writes a chat's title or archive flag (POST /api/surface-meta).
@@ -455,6 +474,59 @@ func (c *Client) ApplyMemory(ctx context.Context, lines []protocol.MemorySuggest
 		return nil, err
 	}
 	return &out, nil
+}
+
+// AddMemory appends one note to a scope's memory file. conversationId is only
+// needed for the chat scope.
+func (c *Client) AddMemory(ctx context.Context, scope string, convID int, text string) error {
+	body := struct {
+		Scope          string `json:"scope"`
+		ConversationID int    `json:"conversationId,omitempty"`
+		Text           string `json:"text"`
+	}{scope, convID, text}
+	return c.post(ctx, "/api/memory/add", body, nil)
+}
+
+// DeleteMemory removes the note with exactly this text.
+func (c *Client) DeleteMemory(ctx context.Context, scope string, convID int, text string) error {
+	body := struct {
+		Scope          string `json:"scope"`
+		ConversationID int    `json:"conversationId,omitempty"`
+		Text           string `json:"text"`
+	}{scope, convID, text}
+	return c.post(ctx, "/api/memory/delete", body, nil)
+}
+
+// Outbox reads the pending and dead Feishu messages.
+func (c *Client) Outbox(ctx context.Context) (*protocol.Outbox, error) {
+	var out protocol.Outbox
+	if err := c.get(ctx, "/api/outbox", &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RetryOutbox moves dead letters back into the queue. An empty id retries all.
+func (c *Client) RetryOutbox(ctx context.Context, id string) (int, error) {
+	return c.outboxAction(ctx, "/api/outbox/retry", id)
+}
+
+// DropOutbox discards dead letters. An empty id drops all.
+func (c *Client) DropOutbox(ctx context.Context, id string) (int, error) {
+	return c.outboxAction(ctx, "/api/outbox/drop", id)
+}
+
+func (c *Client) outboxAction(ctx context.Context, path, id string) (int, error) {
+	body := struct {
+		ID string `json:"id"`
+	}{id}
+	var out struct {
+		Moved int `json:"moved"`
+	}
+	if err := c.post(ctx, path, body, &out); err != nil {
+		return 0, err
+	}
+	return out.Moved, nil
 }
 
 // Changes is GET /api/changes: the worktree's uncommitted files and their patch.

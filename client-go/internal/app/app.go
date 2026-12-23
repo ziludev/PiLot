@@ -105,6 +105,9 @@ type App struct {
 	// never written to prefs, draft or logs.
 	secretInput string
 	secretToken string
+	// memoryInputs are the quick-add fields per memory scope tab.
+	memoryInputs [3]string
+	memoryBusy   bool
 	// ledgerOpen folds the task ledger bar, and handoffOpen its note block.
 	ledgerOpen  bool
 	handoffOpen bool
@@ -218,7 +221,14 @@ type App struct {
 	// defaultModel is the window's default; each chat keeps its own model and
 	// thinking level in its threadStore so switching chats cannot leak them.
 	defaultModel *protocol.ModelRef
-	pick         modelPick
+	// modelRefusal remembers a 422 probe failure so the picker can show the
+	// bridge's reason and offer a forced retry.
+	modelRefusal *modelRefusal
+	// outbox is the bridge's Feishu delivery queue; only dead letters surface
+	// in the bottom bar.
+	outbox     *protocol.Outbox
+	outboxOpen bool
+	pick       modelPick
 
 	// mem is the memory drawer: closed until the header button opens it.
 	mem memoryPanel

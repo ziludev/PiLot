@@ -1,11 +1,13 @@
 package app
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
 
 	"pilot/internal/api"
+	"pilot/internal/i18n"
 	"pilot/internal/protocol"
 )
 
@@ -134,10 +136,14 @@ func (e modelsEvent) apply(a *App) { a.applyModels(e.models, e.err) }
 
 type modelSetEvent struct {
 	convID int
+	kind   string
+	entry  protocol.ModelEntry
+	level  string
+	force  bool
 	err    error
 }
 
-func (e modelSetEvent) apply(a *App) { a.applyModelSet(e.convID, e.err) }
+func (e modelSetEvent) apply(a *App) { a.applyModelEvent(e) }
 
 type memoryEvent struct {
 	convID int
@@ -161,6 +167,50 @@ type memorySavedEvent struct {
 }
 
 func (e memorySavedEvent) apply(a *App) { a.applyMemorySaved(e.applied, e.err) }
+
+type memoryWriteEvent struct {
+	convID   int
+	tab      int
+	text     string
+	deleting bool
+	err      error
+}
+
+func (e memoryWriteEvent) apply(a *App) { a.applyMemoryWrite(e) }
+
+type outboxEvent struct {
+	outbox *protocol.Outbox
+	err    error
+}
+
+func (e outboxEvent) apply(a *App) {
+	if e.err != nil || e.outbox == nil {
+		return
+	}
+	a.outbox = e.outbox
+	if len(e.outbox.Dead) == 0 {
+		a.outboxOpen = false
+	}
+}
+
+type outboxActionEvent struct {
+	retry bool
+	err   error
+}
+
+func (e outboxActionEvent) apply(a *App) {
+	if e.err != nil {
+		notice := i18n.T("outboxFailed")
+		var refused *api.StatusError
+		if errors.As(e.err, &refused) && refused.Reason != "" {
+			notice += " · " + refused.Reason
+		}
+		a.post(noticeEvent{notice: notice})
+		return
+	}
+	a.post(noticeEvent{notice: i18n.T("outboxDone"), ok: true})
+	a.loadOutbox()
+}
 
 type changesEvent struct {
 	convID  int

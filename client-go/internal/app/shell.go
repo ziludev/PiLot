@@ -124,6 +124,7 @@ func (a *App) paneView(t theme.Tokens) {
 			a.restoreThreadScroll()
 		})
 		a.statusStrip(t)
+		a.outboxBar(t)
 		// The composer keeps the element it has across a rebuild of anything
 		// else: it owns the keyboard, and a rebuild is where a caret goes.
 		a.region(a.composerRev, func() { a.composerArea(t) })

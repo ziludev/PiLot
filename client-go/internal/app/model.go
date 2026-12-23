@@ -287,6 +287,16 @@ func (a *App) modelName() string {
 	return ref.ModelID
 }
 
+// modelRefusal is a 422 probe failure: the bridge refused the switch because
+// the model did not answer, and the picker offers a forced retry.
+type modelRefusal struct {
+	kind   string // "chat" or "default"
+	convID int
+	entry  protocol.ModelEntry
+	level  string
+	reason string
+}
+
 // openModelPicker shows the panel and asks for the catalog the first time.
 func (a *App) openModelPicker() {
 	if a.modal == modalModelPick {
@@ -294,6 +304,7 @@ func (a *App) openModelPicker() {
 		return
 	}
 	a.openModal(modalModelPick)
+	a.modelRefusal = nil
 	a.pick.focus = true
 	a.pick.filter = ""
 	a.pick.seen = ""
@@ -316,21 +327,89 @@ func (a *App) openModelPicker() {
 	}()
 }
 
-// chooseModel points the chat at a model and closes the panel. The level the
-// chat already had is kept only when the new model takes that level.
-func (a *App) chooseModel(entry protocol.ModelEntry) {
+// levelFor picks the chat's current thinking level when the new model supports
+// it, otherwise leaves the level empty.
+func (a *App) levelFor(entry protocol.ModelEntry) string {
 	level := ""
 	for _, l := range entry.ThinkingLevels {
 		if l == a.thinkingLevel() {
 			level = l
 		}
 	}
+	return level
+}
+
+// chooseModel points the chat at a model and closes the panel. The level the
+// chat already had is kept only when the new model takes that level.
+func (a *App) chooseModel(entry protocol.ModelEntry) {
+	level := a.levelFor(entry)
 	a.rememberModel(entry)
 	a.setModelRef(&protocol.ModelRef{Provider: entry.Provider, ModelID: entry.ID})
 	a.setThinking(level)
 	a.closeModal(modalModelPick)
 	a.pick.filter = ""
-	a.setModel(entry.Provider, entry.ID, level)
+	a.writeModel(entry, level, false, "chat")
+}
+
+// setDefaultModel makes the selected model the one new chats start on.
+func (a *App) setDefaultModel(entry protocol.ModelEntry) {
+	a.writeModel(entry, a.levelFor(entry), false, "default")
+}
+
+// forceModelSwitch retries the refused write with force set, bypassing probe.
+func (a *App) forceModelSwitch() {
+	r := a.modelRefusal
+	if r == nil {
+		return
+	}
+	a.writeModel(r.entry, r.level, true, r.kind)
+}
+
+func (a *App) writeModel(entry protocol.ModelEntry, level string, force bool, kind string) {
+	conv := a.active
+	ref := protocol.ModelRef{Provider: entry.Provider, ModelID: entry.ID}
+	a.modelRefusal = nil
+	go func() {
+		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
+		defer cancel()
+		var err error
+		if kind == "default" {
+			err = a.api.SetDefaultModel(ctx, ref, level, force)
+		} else {
+			err = a.api.SetModelForce(ctx, conv, ref, level, force)
+		}
+		a.post(modelSetEvent{convID: conv, kind: kind, entry: entry, level: level, force: force, err: err})
+	}()
+}
+
+func (a *App) applyModelEvent(e modelSetEvent) {
+	if e.err != nil {
+		var refused *api.StatusError
+		if errors.As(e.err, &refused) && refused.Code == 422 {
+			a.modelRefusal = &modelRefusal{kind: e.kind, convID: e.convID, entry: e.entry, level: e.level, reason: refused.Reason}
+			if a.modal != modalModelPick {
+				a.openModal(modalModelPick)
+			}
+			a.invalidate()
+			return
+		}
+		a.modelRefusal = nil
+		a.applyModelSet(e.convID, e.err)
+		return
+	}
+	a.modelRefusal = nil
+	if e.kind == "default" {
+		a.defaultModel = &protocol.ModelRef{Provider: e.entry.Provider, ModelID: e.entry.ID}
+		a.post(noticeEvent{notice: i18n.T("modelDefaultSet"), ok: true})
+		a.invalidate()
+		return
+	}
+	if e.force {
+		a.closeModal(modalModelPick)
+	}
+	if e.convID == a.active {
+		a.loadThread(e.convID)
+	}
 }
 
 // setLevel changes the thinking level of the chat's current model.
@@ -345,18 +424,11 @@ func (a *App) setLevel(level string) {
 	a.setModel(a.modelRef().Provider, a.modelRef().ModelID, level)
 }
 
-// setModel writes the choice. What is on screen moves first; a bridge that
-// refuses gets the chat reloaded under the panel, so the next frame is true
-// again rather than politely wrong.
+// setModel writes the choice from the level control. What is on screen moves
+// first; a bridge that refuses gets the chat reloaded under the panel, so the
+// next frame is true again rather than politely wrong.
 func (a *App) setModel(provider, id, level string) {
-	conv := a.active
-	ref := protocol.ModelRef{Provider: provider, ModelID: id}
-	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
-		defer cancel()
-		err := a.api.SetModel(ctx, conv, ref, level)
-		a.post(modelSetEvent{convID: conv, err: err})
-	}()
+	a.writeModel(protocol.ModelEntry{Provider: provider, ID: id}, level, false, "chat")
 }
 
 // movePick walks the list, wrapping at both ends so holding down does not park
@@ -459,6 +531,22 @@ func (a *App) modelDialog(t theme.Tokens) {
 				}
 				input.OnTextKey(a.modelKey)
 			})
+			if r := a.modelRefusal; r != nil {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.Padding(8, 8), s.Radius(theme.RadiusControl), s.Background(t.OrangeTint), s.BorderWidth(1), s.BorderColor(t.Orange)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Align(s.Center)).Children(func() {
+						ui.Icon(icons.AlertTriangle).Style(s.Width(11), s.Height(11)).Style(s.TextColor(t.Warning))
+						ui.Text(i18n.T("modelRefused")).Style(s.FontSize(theme.TextSmall), s.FontWeight(600), s.TextColor(t.Warning), s.MaxLines(1))
+					})
+					if r.reason != "" {
+						ui.Text(r.reason).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink2), s.MaxLines(3))
+					}
+					force := ui.ButtonBase().Key("model-force").Style(s.Width(s.Fill), s.Height(24), s.Radius(theme.RadiusChip), s.Background(t.Warning), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
+					force.Children(func() {
+						ui.Text(i18n.T("modelForce")).Style(s.FontSize(theme.TextSmall), s.FontWeight(600), s.TextColor(t.PrimaryFg), s.MaxLines(1))
+					})
+					force.OnClick(a.forceModelSwitch)
+				})
+			}
 			switch {
 			case a.pick.failed:
 				ui.Text(i18n.T("modelFailed")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Destructive), s.Padding(4, 0))
@@ -495,6 +583,15 @@ func (a *App) modelDialog(t theme.Tokens) {
 				sel := matches[a.pick.sel]
 				a.modelRow(t, row.entry, row.entry.Provider == sel.Provider && row.entry.ID == sel.ID, flat)
 			}).Style(s.Height(height))
+			entry := matches[a.pick.sel]
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Padding(0, 4)).Children(func() {
+				ui.Spacer()
+				setDefault := ui.ButtonBase().Key("model-default").Style(s.Height(24), s.Radius(theme.RadiusChip), s.Padding(0, 8), s.Background(t.Secondary), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
+				setDefault.Children(func() {
+					ui.Text(i18n.T("modelSetDefault")).Style(s.FontSize(theme.TextSmall), s.FontWeight(500), s.TextColor(t.Foreground), s.MaxLines(1))
+				})
+				setDefault.OnClick(func() { a.setDefaultModel(entry) })
+			})
 			a.levelSlider(t)
 		})
 	})

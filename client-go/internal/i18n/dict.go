@@ -324,6 +324,27 @@ var zh = map[string]string{
 	"projectRemoveBuiltin":  "内置工作区不能移除",
 	"projectRemoveMissing":  "这个项目已经不在了",
 
+	"memAdd":            "记住",
+	"memAddPlaceholder": "加一条记忆，回车保存",
+	"memDelete":         "删除这条记忆",
+	"memAdded":          "已记住",
+	"memDeleted":        "已删除",
+	"memSaveFailed":     "没保存成功：{err}",
+
+	"modelSetDefault": "设为默认",
+	"modelDefaultSet": "已设为默认模型",
+	"modelRefused":    "模型没有响应，切换未生效",
+	"modelForce":      "仍强制切换",
+
+	"outboxFailed":      "投递队列操作失败",
+	"outboxDone":        "投递队列已更新",
+	"outboxFailedCount": "飞书投递失败（{n}）",
+	"outboxShow":        "查看",
+	"outboxHide":        "收起",
+	"outboxItem":        "{n}. {text}",
+	"outboxRetryAll":    "全部重试",
+	"outboxDropAll":     "丢弃",
+
 	// The worktree's write verbs: commit, push, merge. Each says what it would
 	// act on before it acts, and says what came back in words.
 }
@@ -646,4 +667,25 @@ var en = map[string]string{
 	"projectRemovedMoved":   "Removed {name}; {n} chats moved to the built-in workspace",
 	"projectRemoveBuiltin":  "The built-in workspace cannot be removed",
 	"projectRemoveMissing":  "That project is already gone",
+
+	"memAdd":            "Remember",
+	"memAddPlaceholder": "Add a memory, Enter to save",
+	"memDelete":         "Delete this memory",
+	"memAdded":          "Remembered",
+	"memDeleted":        "Deleted",
+	"memSaveFailed":     "Could not save it: {err}",
+
+	"modelSetDefault": "Set as default",
+	"modelDefaultSet": "Set as the default model",
+	"modelRefused":    "The model did not answer; the switch did not stick",
+	"modelForce":      "Switch anyway",
+
+	"outboxFailed":      "Could not update the delivery queue",
+	"outboxDone":        "Delivery queue updated",
+	"outboxFailedCount": "Feishu delivery failed ({n})",
+	"outboxShow":        "Show",
+	"outboxHide":        "Hide",
+	"outboxItem":        "{n}. {text}",
+	"outboxRetryAll":    "Retry all",
+	"outboxDropAll":     "Drop all",
 }
