@@ -201,9 +201,18 @@ if (req.method === "GET" && path === "/api/conversation") {
   const waits = await runtime.approvalWaits(conversationId).catch(() => []);
   const spend = await usageOf(conversationId).catch(() => ({ cost: 0, tokens: 0 }));
   const [ledgerDoc, handoffDoc, agentsDoc] = await Promise.all([
-    runtime.harness.snapshot(LedgerDoc, context).catch(() => undefined),
-    runtime.harness.snapshot(HandoffDoc, context).catch(() => undefined),
-    runtime.harness.snapshot(Agents, toConversationId(conversationId), context).catch(() => undefined),
+    runtime.harness.snapshot(LedgerDoc, context).catch((error: unknown) => {
+      logError("server", "could not read ledger snapshot", error);
+      return undefined;
+    }),
+    runtime.harness.snapshot(HandoffDoc, context).catch((error: unknown) => {
+      logError("server", "could not read handoff snapshot", error);
+      return undefined;
+    }),
+    runtime.harness.snapshot(Agents, toConversationId(conversationId), context).catch((error: unknown) => {
+      logError("server", "could not read agents snapshot", error);
+      return undefined;
+    }),
   ]);
   const pendingClarify = getPendingClarify(conversationId);
   const done = peekDone(conversationId);

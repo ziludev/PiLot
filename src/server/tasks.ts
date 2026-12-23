@@ -2,7 +2,7 @@
 
 
 
-import { log } from "../log.ts";
+import { log, logError } from "../log.ts";
 import { config } from "../config.ts";
 import { subAgentActivity, taskLog } from "../activity.ts";
 
@@ -183,11 +183,22 @@ if (req.method === "GET" && path === "/api/task/flow") {
   const conversationId = Number(record.conversationId ?? 0);
   const state = taskState as { status?: string; kind?: string; phase?: string; outcome?: unknown } | undefined;
   const [ledgerDoc, agentsDoc, surfaceId] = await Promise.all([
-    runtime.harness.snapshot(LedgerDoc, context).catch(() => undefined),
+    runtime.harness.snapshot(LedgerDoc, context).catch((error: unknown) => {
+      logError("server", "could not read task flow ledger snapshot", error);
+      return undefined;
+    }),
     conversationId > 0
-      ? runtime.harness.snapshot(Agents, toConversationId(conversationId), context).catch(() => undefined)
+      ? runtime.harness.snapshot(Agents, toConversationId(conversationId), context).catch((error: unknown) => {
+          logError("server", "could not read task flow agents snapshot", error);
+          return undefined;
+        })
       : Promise.resolve(undefined),
-    conversationId > 0 ? runtime.surfaceOf(conversationId).catch(() => undefined) : Promise.resolve(undefined),
+    conversationId > 0
+      ? runtime.surfaceOf(conversationId).catch((error: unknown) => {
+          logError("server", "could not read task flow surface", error);
+          return undefined;
+        })
+      : Promise.resolve(undefined),
   ]);
   const surfaceKind =
     surfaceId === undefined

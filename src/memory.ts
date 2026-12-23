@@ -4,6 +4,7 @@ import type { Harness } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
 import { ChatPolicy, isIsolatedPolicy, memoryOwnerOf } from "./access.ts";
 import { toConversationId } from "./ids.ts";
+import { logError } from "./log.ts";
 
 /**
  * One remembered line, plus where it came from. The receipt matters: a fact the
@@ -267,7 +268,10 @@ export async function addMemoryNote(
 ): Promise<{ added: boolean; total: number; error?: string }> {
   const text = rawText.trim();
   if (text.length === 0) return { added: false, total: 0, error: "text required" };
-  const policy = await harness.snapshot(ChatPolicy, toConversationId(conversationId), context).catch(() => undefined);
+  const policy = await harness.snapshot(ChatPolicy, toConversationId(conversationId), context).catch((error: unknown) => {
+    logError("memory", "could not read chat policy before add", error);
+    return undefined;
+  });
   const isolated = isIsolatedPolicy(policy);
   const scope: MemoryScope = isolated && requestedScope !== "chat" ? "chat" : requestedScope;
   if (scope === "global" && text.length > HARD_LIMIT) {
@@ -304,7 +308,10 @@ export async function deleteMemoryNote(
 ): Promise<{ removed: boolean; total: number }> {
   const text = rawText.trim();
   if (text.length === 0) return { removed: false, total: 0 };
-  const policy = await harness.snapshot(ChatPolicy, toConversationId(conversationId), context).catch(() => undefined);
+  const policy = await harness.snapshot(ChatPolicy, toConversationId(conversationId), context).catch((error: unknown) => {
+    logError("memory", "could not read chat policy before delete", error);
+    return undefined;
+  });
   const scope: MemoryScope = isIsolatedPolicy(policy) && requestedScope !== "chat" ? "chat" : requestedScope;
   const owner = memoryOwnerOf(policy, conversationId);
   let removed = false;
