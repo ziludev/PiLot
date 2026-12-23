@@ -20,6 +20,9 @@ export async function openTelemetry(dbPath: string): Promise<SqliteTelemetry | u
   const path = telemetryPath(dbPath);
   try {
     const db = await openNodeSqliteDatabase(path);
+    // Keep telemetry SQLite page cache bounded (~2 MB) so span history does not inflate RSS.
+    await db.exec("PRAGMA cache_size = -2000");
+    await db.exec("PRAGMA temp_store = FILE");
     const telemetry = await createSqliteTelemetry(db, {});
     log("telemetry", "recording spans", { path });
     return telemetry;

@@ -2,7 +2,7 @@ import {
   createCodemodeTool,
   type CodemodeToolOptions,
 } from "@earendil-works/pi-durable/codemode";
-import { CodemodeSandbox, loadQuickJSWasm } from "@earendil-works/pi-codemode";
+import { CodemodeSandbox } from "@earendil-works/pi-codemode";
 import { defineExtension, section, type ToolRegistration } from "@earendil-works/pi-durable";
 
 /**
@@ -21,7 +21,8 @@ import { defineExtension, section, type ToolRegistration } from "@earendil-works
  * limit a worker thread does not give us: it shares the process, so a runaway allocation would OOM
  * the agent itself.
  */
-const sandbox = new CodemodeSandbox({ wasm: loadQuickJSWasm(), memoryLimitBytes: 512 * 1024 * 1024 });
+// Omit `wasm` so QuickJS WASM is only loaded and compiled on the first actual codemode call.
+const sandbox = new CodemodeSandbox({ memoryLimitBytes: 128 * 1024 * 1024 });
 
 const codemodeTool = createCodemodeTool({
   sandbox,

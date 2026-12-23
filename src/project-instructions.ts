@@ -26,6 +26,8 @@ const MAX_DIRS = 12;
 
 export type InstructionFile = { path: string; body: string };
 
+const MAX_CACHE_ENTRIES = 64;
+
 /** Small mtime cache: every request renders the section, but these files rarely change. */
 const cache = new Map<string, { mtimeMs: number; size: number; body: string }>();
 
@@ -39,6 +41,10 @@ async function readCached(path: string): Promise<string | undefined> {
     const body = raw.length > MAX_FILE_BYTES
       ? `${raw.slice(0, MAX_FILE_BYTES)}\n…（${path} 超过 ${MAX_FILE_BYTES} 字符，已截断）`
       : raw;
+    if (cache.size >= MAX_CACHE_ENTRIES && !cache.has(path)) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
     cache.set(path, { mtimeMs: info.mtimeMs, size: info.size, body });
     return body;
   } catch {

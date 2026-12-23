@@ -18,8 +18,8 @@ import { log } from "./log.ts";
  */
 
 export const VIEW_TTL_MS = 24 * 60 * 60_000;
-export const MAX_VIEW_BYTES = 512 * 1024;
-export const MAX_VIEW_ENTRIES = 200;
+export const MAX_VIEW_BYTES = 256 * 1024;
+export const MAX_VIEW_ENTRIES = 40;
 
 export type ViewKind = "markdown" | "diff" | "log";
 
@@ -365,7 +365,7 @@ const publishView = defineTool({
       output: [
         {
           type: "text" as const,
-          text: `已生成只读页面（24 小时有效）：${url}${entry.truncated ? "（内容超过 512KB 已截断）" : ""}`,
+          text: `已生成只读页面（24 小时有效）：${url}${entry.truncated ? "（内容超过 256KB 已截断）" : ""}`,
         },
       ],
     };

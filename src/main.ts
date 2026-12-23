@@ -5,6 +5,7 @@ import { drainGateway } from "./feishu/gw.ts";
 import { startAgentServer } from "./server/index.ts";
 import { bootNews, clearBoot, hasRestartNote, markBoot } from "./restart.ts";
 import { startHeartbeat } from "./heartbeat.ts";
+import { onTurnFinally } from "./turn-lifecycle.ts";
 import { dirname } from "node:path";
 
 // Next to the database, so a test database and a real one keep their own notes.
@@ -14,6 +15,24 @@ const bootMessage = bootNews(stateDir, Date.now(), process.pid);
 markBoot(stateDir, process.pid);
 // First, before anything that can hang: the watchdog reads this file, not the process table.
 startHeartbeat();
+
+// When launched with `--expose-gc`, proactively trim V8 old-space after turns settle and while idle
+// so freed heap pages are returned to macOS instead of sitting at hundreds of MB RSS.
+const runGc = (): void => {
+  const gc = (globalThis as { gc?: () => void }).gc;
+  if (typeof gc === "function") gc();
+};
+let idleGcTimer: ReturnType<typeof setTimeout> | undefined;
+onTurnFinally(() => {
+  if (idleGcTimer !== undefined) clearTimeout(idleGcTimer);
+  idleGcTimer = setTimeout(() => {
+    idleGcTimer = undefined;
+    runGc();
+  }, 15_000);
+  idleGcTimer.unref?.();
+});
+const periodicGcTimer = setInterval(runGc, 10 * 60_000);
+periodicGcTimer.unref?.();
 
 const runtime = await openRuntime();
 console.log(

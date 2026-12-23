@@ -145,7 +145,7 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
    * for it; the answer is cached because the client asks every five seconds.
    */
   const askTitles = new Map<number, { title: string; at: number }>();
-  const ASK_TITLES_CAP = 500;
+  const ASK_TITLES_CAP = 100;
   const latestAsk = async (conversationId: number, conversation: Conversation): Promise<string> => {
     const cached = askTitles.get(conversationId);
     if (cached !== undefined && Date.now() - cached.at < 60 * 60_000) return cached.title;

@@ -1,6 +1,5 @@
 import { createProvider, createModels, type MutableModels } from "@earendil-works/pi-ai/models";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
-import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
 import { config } from "./config.ts";
 import { log } from "./log.ts";
 import { withCacheRetention } from "./cache-retention.ts";
@@ -151,10 +150,30 @@ async function magpieProvider() {
   });
 }
 
-/** Built-in providers (openai, deepseek, anthropic, ...) plus the local magpie proxy. */
+const EXTERNAL_PROVIDER_KEYS = [
+  "OPENAI_API_KEY",
+  "ANTHROPIC_API_KEY",
+  "DEEPSEEK_API_KEY",
+  "GEMINI_API_KEY",
+  "GOOGLE_API_KEY",
+  "OPENROUTER_API_KEY",
+  "XAI_API_KEY",
+  "GROQ_API_KEY",
+  "MISTRAL_API_KEY",
+] as const;
+
+function needsBuiltinProviders(): boolean {
+  if (config.model.provider !== "magpie") return true;
+  return EXTERNAL_PROVIDER_KEYS.some((key) => (process.env[key] ?? "").trim().length > 0);
+}
+
+/** Built-in providers (loaded on demand when configured) plus the local magpie proxy. */
 export async function createAgentModels(): Promise<MutableModels> {
   const models = createModels();
-  for (const provider of builtinProviders()) models.setProvider(provider);
+  if (needsBuiltinProviders()) {
+    const { builtinProviders } = await import("@earendil-works/pi-ai/providers/all");
+    for (const provider of builtinProviders()) models.setProvider(provider);
+  }
   models.setProvider(await magpieProvider());
   return withCacheRetention(models);
 }
