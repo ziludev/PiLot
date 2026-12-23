@@ -343,7 +343,7 @@ func (a *App) textInputFocused() bool {
 	if a.find.open || a.railSearch {
 		return true
 	}
-	if a.drawer == drawerProjects || a.modal == modalProjects {
+	if a.modal == modalProjects {
 		return true
 	}
 	return false

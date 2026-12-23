@@ -151,8 +151,9 @@ func TestTextInputFocusedCoversDrawers(t *testing.T) {
 	a.railSearch = true
 	check("railSearch", true)
 	a.railSearch = false
-	a.drawer = drawerProjects
+	a.modal = modalProjects
 	check("projects", true)
+	a.modal = modalNone
 	a.drawer = drawerChanges
 	check("changes", false)
 }

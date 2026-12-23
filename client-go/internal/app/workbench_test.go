@@ -64,8 +64,8 @@ func TestProjectsModalReplacesDrawer(t *testing.T) {
 	if a.modal != modalProjects {
 		t.Fatalf("projects button opened modal %v, drawer %v", a.modal, a.drawer)
 	}
-	if a.drawer == drawerProjects {
-		t.Fatal("projects modal also opened the legacy drawer")
+	if a.drawer != drawerNone {
+		t.Fatal("projects modal also opened a legacy drawer")
 	}
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)

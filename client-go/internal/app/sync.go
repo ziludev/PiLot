@@ -355,6 +355,9 @@ func (a *App) applySnapshot(result *snapshotResult) {
 	if result.tasksOK {
 		a.tasks = result.tasks
 		a.stamp++
+		if a.workspace == wsTasks {
+			a.ensureMissionSelection()
+		}
 	}
 	if result.pendingOK {
 		a.pending = result.pending

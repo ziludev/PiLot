@@ -260,14 +260,9 @@ func (a *App) changesView(t theme.Tokens) {
 }
 
 func (a *App) changesHeader(t theme.Tokens) {
-	ui.Row().Style(s.Width(s.Fill), s.Height(36), s.Padding(0, 12), s.Align(s.Center), s.Gap(8)).Children(func() {
-		// The workspace, not the tab: the tabs below already say which half this
-		// is, and naming the repository is what tells a person where they are.
-		title := a.changes.workspace
-		if title == "" {
-			title = i18n.T("changesTab")
-		}
-		ui.Text(title).Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1))
+	ui.Row().Style(s.Width(s.Fill), s.Height(28), s.Padding(0, 12), s.Align(s.Center), s.Gap(8)).Children(func() {
+		// The inspector tab bar already names the Changes tab; this compact
+		// sub-header only adds the branch and the row actions.
 		if branch := a.changes.branch; branch != "" {
 			ui.Text(branch).Style(s.Font(monoFont), s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.MaxLines(1))
 		}

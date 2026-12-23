@@ -42,7 +42,7 @@ func TestSessionInspectorTabs(t *testing.T) {
 	}
 
 	a.toggleProjects()
-	if a.modal != modalProjects || a.drawer == drawerProjects {
+	if a.modal != modalProjects || a.drawer != drawerNone {
 		t.Fatalf("projects did not open as a modal: modal=%v drawer=%v", a.modal, a.drawer)
 	}
 	a.closeModal(modalProjects)

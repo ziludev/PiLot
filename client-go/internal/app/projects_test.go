@@ -80,7 +80,7 @@ func projectsFixture(t *testing.T) (*App, *projectBridge) {
 		`{"status":"added"}`, http.StatusOK, `{"status":"removed","movedChats":0}`)
 	a := changesFixture(t)
 	a.api = api.New(server.URL, "")
-	a.openDrawer(drawerProjects)
+	a.openModal(modalProjects)
 	a.loadProjects()
 	settle(t, a, func() bool { return a.projects.loaded })
 	return a, bridge
@@ -231,8 +231,8 @@ func TestClickingAProjectOpensAChatThere(t *testing.T) {
 			if sent.ProjectID != "p1" {
 				t.Fatalf("the chat was started in project %q", sent.ProjectID)
 			}
-			if a.drawer == drawerProjects {
-				t.Fatal("the drawer stayed open over the new chat")
+			if a.modal == modalProjects {
+				t.Fatal("the projects modal stayed open over the new chat")
 			}
 			return
 		}

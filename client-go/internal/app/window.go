@@ -31,7 +31,6 @@ const (
 	drawerNone drawerKind = iota
 	drawerChanges
 	drawerMemory
-	drawerProjects
 )
 
 func (a *App) modalIs(k modalKind) bool   { return a.modal == k }
@@ -143,9 +142,6 @@ var workArea = func(bounds mygo.Rectangle) float32 {
 func (a *App) drawerSpan() float32 {
 	if a.inspectorOpen && a.workspace == wsChat {
 		return inspectorWidth + paneInset
-	}
-	if a.drawer == drawerProjects {
-		return memWidth + paneInset
 	}
 	return 0
 }

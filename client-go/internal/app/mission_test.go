@@ -91,3 +91,28 @@ func TestMissionFilterAndJumpToChat(t *testing.T) {
 		t.Fatalf("jump to chat left workspace %v", a.workspace)
 	}
 }
+
+func TestMissionViewHasNoSelectionSideEffects(t *testing.T) {
+	i18n.Set(i18n.ZH)
+	a := fixtureApp(t, false)
+	a.workspace = wsTasks
+	a.missionTaskID = 0
+	a.flow.taskID = 0
+	a.flowActive.Store(false)
+	defer a.stopFlowPolling()
+
+	tt := ui.NewTester(a.View, 1180, 820)
+	frame(a, tt)
+	if a.missionTaskID != 0 || a.flowActive.Load() {
+		t.Fatalf("rendering Mission Control selected %d and armed polling=%v", a.missionTaskID, a.flowActive.Load())
+	}
+	if !tt.HasText(i18n.T("missionEmpty")) {
+		t.Fatalf("empty Mission Control did not draw its empty state; drew %v", tt.Texts())
+	}
+
+	// A tasks snapshot is a state transition: it may pick the task to show.
+	a.applySnapshot(&snapshotResult{tasksOK: true, tasks: []protocol.Task{{ID: 77, State: "working"}}})
+	if a.missionTaskID != 77 {
+		t.Fatalf("tasks update in Mission Control selected %d, want 77", a.missionTaskID)
+	}
+}

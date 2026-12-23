@@ -84,7 +84,6 @@ func (a *App) selectMissionTask(id int) {
 // missionView is the full-width Mission Control workspace: task list on the
 // left, the selected task's flow or detail on the right.
 func (a *App) missionView(t theme.Tokens) {
-	a.ensureMissionSelection()
 	ui.Row().Key("mission-workspace").Style(style.Grow(1), style.Height(style.Fill), style.Radius(theme.RadiusWindow), style.BorderWidth(1), style.BorderColor(t.Line), style.Background(t.Surface), style.Overflow(style.Clip)).Children(func() {
 		a.missionList(t)
 		a.missionDetail(t)
@@ -93,7 +92,8 @@ func (a *App) missionView(t theme.Tokens) {
 
 func (a *App) missionList(t theme.Tokens) {
 	ui.Column().Key("mission-list-column").Style(style.Width(missionListWidth), style.Height(style.Fill), style.Background(t.Canvas), style.BorderWidth(1), style.BorderColor(t.LineSoft)).Children(func() {
-		ui.Row().Style(style.Width(style.Fill), style.Height(titleBar), style.Padding(0, 12), style.Align(style.Center), style.Gap(8)).DragWindow().Children(func() {
+		ui.Box().Style(style.Width(style.Fill), style.Height(titleBar)).DragWindow()
+		ui.Row().Style(style.Width(style.Fill), style.Height(36), style.Padding(0, 12), style.Align(style.Center), style.Gap(8)).DragWindow().Children(func() {
 			ui.Text(i18n.T("tasks")).Style(style.FontSize(theme.TextRow), style.FontWeight(600), style.TextColor(t.Ink), style.MaxLines(1), style.Grow(1))
 			ui.Text(itoa(len(a.tasks))).Style(style.FontSize(theme.TextSmall), style.TextColor(t.Ink3))
 		})

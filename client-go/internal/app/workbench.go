@@ -29,7 +29,7 @@ func (a *App) setWorkspace(ws workspaceKind) {
 	a.workspace = ws
 	if ws != wsChat {
 		switch a.drawer {
-		case drawerMemory, drawerChanges, drawerProjects:
+		case drawerMemory, drawerChanges:
 			a.closeDrawer(a.drawer)
 		}
 	}
@@ -131,20 +131,4 @@ func (a *App) activityButton(t theme.Tokens, icon *ui.SVG, label, key string, ac
 		})
 	})
 	btn.OnClick(onClick)
-}
-
-// memoryWorkspacePlaceholder is the Phase 1 shell for Memory & Ops; Phase 4
-// replaces it with the tabbed full-width workspace.
-func (a *App) memoryWorkspacePlaceholder(t theme.Tokens) {
-	ui.Column().Key("ops-placeholder").Style(s.Grow(1), s.Height(s.Fill), s.Radius(theme.RadiusWindow), s.BorderWidth(1), s.BorderColor(t.Line), s.Background(t.Surface), s.Overflow(s.Clip)).Children(func() {
-		ui.Row().Style(s.Width(s.Fill), s.Height(48), s.Padding(0, gutter), s.Align(s.Center), s.Gap(8)).DragWindow().Children(func() {
-			ui.Text(i18n.T("memory")).Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1))
-			ui.Spacer()
-		})
-		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
-		ui.Column().Style(s.Grow(1), s.Width(s.Fill), s.Justify(s.Center), s.Align(s.Center)).Children(func() {
-			ui.Icon(icons.Database).Style(s.Width(24), s.Height(24)).Style(s.TextColor(t.Ink3))
-			ui.Text(i18n.T("memory")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink3))
-		})
-	})
 }

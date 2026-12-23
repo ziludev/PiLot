@@ -73,8 +73,9 @@ func (a *App) toggleRailCollapsed() {
 	a.invalidate()
 }
 
-// chatSidebarHeader is the chat sidebar's compact control row: new chat,
-// search and collapse. Workspace controls live in the activity rail.
+// chatSidebarHeader is the chat sidebar's compact control row: new chat and
+// collapse. Workspace controls live in the activity rail; the search field
+// lives in the sideSearch row below.
 func (a *App) chatSidebarHeader(t theme.Tokens) {
 	ui.Row().Style(s.Width(s.Fill), s.Height(40), s.Padding(0, 12, 8, 8), s.Align(s.Center), s.Gap(4)).Children(func() {
 		newBtn := ui.ButtonBase().Key("chat-new").Style(s.Grow(1), s.Height(28), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Gap(4), s.Background(t.Primary), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
@@ -83,16 +84,6 @@ func (a *App) chatSidebarHeader(t theme.Tokens) {
 			ui.Text(i18n.T("newChat")).Style(s.FontSize(theme.TextSmall), s.FontWeight(500), s.TextColor(t.PrimaryFg), s.MaxLines(1))
 		})
 		newBtn.OnClick(a.newChat)
-		search := ui.ButtonBase().Key("chat-search").Style(s.Width(28), s.Height(28), s.Radius(theme.RadiusControl), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
-		a.sideTip(t, search, i18n.T("filter"))
-		search = search.Style(s.Hover(s.Background(t.Hover2)))
-		search.Children(func() {
-			ui.Icon(icons.Search).Style(s.Width(14), s.Height(14)).Style(s.TextColor(t.Ink3))
-		})
-		search.OnClick(func() {
-			a.railSearch = !a.railSearch
-			a.invalidate()
-		})
 		fold := ui.ButtonBase().Key("chat-collapse").Style(s.Width(28), s.Height(28), s.Radius(theme.RadiusControl), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
 		a.sideTip(t, fold, i18n.T("collapseRail"))
 		fold = fold.Style(s.Hover(s.Background(t.Hover2)))

@@ -77,20 +77,12 @@ func (a *App) workspaceSurface(t theme.Tokens, body func(theme.Tokens)) {
 
 // drawersInRow draws the open drawer as a sibling of the conversation card.
 func (a *App) drawersInRow(t theme.Tokens) {
-	showInspector := a.inspectorOpen && a.workspace == wsChat
-	if !showInspector && a.drawer != drawerProjects {
+	if !(a.inspectorOpen && a.workspace == wsChat) {
 		return
 	}
 	ui.Row().Key("drawer-in-row").Style(s.Height(s.Fill)).Style(s.Of(ui.Animate(&ui.Transition{Animation: animCurve(220)}))).Children(func() {
-		if showInspector {
-			a.drawerSlot(t)
-			a.inspectorView(t)
-			return
-		}
-		if a.drawer == drawerProjects {
-			a.drawerSlot(t)
-			a.projectsView(t)
-		}
+		a.drawerSlot(t)
+		a.inspectorView(t)
 	})
 }
 
@@ -102,11 +94,8 @@ func (a *App) drawerOverlayView(t theme.Tokens) {
 	// window rather than a sheet lying on it.
 	sheet := ui.Column().Key("drawer-overlay").Style(s.Position(s.Absolute), s.Top(paneInset), s.Right(paneInset), s.Bottom(paneInset), s.Radius(theme.RadiusWindow), s.BorderWidth(1), s.BorderColor(t.Line), s.Background(t.Surface), s.Overflow(s.Clip), s.Shadow(s.BoxShadow{X: 0, Y: 14, Blur: 34, Spread: 0, Color: s.RGBA(0, 0, 0, 0.20)})).Style(s.Of(ui.Animate(&ui.Transition{Animation: animCurve(220)})))
 	sheet.Children(func() {
-		switch {
-		case a.inspectorOpen && a.workspace == wsChat:
+		if a.inspectorOpen && a.workspace == wsChat {
 			a.inspectorView(t)
-		case a.drawer == drawerProjects:
-			a.projectsView(t)
 		}
 	})
 }
@@ -191,7 +180,7 @@ func (a *App) paneHeader(t theme.Tokens) {
 
 // inspectorToggle is the single way into the right-hand session inspector.
 func (a *App) inspectorToggle(t theme.Tokens) {
-	btn := ui.ButtonBase().Key("inspector-toggle").Style(s.Width(24), s.Height(22), s.Radius(theme.RadiusChip), s.Gap(4), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("inspector"))
+	btn := ui.ButtonBase().Key("inspector-toggle").Style(s.MinWidth(24), s.Height(22), s.Padding(0, 4), s.Radius(theme.RadiusChip), s.Gap(4), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("inspector"))
 	if a.inspectorOpen {
 		btn.Style(s.Background(t.Secondary))
 	}
@@ -206,40 +195,6 @@ func (a *App) inspectorToggle(t theme.Tokens) {
 		}
 	})
 	btn.OnClick(a.toggleInspector)
-}
-
-// memoryToggle is the header's way into the drawer. It sits before the offline
-// warning because a warning pushes it aside when it matters.
-func (a *App) memoryToggle(t theme.Tokens) {
-	color := t.MutedFg
-	if a.drawer == drawerMemory {
-		color = t.Foreground
-	}
-	btn := ui.ButtonBase().Style(s.Width(22), s.Height(22)).Style(s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("memory"))
-	if a.drawer == drawerMemory {
-		btn.Style(s.Background(t.Secondary))
-	}
-	btn.Children(func() {
-		ui.Icon(icons.Database).Style(s.Width(12), s.Height(12)).Style(s.TextColor(color))
-	})
-	btn.OnClick(a.toggleMemory)
-}
-
-// changesToggle is the header's way into the changes drawer, next to memory
-// because both read the chat rather than act on it.
-func (a *App) changesToggle(t theme.Tokens) {
-	color := t.MutedFg
-	if a.drawer == drawerChanges {
-		color = t.Foreground
-	}
-	btn := ui.ButtonBase().Style(s.Width(22), s.Height(22)).Style(s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("changesTab"))
-	if a.drawer == drawerChanges {
-		btn.Style(s.Background(t.Secondary))
-	}
-	btn.Children(func() {
-		ui.Icon(icons.GitBranch).Style(s.Width(12), s.Height(12)).Style(s.TextColor(color))
-	})
-	btn.OnClick(a.toggleChanges)
 }
 
 // queueRows is how many waiting messages the strip spells out; past that it

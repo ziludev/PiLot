@@ -45,13 +45,13 @@ type image_RGBAProxy struct {
 
 func (i *image_RGBAProxy) at(x, y int) (uint32, uint32, uint32, uint32) { return i.pix(x, y) }
 
-// TestFoldedRailLightsOneRow: with the projects drawer open, only the rail
+// TestFoldedRailLightsOneRow: with the changes drawer open, only the rail
 // section is lit, not the drawer that sits beside it.
 func TestFoldedRailLightsOneRow(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
 	a.setRail(railChats)
-	a.openDrawer(drawerProjects)
+	a.openDrawer(drawerChanges)
 	a.toggleRailCollapsed()
 	tt := ui.NewTester(a.View, 900, 620)
 	frame(a, tt)

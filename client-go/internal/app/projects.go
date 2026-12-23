@@ -37,7 +37,6 @@ func (a *App) toggleProjects() {
 		a.invalidate()
 		return
 	}
-	a.closeDrawer(drawerProjects)
 	a.closeDrawer(drawerChanges)
 	a.closeDrawer(drawerMemory)
 	a.openModal(modalProjects)
@@ -177,7 +176,6 @@ func (a *App) applyProjectRemove(text string, bad bool) {
 // openProjectChat starts a chat in a project's worktree: the whole reason the
 // drawer lists them.
 func (a *App) openProjectChat(p protocol.Project) {
-	a.closeDrawer(drawerProjects)
 	a.closeModal(modalProjects)
 	a.newChatIn(p.ID)
 }
@@ -211,37 +209,6 @@ func (a *App) projectsDialog(t theme.Tokens) {
 			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
 			a.projectsFooter(t)
 		})
-	})
-}
-
-func (a *App) projectsView(t theme.Tokens) {
-	ui.Column().Style(s.Width(memWidth), s.Shrink(1), s.MinWidth(260), s.Height(s.Fill), s.Radius(theme.RadiusWindow), s.BorderWidth(1), s.BorderColor(t.Line), s.Background(t.Surface), s.Overflow(s.Clip)).
-		Children(func() {
-			a.projectsHeader(t)
-			ui.Box().Style(s.Width(memWidth), s.Height(1), s.Background(t.Line))
-			a.projectList(t)
-			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
-			a.projectsFooter(t)
-		})
-}
-
-func (a *App) projectsHeader(t theme.Tokens) {
-	// DragWindow: the drawer sits at the top too, so its header drags as well.
-	ui.Row().Style(s.Width(s.Fill), s.Height(48), s.Padding(0, 12), s.Align(s.Center), s.Gap(8)).
-		DragWindow().Children(func() {
-		ui.Text(i18n.T("projects")).Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1))
-		ui.Spacer()
-		reload := ui.ButtonBase().Style(s.Width(20), s.Height(20), s.Radius(theme.RadiusChip), s.Cursor(s.CursorPointer)).
-			Tooltip(i18n.T("refresh"))
-		reload.Children(func() {
-			ui.Icon(icons.Clock).Style(s.Width(11), s.Height(11)).Style(s.TextColor(t.MutedFg))
-		})
-		reload.OnClick(func() { a.loadProjects() })
-		close := ui.ButtonBase().Style(s.Width(20), s.Height(20), s.Radius(theme.RadiusChip), s.Cursor(s.CursorPointer))
-		close.Children(func() {
-			ui.Text("×").Style(s.FontSize(theme.TextTitle), s.TextColor(t.MutedFg))
-		})
-		close.OnClick(func() { a.closeDrawer(drawerProjects); a.invalidate() })
 	})
 }
 
