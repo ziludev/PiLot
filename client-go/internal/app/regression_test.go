@@ -64,7 +64,6 @@ func TestSelectConversationResetsPanelsAndIgnoresOldGen(t *testing.T) {
 	a := fixtureApp(t, false)
 	defer a.Close()
 	a.changes.files = []protocol.FileChange{{Path: "old.go"}}
-	a.changes.mr = protocol.MRStatus{Status: "open"}
 	a.changes.branch = "old"
 	oldGen := a.changes.gen
 	a.repoFiles.all = []string{"old.go"}
@@ -75,7 +74,7 @@ func TestSelectConversationResetsPanelsAndIgnoresOldGen(t *testing.T) {
 	a.mention.dismissedAtDraft = "old @"
 	a.selectConversation(12)
 
-	if a.changes.files != nil || a.changes.branch != "" || a.changes.mr.Status != "" {
+	if a.changes.files != nil || a.changes.branch != "" {
 		t.Fatalf("changes panel not reset: %+v", a.changes)
 	}
 	if a.repoFiles.all != nil || a.repoFiles.busy {
@@ -137,7 +136,7 @@ func TestMentionEscapeStaysClosedUntilDraftChangesAndSwitchClearsFiles(t *testin
 	}
 }
 
-func TestTextInputFocusedCoversDrawersAndMerge(t *testing.T) {
+func TestTextInputFocusedCoversDrawers(t *testing.T) {
 	a := fixtureApp(t, false)
 	defer a.Close()
 	check := func(name string, want bool) {
@@ -155,20 +154,7 @@ func TestTextInputFocusedCoversDrawersAndMerge(t *testing.T) {
 	a.drawer = drawerProjects
 	check("projects", true)
 	a.drawer = drawerChanges
-	a.changes.tab = tabMerge
-	check("merge", true)
-	a.changes.tab = ""
-	a.changes.mrDraftTitle = true
-	check("mrDraftTitle alone", false)
-	a.changes.mrDraftTitle = false
-	a.changes.branchNaming = true
-	check("branchNaming", true)
-	a.changes.branchNaming = false
-	a.changes.branchRenaming = true
-	check("branchRenaming", true)
-	a.changes.branchRenaming = false
-	a.changes.flowEdit = "main"
-	check("flowEdit", true)
+	check("changes", false)
 }
 
 func TestThreadRevDrainsIdleToRunningOnFirstFrame(t *testing.T) {

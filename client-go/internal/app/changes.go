@@ -48,78 +48,16 @@ type changesPanel struct {
 	busy   bool
 	failed string
 
-	// flow is where this project's work walks (提测 target, release target) and
-	// flowEdit is which of the two the footer's field is editing.
-	flow        protocol.Workflow
-	flowConv    int
-	flowProject string
-	flowBusy    bool
-	flowEdit    string
-	flowDraft   string
-
 	// countW is the 改动 column's width, and dragFrom is where a drag on its
 	// edge began: the header's handle writes here, the rows read it.
 	countW   float32
 	dragFrom float32
 
-	// tab is which half of the drawer is showing: the patch, or the branches.
-	// Both answer questions about the same worktree, and a 460-point drawer has
-	// room for one at a time.
-	tab string
-
-	// branches is the branch list behind the second tab: the checkout's refs,
-	// each measured from base, plus the two moves the drawer offers.
-	branches     []protocol.BranchRef
-	branchBase   string
-	branchCur    string
-	branchBusy   bool
-	branchFailed string
-	branchNaming bool
-	branchDraft  string
-	// branchConv is the chat the list was read for; a refresh for another chat
-	// must not land in this one's drawer.
-	branchConv int
-	// toast is the last write's outcome, shown once above the branch list.
-	toast string
-
-	// mr is the open request behind the third tab, read from GitLab through the
-	// bridge. mrConv is the chat it was read for, so a late answer for another
-	// chat cannot land in this drawer.
-	mr           protocol.MRStatus
-	mrConv       int
-	mrBusy       bool
-	mrFailed     string
-	mrTitle      string
-	mrDraftTitle bool
-	mrSquash     bool
-
-	// pipeline is the CI tab's last read, and the job log under it. ciConv is
-	// the chat it was read for, like mrConv.
-	pipeline    *protocol.Pipeline
-	ciConv      int
-	ciBusy      bool
-	ciFailed    string
-	ciWriteBusy bool
-	openJob     int
-	ciLog       string
-	ciLogCut    bool
-	ciLogBusy   bool
-	ciLogFailed string
-
-	// branchRenaming is the chat's own branch being named: an unpushed branch is
-	// renamed in place, one that exists is attached.
-	branchRenaming  bool
-	branchNameDraft string
-
-	branch string
-	// base and remote are what the write verbs would act on: where a merge
-	// lands, and whether there is anything to push to.
-	base       string
-	remoteKind string
-	workspace  string
-	files      []protocol.FileChange
-	patch      string
-	truncated  bool
+	branch    string
+	workspace string
+	files     []protocol.FileChange
+	patch     string
+	truncated bool
 
 	// openFile is the file whose patch fills the drawer, "" for the list.
 	openFile string
@@ -148,17 +86,12 @@ func (a *App) toggleChanges() {
 		// One right edge, one drawer.
 		a.closeDrawer(drawerMemory)
 		a.closeDrawer(drawerProjects)
-		a.closeDrawer(drawerTimeline)
 		a.refreshChanges()
-		if a.changes.tab == tabBranches {
-			a.refreshBranches()
-		}
 	}
 	a.invalidate()
 }
 
-// refreshChanges reads the worktree patch and, for a chat it has not seen yet,
-// the branch the write verbs act on.
+// refreshChanges reads the worktree patch of the open chat.
 func (a *App) refreshChanges() {
 	if a.active == 0 {
 		a.changesClear("")
@@ -176,15 +109,6 @@ func (a *App) refreshChanges() {
 		changes, err := a.api.Changes(ctx, conv)
 		a.post(changesEvent{convID: conv, gen: gen, changes: changes, err: err})
 	}()
-	if a.changes.gitConv != conv {
-		a.changes.gitConv = conv
-		go func() {
-			ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
-			defer cancel()
-			git, err := a.api.Git(ctx, conv, gitLimit)
-			a.post(gitEvent{convID: conv, git: git, err: err})
-		}()
-	}
 }
 
 // changesClear empties the drawer. The reason, when there is one, is shown in
@@ -227,26 +151,6 @@ func (a *App) applyChangesAt(convID int, gen uint64, changes *protocol.Changes, 
 	}
 }
 
-func (a *App) applyGit(convID int, git *protocol.Git, err error) {
-	if convID != a.active {
-		return
-	}
-	if err != nil {
-		// Let the next refresh ask again: the write verbs need the base, and a
-		// drawer opened while the bridge was down would otherwise stay base-less.
-		a.changes.gitConv = 0
-		if a.changes.failed == "" {
-			a.changes.failed = err.Error()
-		}
-		return
-	}
-	if git.Branch != "" {
-		a.changes.branch = git.Branch
-	}
-	a.changes.base = git.Base
-	a.changes.remoteKind = git.Remote.Kind
-}
-
 // resetChangesForConversation drops every async drawer result from the previous chat.
 func (a *App) resetChangesForConversation(convID int) {
 	a.changes.gen++
@@ -264,44 +168,8 @@ func (a *App) resetChangesForConversation(convID int) {
 	a.changes.textCut = false
 	a.changes.textBusy = false
 	a.changes.branch = ""
-	a.changes.base = ""
-	a.changes.remoteKind = ""
 	a.changes.workspace = ""
-	a.changes.branches = nil
-	a.changes.branchBase = ""
-	a.changes.branchCur = ""
-	a.changes.branchBusy = false
-	a.changes.branchFailed = ""
-	a.changes.branchNaming = false
-	a.changes.branchDraft = ""
-	a.changes.branchRenaming = false
-	a.changes.branchNameDraft = ""
-	a.changes.branchConv = 0
-	a.changes.toast = ""
-	a.changes.mr = protocol.MRStatus{}
-	a.changes.mrConv = 0
-	a.changes.mrBusy = false
-	a.changes.mrFailed = ""
-	a.changes.mrTitle = ""
-	a.changes.mrDraftTitle = false
-	a.changes.mrSquash = false
-	a.changes.pipeline = nil
-	a.changes.ciConv = 0
-	a.changes.ciBusy = false
-	a.changes.ciFailed = ""
-	a.changes.ciWriteBusy = false
-	a.changes.openJob = 0
-	a.changes.ciLog = ""
-	a.changes.ciLogCut = false
-	a.changes.ciLogBusy = false
-	a.changes.ciLogFailed = ""
 	a.changes.gitConv = 0
-	a.changes.flow = protocol.Workflow{}
-	a.changes.flowConv = 0
-	a.changes.flowProject = ""
-	a.changes.flowBusy = false
-	a.changes.flowEdit = ""
-	a.changes.flowDraft = ""
 }
 
 // openChangeFile shows one file's patch.
@@ -363,24 +231,11 @@ func (a *App) changesView(t theme.Tokens) {
 	ui.Column().Style(s.Width(changesWidth), s.Shrink(1), s.MinWidth(300), s.Height(s.Fill), s.Radius(theme.RadiusWindow), s.BorderWidth(1), s.BorderColor(t.Line), s.Background(t.Surface), s.Overflow(s.Clip)).
 		Children(func() {
 			a.changesHeader(t)
-			a.changesTabs(t)
 			ui.Box().Style(s.Width(changesWidth), s.Height(1), s.Background(t.Line))
 			if a.changes.failed != "" {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(12, 12)).Children(func() {
 					ui.Text(a.changes.failed).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Destructive), s.MaxLines(4))
 				})
-			}
-			if a.changes.tab == tabBranches {
-				a.branchesBody(t)
-				return
-			}
-			if a.changes.tab == tabMerge {
-				a.mergeBody(t)
-				return
-			}
-			if a.changes.tab == tabPipeline {
-				a.pipelineBody(t)
-				return
 			}
 			if a.changes.openFile != "" {
 				a.changesFileHead(t, a.changes.openFile)
@@ -391,7 +246,6 @@ func (a *App) changesView(t theme.Tokens) {
 				}
 			} else {
 				a.changesBody(t)
-				a.writeFooter(t)
 			}
 		})
 }
@@ -417,9 +271,6 @@ func (a *App) changesHeader(t theme.Tokens) {
 		})
 		refresh.OnClick(func() {
 			a.refreshChanges()
-			if a.changes.tab == tabBranches {
-				a.refreshBranches()
-			}
 		})
 		// The way out of the diff: the files themselves, in the editor the user
 		// already has open for everything else.

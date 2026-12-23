@@ -358,15 +358,6 @@ func (a *App) applyFrame(result *frameResult) {
 		return
 	}
 	wasLive := a.wsLive
-	wasRunning := a.running()
-	defer func() {
-		// A turn that just ended may have committed, pushed or merged, and the
-		// strip is derived from the repository: re-derive it rather than leave
-		// yesterday's answer sitting over today's branch.
-		if wasRunning && !a.running() {
-			a.loadStages(a.active)
-		}
-	}()
 	th := a.thread(result.convID)
 	a.wsLive = true
 	if !wasLive {

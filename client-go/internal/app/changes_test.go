@@ -78,7 +78,7 @@ func TestChangesDrawerListsThenShowsAPatch(t *testing.T) {
 	frame(a, tt)
 	// The counts are two columns now, not one summary string: added and
 	// removed are separate facts with a colour each.
-	for _, want := range []string{"改动", "文件", "提交", "app/right-panel", "app.go", "notes.md", "+3", "−1", "+2"} {
+	for _, want := range []string{"改动", "文件", "app/right-panel", "app.go", "notes.md", "+3", "−1", "+2"} {
 		if !tt.HasText(want) {
 			t.Fatalf("list missing %q; drew %v", want, tt.Texts())
 		}

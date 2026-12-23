@@ -133,14 +133,6 @@ func (a *App) sideNav(t theme.Tokens) {
 		// showing were both marked, and two lit rows say nothing about where you
 		// are. The drawer is its own cue; folded, the logo carries it.
 		a.sideRow(t, icons.Folder, i18n.T("projects"), 0, false, a.toggleProjects)
-		enabled := 0
-		for _, row := range a.ext.items {
-			if row.Enabled {
-				enabled++
-			}
-		}
-		a.sideRow(t, icons.PlugZap, i18n.T("extensions"), enabled,
-			a.rail == railExtensions, func() { a.setRail(railExtensions) })
 	})
 }
 
@@ -196,9 +188,6 @@ func (a *App) setRail(section railSection) {
 		return
 	}
 	a.rail = section
-	if section == railExtensions {
-		a.loadExtensions()
-	}
 	a.stamp++
 	a.invalidate()
 }
@@ -211,8 +200,6 @@ func (a *App) sideSearch(t theme.Tokens) {
 	switch a.rail {
 	case railTasks:
 		name = i18n.T("tasks")
-	case railExtensions:
-		name = i18n.T("extensions")
 	}
 	ui.Row().Style(s.Width(s.Fill), s.Height(32), s.Padding(0, 8, 8, 8), s.Align(s.Center), s.Gap(4)).Children(func() {
 		if a.railSearch {
@@ -313,10 +300,6 @@ func (a *App) railList(t theme.Tokens) {
 	// below the window (the footer's already spent 30 of it), so the list would
 	// think all its rows were on screen and refuse to scroll.
 	ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.Padding(0, 8, 12, 8), s.Gap(8)).Children(func() {
-		if a.rail == railExtensions {
-			a.extensionsBody(t)
-			return
-		}
 		if a.rail == railTasks {
 			a.taskFilterRow(t)
 			a.taskTableHead(t)

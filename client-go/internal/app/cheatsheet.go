@@ -21,13 +21,11 @@ type shortcut struct{ keys, label string }
 func (a *App) shortcuts() []shortcut {
 	return []shortcut{
 		{"⌘K", i18n.T("palette")},
-		{"⌘P", i18n.T("gotoFile")},
 		{"⌘F", i18n.T("find")},
 		{"⌘J", i18n.T("jumpToLatest")},
 		{"⌘\\", i18n.T("collapseRail")},
 		{"⌘⇧M", i18n.T("memory")},
 		{"⌘⇧C", i18n.T("changesTab")},
-		{"⌘⇧T", i18n.T("timeline")},
 		{"⇧⌘E", i18n.T("exportMarkdown")},
 		{"⌘⇧/", i18n.T("shortcuts")},
 	}

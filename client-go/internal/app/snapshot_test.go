@@ -557,29 +557,6 @@ func TestSnapshotCodeBlock(t *testing.T) {
 	writePNG(t, "/tmp/clientv2-codeblock.png", tt.Image())
 }
 
-// TestSnapshotTimeline draws the timeline open beside the chat: one heading per
-// day, the clock at the left edge, and a dot whose colour says who spoke.
-func TestSnapshotTimeline(t *testing.T) {
-	i18n.Set(i18n.ZH)
-	a := fixtureApp(t, false)
-	a.openDrawer(drawerTimeline)
-
-	tt := ui.NewTester(a.View, 1180, 820)
-	frame(a, tt)
-	for _, text := range []string{
-		i18n.T("timeline"),
-		i18n.T("tlUser"),
-		i18n.T("tlTool"),
-		i18n.T("tlError"),
-		"why is the sky blue?", // the message the first dot stands for
-	} {
-		if !tt.HasText(text) {
-			t.Fatalf("missing %q; drew %v", text, tt.Texts())
-		}
-	}
-	writePNG(t, "/tmp/clientv2-timeline.png", tt.Image())
-}
-
 // TestSnapshotTasksNarrowRail pins the task tab's filter row at the narrowest
 // rail: four segments sharing the width, none of them clipped by the edge.
 func TestSnapshotTasksNarrowRail(t *testing.T) {

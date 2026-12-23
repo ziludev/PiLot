@@ -59,7 +59,7 @@ func (a *App) shell(t theme.Tokens) {
 
 // drawersInRow draws the open drawer as a sibling of the conversation card.
 func (a *App) drawersInRow(t theme.Tokens) {
-	if !(a.drawer == drawerMemory) && !(a.drawer == drawerChanges) && !(a.drawer == drawerProjects) && !(a.drawer == drawerTimeline) {
+	if !(a.drawer == drawerMemory) && !(a.drawer == drawerChanges) && !(a.drawer == drawerProjects) {
 		return
 	}
 	ui.Row().Key("drawer-in-row").Style(s.Height(s.Fill)).Style(s.Of(ui.Animate(&ui.Transition{Animation: animCurve(220)}))).Children(func() {
@@ -77,10 +77,6 @@ func (a *App) drawersInRow(t theme.Tokens) {
 			a.drawerSlot(t)
 			a.projectsView(t)
 		}
-		if a.drawer == drawerTimeline {
-			a.drawerSlot(t)
-			a.timelineView(t)
-		}
 	})
 }
 
@@ -95,8 +91,6 @@ func (a *App) drawerOverlayView(t theme.Tokens) {
 		switch {
 		case (a.drawer == drawerChanges):
 			a.changesView(t)
-		case (a.drawer == drawerTimeline):
-			a.timelineView(t)
 		case (a.drawer == drawerMemory):
 			a.memoryView(t)
 		case (a.drawer == drawerProjects):
@@ -116,7 +110,6 @@ func (a *App) drawerSlot(t theme.Tokens) {
 func (a *App) paneView(t theme.Tokens) {
 	ui.Column().Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
 		a.paneHeader(t)
-		a.stageBar(t)
 		a.syncFind()
 		a.findBar(t)
 		a.region(a.threadRev, func() {
@@ -151,7 +144,6 @@ func (a *App) paneHeader(t theme.Tokens) {
 		a.usageChip(t)
 		a.memoryToggle(t)
 		a.changesToggle(t)
-		a.timelineToggle(t)
 		if !a.online {
 			ui.Icon(icons.AlertTriangle).Style(s.Width(11), s.Height(11)).Style(s.TextColor(t.Destructive))
 			ui.Text(i18n.T("loadFailed")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.MutedFg), s.MaxLines(1))
@@ -196,23 +188,6 @@ func (a *App) changesToggle(t theme.Tokens) {
 		ui.Icon(icons.GitBranch).Style(s.Width(12), s.Height(12)).Style(s.TextColor(color))
 	})
 	btn.OnClick(a.toggleChanges)
-}
-
-// timelineToggle is the header's way into the timeline, the third drawer that
-// reads a chat rather than acting on it.
-func (a *App) timelineToggle(t theme.Tokens) {
-	color := t.Ink3
-	if a.drawer == drawerTimeline {
-		color = t.Ink
-	}
-	btn := ui.ButtonBase().Style(s.Width(22), s.Height(22)).Style(s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("timeline"))
-	if a.drawer == drawerTimeline {
-		btn.Style(s.Background(t.Field))
-	}
-	btn.Children(func() {
-		ui.Icon(icons.Clock).Style(s.Width(12), s.Height(12)).Style(s.TextColor(color))
-	})
-	btn.OnClick(a.toggleTimeline)
 }
 
 // queueRows is how many waiting messages the strip spells out; past that it

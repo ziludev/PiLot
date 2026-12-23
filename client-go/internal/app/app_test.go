@@ -3,8 +3,21 @@ package app
 import (
 	"testing"
 
+	"github.com/egoist/mygo/ui"
+
 	"pilot/internal/protocol"
 )
+
+// frame announces what the test changed and draws it: mygo 1.0 builds a view
+// once, so the state a test sets has to ask for the build the frame then draws.
+func frame(a *App, tt *ui.Tester) {
+	// A menu is the engine's layer, not the view's: a build makes a new button
+	// and the menu it had opened goes with the old one.
+	if !a.menuOpenNow() {
+		a.forceBuild()
+	}
+	tt.Frame()
+}
 
 // TestOlderPageMergesWithoutDuplicates: the page read backwards joins the
 // entries already held, an overlapping id is kept once, and the bridge's word
@@ -33,12 +46,11 @@ func TestOlderPageMergesWithoutDuplicates(t *testing.T) {
 }
 
 // TestSelectConversationResetsPerChatPanels verifies that switching chats resets
-// all conversation-scoped panels (stages, changes, repoFiles, mention, memory)
+// all conversation-scoped panels (changes, repoFiles, mention, memory)
 // so stale state from the previous chat cannot leak into the newly selected one.
 func TestSelectConversationResetsPerChatPanels(t *testing.T) {
 	a := newApp(Config{})
 	a.active = 1
-	a.stageStrip = &protocol.Stages{}
 	a.mention.open = true
 	a.mention.query = "foo"
 	a.mention.index = 2
@@ -54,9 +66,6 @@ func TestSelectConversationResetsPerChatPanels(t *testing.T) {
 
 	a.resetConversationPanels(2)
 
-	if a.stageStrip != nil {
-		t.Fatalf("stageStrip not cleared on switch")
-	}
 	if a.mention.open || a.mention.query != "" || len(a.mention.hits) != 0 || a.mention.index != 0 || a.mention.dismissedAtDraft != "" {
 		t.Fatalf("mention state leaked across conversations: %+v", a.mention)
 	}

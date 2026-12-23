@@ -336,14 +336,13 @@ func (a *App) textInputFocused() bool {
 	if a.drawer == drawerProjects {
 		return true
 	}
-	return a.drawer == drawerChanges && (a.changes.branchNaming || a.changes.branchRenaming ||
-		a.changes.flowEdit != "" || a.changes.tab == tabMerge)
+	return false
 }
 
 func (a *App) modalOpen() bool {
 	switch {
 	case (a.modal == modalPalette), (a.modal == modalModelPick), (a.modal == modalCheatsheet), (a.modal == modalRename), (a.modal == modalNewChat),
-		(a.modal == modalSettings), (a.modal == modalTaskDetail), (a.modal == modalZoom), (a.modal == modalUsage), (a.modal == modalWrite):
+		(a.modal == modalSettings), (a.modal == modalTaskDetail), (a.modal == modalZoom), (a.modal == modalUsage):
 		return true
 	}
 	return false

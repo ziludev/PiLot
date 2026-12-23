@@ -67,7 +67,7 @@ test("every endpoint the go client calls is one the bridge serves", () => {
   // Sentinels: a regex that quietly stops matching would make every assertion below
   // pass on an empty set, which is the failure mode this whole file exists to avoid.
   assert.ok(routes.length >= 45, `read only ${routes.length} bridge routes: the scan is broken, not the contract`);
-  assert.ok(calls.length >= 35, `read only ${calls.length} client calls: the scan is broken, not the contract`);
+  assert.ok(calls.length >= 33, `read only ${calls.length} client calls: the scan is broken, not the contract`);
   const missing = calls.filter((call) => !serves(routes, call.path));
   assert.deepEqual(
     missing,

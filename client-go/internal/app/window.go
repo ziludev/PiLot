@@ -21,7 +21,6 @@ const (
 	modalTaskDetail
 	modalZoom
 	modalUsage
-	modalWrite
 )
 
 // drawerKind names the single right-hand drawer at a time.
@@ -32,7 +31,6 @@ const (
 	drawerChanges
 	drawerMemory
 	drawerProjects
-	drawerTimeline
 )
 
 func (a *App) modalIs(k modalKind) bool   { return a.modal == k }
@@ -118,8 +116,6 @@ func (a *App) drawerSpan() float32 {
 	switch {
 	case (a.drawer == drawerChanges):
 		return changesWidth + paneInset
-	case (a.drawer == drawerTimeline):
-		return timelineWidth + paneInset
 	case (a.drawer == drawerMemory):
 		return memWidth + paneInset
 	case (a.drawer == drawerProjects):

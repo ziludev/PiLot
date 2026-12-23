@@ -8,12 +8,19 @@ package app
 // place: the words carry on, and the chosen path lands where the @ was.
 
 import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"pilot/internal/i18n"
 	"pilot/internal/icons"
 	"pilot/internal/theme"
 )
@@ -242,4 +249,168 @@ func dirOf(path string) string {
 		return path[:i]
 	}
 	return ""
+}
+
+// repoFileMax is how many paths a walk is allowed to collect when git cannot
+// answer. A checkout that is not a repository still has the files the reader
+// means, but an accidental crawl of a home directory must stop somewhere.
+const repoFileMax = 4000
+
+// repoFiles is the checkout's file list, and where it came from. It is factored
+// for both the @ popover and the changes drawer.
+type repoFiles struct {
+	seq    int
+	gen    uint64
+	convID int
+	root   string
+	all    []string
+	busy   bool
+	err    string
+}
+
+// loadRepoFiles asks for the checkout's files on a goroutine: worktreePath may
+// have to read the bridge first, and that read must not hold up the frame.
+func (a *App) loadRepoFiles() {
+	a.repoFiles.busy = true
+	a.repoFiles.seq++
+	seq := a.repoFiles.seq
+	convID := a.active
+	a.repoFiles.convID = convID
+	a.repoFiles.gen++
+	cached := ""
+	if a.changes.conv == convID {
+		cached = strings.TrimSpace(a.changes.workspace)
+	}
+	go func() {
+		root, files, err := a.readRepoFilesFor(convID, cached)
+		a.post(repoFilesEvent{convID: convID, seq: seq, files: files, root: root, err: err})
+	}()
+}
+
+// applyRepoFiles takes the list that came back, unless a newer opening has
+// already asked for another one.
+func (a *App) applyRepoFiles(convID, seq int, root string, files []string, err error) {
+	if convID != a.active || convID != a.repoFiles.convID || seq != a.repoFiles.seq {
+		return
+	}
+	a.repoFiles.busy = false
+	if err != nil {
+		a.repoFiles.err = err.Error()
+		a.repoFiles.all = nil
+		a.invalidate()
+		return
+	}
+	a.repoFiles.root = root
+	a.repoFiles.all = files
+	a.repoFiles.err = ""
+	a.invalidate()
+}
+
+// resetRepoFilesForConversation invalidates in-flight reads and clears the old chat's list.
+func (a *App) resetRepoFilesForConversation(convID int) {
+	a.repoFiles.gen++
+	a.repoFiles.seq++
+	a.repoFiles.convID = convID
+	a.repoFiles.root = ""
+	a.repoFiles.all = nil
+	a.repoFiles.busy = false
+	a.repoFiles.err = ""
+}
+
+// readRepoFilesFor resolves one conversation's checkout without touching App state from a worker goroutine.
+func (a *App) readRepoFilesFor(convID int, cached string) (string, []string, error) {
+	if convID == 0 {
+		return "", nil, errNoChat
+	}
+	if cached != "" {
+		files, err := repoFilesAt(cached)
+		return cached, files, err
+	}
+	ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
+	defer cancel()
+	changes, err := a.api.Changes(ctx, convID)
+	if err != nil {
+		return "", nil, err
+	}
+	root := strings.TrimSpace(changes.Workspace)
+	if root == "" {
+		if changes.Error != "" {
+			return "", nil, errors.New(changes.Error)
+		}
+		return "", nil, errors.New("this chat has no checkout yet")
+	}
+	files, err := repoFilesAt(root)
+	return root, files, err
+}
+
+// repoFilesAt lists one checkout, without going through the bridge: the answer
+// depends only on what is on disk, which is also what makes it testable.
+func repoFilesAt(root string) ([]string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "git", "-C", root, "ls-files", "-z",
+		"--cached", "--others", "--exclude-standard").Output()
+	if err != nil {
+		return walkFiles(root), nil
+	}
+	parts := strings.Split(string(out), "\x00")
+	files := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if part = strings.TrimSpace(part); part != "" {
+			files = append(files, part)
+		}
+	}
+	if len(files) == 0 {
+		return nil, errors.New(i18n.T("filesEmpty"))
+	}
+	sort.Strings(files)
+	return files, nil
+}
+
+// walkFiles is the fallback list: every file under root, minus the trees that
+// are never what an instruction is about.
+func walkFiles(root string) []string {
+	files := make([]string, 0, 256)
+	var walk func(dir, rel string, depth int)
+	walk = func(dir, rel string, depth int) {
+		if len(files) >= repoFileMax || depth > 8 {
+			return
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			return
+		}
+		for _, entry := range entries {
+			name := entry.Name()
+			if strings.HasPrefix(name, ".") || skipTree(name) {
+				continue
+			}
+			child := filepath.Join(dir, name)
+			relChild := name
+			if rel != "" {
+				relChild = rel + "/" + name
+			}
+			if entry.IsDir() {
+				walk(child, relChild, depth+1)
+				continue
+			}
+			files = append(files, relChild)
+			if len(files) >= repoFileMax {
+				return
+			}
+		}
+	}
+	walk(root, "", 0)
+	return files
+}
+
+// skipTree names the directories a walk never enters: dependencies, build
+// output, the window's own worktrees.
+func skipTree(name string) bool {
+	switch name {
+	case "node_modules", "dist", "build", "target", "vendor", "__pycache__",
+		".next", ".venv", "Pods", "DerivedData":
+		return true
+	}
+	return false
 }

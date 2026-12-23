@@ -98,7 +98,7 @@ func settle(t *testing.T, a *App, cond func() bool) {
 		select {
 		case ev := <-a.inbox:
 			switch ev.(type) {
-			case projectsEvent, projectAddEvent, projectRemoveEvent, writeEvent:
+			case projectsEvent, projectAddEvent, projectRemoveEvent:
 				ev.apply(a)
 			}
 		case <-time.After(10 * time.Millisecond):

@@ -130,8 +130,6 @@ type App struct {
 	// prefs is what the window keeps between launches: language and theme, which
 	// have no dialog of their own.
 	prefs prefs
-	// tl is the timeline drawer and the events it last derived.
-	tl timelineState
 	// notes is what the last snapshot said about the chats nobody is looking at.
 	// It only exists to tell a finished turn from one that finished long ago.
 	notes notifier
@@ -169,8 +167,6 @@ type App struct {
 
 	rail   railSection
 	filter string
-	// ext is the extensions list the rail shows in place of the chat rows.
-	ext extPanel
 	// taskFilter narrows the task tab to one state; empty means all three.
 	taskFilter string
 	now        time.Time
@@ -192,7 +188,7 @@ type App struct {
 	// palette is the ⌘K field: find a chat, or name an action.
 	palette paletteState
 
-	// repoFiles is what ⌘P lists: the checkout's paths, fetched when it opens.
+	// repoFiles is the checkout's paths, fetched for @ mentions.
 	repoFiles repoFiles
 	// mention is the @ popover in the composer.
 	mention mentionState
@@ -221,20 +217,11 @@ type App struct {
 	// last four months cost.
 	detail taskDetailPanel
 	usage  usagePanel
-	// write is the commit / push / merge the drawer offers and what the last
-	// one answered.
-	write writePanel
 	// projects is the drawer of repositories a chat can live in.
 	projects projectsPanel
 	// newChatPanel is the dialog that picks a project and a branch before a chat
 	// starts: the branch name is what ties one requirement across projects.
 	newChatPanel newChatState
-	// stageStrip is the pipeline strip for the open chat: derived by the bridge
-	// from git and GitLab, drawn here and never decided here.
-	stageStrip *protocol.Stages
-	// stageOpen unfolds the whole pipeline. Folded is the default: the strip
-	// answers "what now", and three of its four steps are not that.
-	stageOpen bool
 }
 
 type viewModel struct {
@@ -557,7 +544,6 @@ func (a *App) selectConversation(convID int) {
 	a.draft, a.draftImage = a.prefs.draftAt(convID), nil
 	savePrefs(a.prefs)
 	a.resetConversationPanels(convID)
-	a.loadStages(convID)
 	a.histIndex = len(a.history)
 	a.vm.followEnd = true
 	a.focusComposer = true
@@ -578,7 +564,6 @@ func (a *App) selectConversation(convID int) {
 // resetConversationPanels clears every panel whose state is scoped to a single
 // conversation so switching chats cannot leak stale UI or in-flight reads.
 func (a *App) resetConversationPanels(convID int) {
-	a.stageStrip = nil
 	a.resetChangesForConversation(convID)
 	a.resetRepoFilesForConversation(convID)
 	a.mention.reset()
@@ -676,7 +661,6 @@ func (a *App) View() {
 		// ⌘K is the way in: the window has more verbs than fit on a rail, and a
 		// reader who knows the name of a chat should not have to hunt for it.
 		ui.Shortcut(ui.Super, ui.KeyK, a.openPalette)
-		ui.Shortcut(ui.Super, ui.KeyP, a.openFiles)
 		ui.Shortcut(ui.Super|ui.Shift, ui.KeyE, a.exportMarkdown)
 		ui.Shortcut(ui.Super, ui.KeyJ, a.scrollToLatest)
 		ui.Shortcut(ui.Super, ui.KeyF, a.ToggleFind)
@@ -684,7 +668,6 @@ func (a *App) View() {
 		// accident: the drawers are places to go, not characters.
 		ui.Shortcut(ui.Super|ui.Shift, ui.KeyM, a.toggleMemory)
 		ui.Shortcut(ui.Super|ui.Shift, ui.KeyC, a.toggleChanges)
-		ui.Shortcut(ui.Super|ui.Shift, ui.KeyT, a.toggleTimeline)
 		ui.Shortcut(ui.Super, ui.KeyBackslash, a.toggleRailCollapsed)
 		ui.Shortcut(ui.Super|ui.Shift, ui.KeySlash, a.toggleCheatsheet)
 		a.shell(t)
@@ -701,7 +684,6 @@ func (a *App) View() {
 			a.taskDetailDialog(t)
 			a.zoomDialog(t)
 			a.usageDialog(t)
-			a.writeDialog(t)
 		})
 	})
 }

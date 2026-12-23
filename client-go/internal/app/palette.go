@@ -25,8 +25,7 @@ const paletteMaxRows = 14
 // arrives while the palette is open is findable at once.
 type paletteState struct {
 
-	// mode is which list is showing: the window's verbs and chats (⌘K), or the
-	// checkout's files (⌘P). The two share the field, the keys and the ranker.
+	// mode is which list is showing: the window's verbs and chats (⌘K).
 	mode  paletteMode
 	query string
 	// index is the row the reader is standing on. It is clamped on every draw,
@@ -39,7 +38,6 @@ type paletteMode int
 
 const (
 	paletteCommands paletteMode = iota
-	paletteFiles
 )
 
 // openPalette arms the palette with an empty query. Every opening starts fresh:
@@ -81,9 +79,6 @@ type paletteRow struct {
 // they answer the query. With no query the verbs keep their order and the most
 // recent chats follow, which is what an empty palette should be.
 func (a *App) paletteRows() []paletteRow {
-	if a.palette.mode == paletteFiles {
-		return a.repoFileRows()
-	}
 	query := strings.TrimSpace(a.palette.query)
 	rows := make([]paletteRow, 0, 24)
 	add := func(row paletteRow) {
@@ -116,9 +111,7 @@ func (a *App) paletteVerbs() []paletteRow {
 		{label: i18n.T("findMenu"), alias: i18n.Alt("findMenu"), hint: "⌘F", slug: "verb.find", run: a.ToggleFind},
 		{label: i18n.T("exportMarkdown"), alias: i18n.Alt("exportMarkdown"), hint: "⇧⌘E", slug: "verb.export", run: a.exportMarkdown},
 		{label: i18n.T("shortcuts"), alias: i18n.Alt("shortcuts"), hint: "⌘⇧/", slug: "verb.shortcuts", run: a.toggleCheatsheet},
-		{label: i18n.T("exportHTML"), alias: i18n.Alt("exportHTML"), slug: "verb.html", run: a.exportHTML},
 		{label: i18n.T("railGroupVerb"), alias: i18n.Alt("railGroupVerb"), slug: "verb.group", run: a.toggleRailGroup},
-		{label: i18n.T("gotoFile"), alias: i18n.Alt("gotoFile"), hint: "⌘P", slug: "verb.file", run: a.openFiles},
 		{label: i18n.T("jumpLatest"), alias: i18n.Alt("jumpLatest"), hint: "⌘J", slug: "verb.latest", run: a.scrollToLatest},
 		{label: i18n.T("changesTab"), alias: i18n.Alt("changesTab"), slug: "verb.changes", run: a.toggleChanges},
 		{label: i18n.T("memory"), alias: i18n.Alt("memory"), slug: "verb.memory", run: a.toggleMemory},
@@ -216,9 +209,6 @@ func (a *App) paletteDialog(t theme.Tokens) {
 		ui.Column().Key("palette-panel").Style(style.Width(480), style.Gap(8), style.Padding(12), style.Radius(theme.RadiusWindow), style.Background(t.Surface), style.BorderWidth(1), style.BorderColor(t.Line), style.Shadow(style.BoxShadow{X: 0, Y: 12, Blur: 40, Spread: 0, Color: style.RGBA(0, 0, 0, 0.22)})).Style(dialogTransition(150)).
 			Children(func() {
 				placeholder := i18n.T("palettePlaceholder")
-				if a.palette.mode == paletteFiles {
-					placeholder = i18n.T("filesPlaceholder")
-				}
 				// The field is sunk into the panel the way the model search is,
 				// with the icon that says what the box does.
 				ui.Row().Style(style.Width(style.Fill), style.Height(36), style.Radius(theme.RadiusControl), style.Padding(0, 12), style.Gap(8), style.Background(t.Field), style.BorderWidth(1), style.BorderColor(t.LineSoft), style.Align(style.Center)).Children(func() {
@@ -248,9 +238,6 @@ func (a *App) paletteDialog(t theme.Tokens) {
 
 				if len(rows) == 0 {
 					empty := i18n.T("paletteEmpty")
-					if a.palette.mode == paletteFiles {
-						empty = a.filesEmptyLabel()
-					}
 					ui.Text(empty).
 						Style(style.Padding(12, 4), style.FontSize(theme.TextSmall), style.TextColor(t.Ink3))
 					return
@@ -287,9 +274,6 @@ func (a *App) paletteDialog(t theme.Tokens) {
 				}
 
 				hint := i18n.T("paletteHint")
-				if a.palette.mode == paletteFiles {
-					hint = a.filesHintText()
-				}
 				ui.Text(hint).
 					Style(style.Padding(8, 4, 0, 4), style.FontSize(theme.TextMicro), style.TextColor(t.Ink3))
 			})

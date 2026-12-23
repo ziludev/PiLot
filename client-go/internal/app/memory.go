@@ -83,7 +83,6 @@ func (a *App) toggleMemory() {
 		// One right edge, one drawer.
 		a.closeDrawer(drawerChanges)
 		a.closeDrawer(drawerProjects)
-		a.closeDrawer(drawerTimeline)
 		a.mem.saved = ""
 		a.loadMemory()
 	}

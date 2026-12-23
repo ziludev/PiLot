@@ -171,31 +171,6 @@ type changesEvent struct {
 
 func (e changesEvent) apply(a *App) { a.applyChangesAt(e.convID, e.gen, e.changes, e.err) }
 
-type gitEvent struct {
-	convID int
-	git    *protocol.Git
-	err    error
-}
-
-func (e gitEvent) apply(a *App) { a.applyGit(e.convID, e.git, e.err) }
-
-type branchesEvent struct {
-	convID   int
-	branches *protocol.Branches
-	err      error
-}
-
-func (e branchesEvent) apply(a *App) { a.applyBranches(e.convID, e.branches, e.err) }
-
-type branchWriteEvent struct {
-	convID    int
-	notice    string
-	branchOut *api.BranchResult
-	err       error
-}
-
-func (e branchWriteEvent) apply(a *App) { a.applyBranchWrite(e.convID, e.notice, e.branchOut, e.err) }
-
 type taskDetailEvent struct {
 	taskID int
 	seq    int
@@ -261,15 +236,6 @@ type fileEvent struct {
 
 func (e fileEvent) apply(a *App) { a.applyFileText(e.convID, e.path, e.content, e.truncated, e.err) }
 
-type writeEvent struct {
-	convID int
-	kind   writeKind
-	text   string
-	bad    bool
-}
-
-func (e writeEvent) apply(a *App) { a.applyWrite(e.convID, e.kind, e.text, e.bad) }
-
 type repoFilesEvent struct {
 	convID int
 	seq    int
@@ -288,116 +254,12 @@ type projectsEvent struct {
 
 func (e projectsEvent) apply(a *App) { a.applyProjects(e.seq, e.projects, e.err) }
 
-type straysEvent struct {
-	seq       int
-	project   string
-	worktrees []protocol.Worktree
-	err       error
-}
-
-func (e straysEvent) apply(a *App) { a.applyStrays(e.seq, e.project, e.worktrees, e.err) }
-
-type adoptEvent struct {
-	path   string
-	convID int
-	err    error
-}
-
-func (e adoptEvent) apply(a *App) { a.applyAdopt(e.path, e.convID, e.err) }
-
-type extensionsEvent struct {
-	seq        int
-	convID     int
-	extensions []protocol.Extension
-	err        error
-}
-
-func (e extensionsEvent) apply(a *App) { a.applyExtensions(e.seq, e.convID, e.extensions, e.err) }
-
-type extToggleEvent struct {
-	convID     int
-	name       string
-	extensions []protocol.Extension
-	err        error
-}
-
-func (e extToggleEvent) apply(a *App) { a.applyExtToggle(e.convID, e.name, e.extensions, e.err) }
-
-type workflowEvent struct {
-	convID   int
-	workflow *protocol.Workflow
-	err      error
-}
-
-func (e workflowEvent) apply(a *App) { a.applyWorkflow(e.convID, e.workflow, e.err) }
-
-type workflowSetEvent struct {
-	project  string
-	workflow *protocol.Workflow
-	err      error
-}
-
-func (e workflowSetEvent) apply(a *App) { a.applyWorkflowSet(e.project, e.workflow, e.err) }
-
-type mergeEvent struct {
-	convID int
-	merge  *protocol.MRStatus
-	err    error
-}
-
-func (e mergeEvent) apply(a *App) { a.applyMerge(e.convID, e.merge, e.err) }
-
-type mergeWriteEvent struct {
-	convID     int
-	mergeWrite *protocol.MRWrite
-	err        error
-}
-
-func (e mergeWriteEvent) apply(a *App) { a.applyMergeWrite(e.convID, e.mergeWrite, e.err) }
-
-type pipelineEvent struct {
-	convID   int
-	pipeline *protocol.Pipeline
-	err      error
-}
-
-func (e pipelineEvent) apply(a *App) { a.applyPipeline(e.convID, e.pipeline, e.err) }
-
-type jobLogEvent struct {
-	jobID int
-	text  string
-	cut   bool
-	tail  string
-}
-
-func (e jobLogEvent) apply(a *App) { a.applyJobLog(e.jobID, e.text, e.cut, e.tail) }
-
-type pipelineWriteEvent struct{ text string }
-
-func (e pipelineWriteEvent) apply(a *App) { a.applyPipelineWrite(e.text) }
-
-type branchNameEvent struct {
-	convID     int
-	branchName *protocol.BranchName
-	err        error
-}
-
-func (e branchNameEvent) apply(a *App) { a.applyBranchName(e.convID, e.branchName, e.err) }
-
 type newChatEvent struct {
 	convID int
 	err    error
 }
 
 func (e newChatEvent) apply(a *App) { a.applyNewChat(e.convID, e.err) }
-
-type stagesEvent struct {
-	convID int
-	stages *protocol.Stages
-	err    error
-}
-
-func (e stagesEvent) apply(a *App) { a.applyStages(e.convID, e.stages, e.err) }
 
 type projectAddEvent struct {
 	path string

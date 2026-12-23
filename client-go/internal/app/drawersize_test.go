@@ -90,7 +90,7 @@ func TestDrawerFloatsWhenTheWindowCannotGrow(t *testing.T) {
 	workArea = func(mygo.Rectangle) float32 { return 1204 }
 	defer func() { callerWindow = restore; workArea = restoreArea }()
 
-	a, _ := branchFixture(t)
+	a := changesFixture(t)
 	a.closeDrawer(drawerChanges)
 	a.toggleChanges()
 	a.fitWindowToDrawer()

@@ -327,26 +327,6 @@ func TestChangesAsksForTheChatsWorktree(t *testing.T) {
 	}
 }
 
-func TestGitReadsTheCommitsAndTheCompareURL(t *testing.T) {
-	var got capture
-	client := serve(t, `{"branch":"app/x","base":"main","compareUrl":"https://h/c",`+
-		`"commits":[{"hash":"abc1234","short":"abc1234","subject":"app: one","files":2,"added":5,"removed":1}],`+
-		`"remote":{"kind":"github","webUrl":"https://h"}}`, &got)
-	git, err := client.Git(context.Background(), 7, 20)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got.path != "/api/git?conversationId=7&limit=20" {
-		t.Fatalf("path %s", got.path)
-	}
-	if len(git.Commits) != 1 || git.Commits[0].Subject != "app: one" {
-		t.Fatalf("commits %+v", git.Commits)
-	}
-	if git.CompareURL != "https://h/c" || git.Base != "main" {
-		t.Fatalf("git %+v", git)
-	}
-}
-
 func TestTaskReadsOneDetail(t *testing.T) {
 	var got capture
 	client := serve(t, `{"id":7,"kind":"agent.run","conversationId":2,"owner":3,"background":true,`+

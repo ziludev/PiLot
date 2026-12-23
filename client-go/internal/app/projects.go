@@ -29,16 +29,6 @@ type projectsPanel struct {
 	busyID string
 	result string
 	bad    bool
-
-	// strays are the checkouts the project's sessions left behind: work no chat
-	// is showing, one button away from being adopted by a new one.
-	strays     []protocol.Worktree
-	straysFor  string
-	straysSeq  int
-	straysBusy bool
-	straysFail string
-	// adopting is the directory whose adopt is in flight.
-	adopting string
 }
 
 func (a *App) toggleProjects() {
@@ -52,9 +42,7 @@ func (a *App) toggleProjects() {
 	// of detail.
 	a.closeDrawer(drawerChanges)
 	a.closeDrawer(drawerMemory)
-	a.closeDrawer(drawerTimeline)
 	a.loadProjects()
-	a.loadStrays()
 	a.invalidate()
 }
 
@@ -118,7 +106,7 @@ func (a *App) applyProjectAdd(path, text string, bad bool) {
 
 func projectAdded(out protocol.ProjectOpen, path string, err error) (string, bool) {
 	if err != nil {
-		return failed(err), true
+		return i18n.T("projectAddFailed") + " · " + err.Error(), true
 	}
 	switch out.Status {
 	case "added":
@@ -138,7 +126,7 @@ func projectAdded(out protocol.ProjectOpen, path string, err error) (string, boo
 	case "missing":
 		return i18n.TF("projectMissing", map[string]any{"path": path}), true
 	}
-	return failedString(i18n.T("projectAddFailed")), true
+	return i18n.T("projectAddFailed"), true
 }
 
 // removeProject forgets a project. The chats in it move to the built-in
@@ -161,7 +149,7 @@ func (a *App) removeProject(p protocol.Project) {
 
 func projectRemoved(p protocol.Project, out protocol.ProjectRemoved, err error) (string, bool) {
 	if err != nil {
-		return failed(err), true
+		return i18n.T("projectAddFailed") + " · " + err.Error(), true
 	}
 	switch out.Status {
 	case "removed":
@@ -198,7 +186,6 @@ func (a *App) projectsView(t theme.Tokens) {
 			ui.Box().Style(s.Width(memWidth), s.Height(1), s.Background(t.Line))
 			a.projectList(t)
 			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
-			a.straysSection(t)
 			a.projectsFooter(t)
 		})
 }

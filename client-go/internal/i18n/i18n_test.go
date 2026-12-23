@@ -53,7 +53,10 @@ import (
 // into what it was asked and what it watches.
 // One key over the last ceiling: "branchNameBase", the branch a checkout
 // cannot take because the main worktree holds it.
-const maxKeys = 410
+// Phase 1 trimmed the desktop UI to the kernel console: the removed GitLab/MR/
+// pipeline/stage/extension/timeline/file-picker drawers took their strings with
+// them, and the ceiling dropped from 410 to 263.
+const maxKeys = 263
 
 func TestDictionariesMatch(t *testing.T) {
 	keys := Keys()
