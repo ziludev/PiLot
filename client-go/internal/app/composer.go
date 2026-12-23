@@ -28,6 +28,16 @@ func (a *App) composerArea(t theme.Tokens) {
 					a.approvalCard(t, a.pending[0], len(a.pending)-1)
 					return
 				}
+				if th := a.threads[a.active]; th != nil {
+					if len(th.pendingPages) > 0 {
+						a.pendingPageCard(t, th.pendingPages[0])
+						return
+					}
+					if th.pendingClarify != nil && strings.TrimSpace(th.pendingClarify.Question) != "" {
+						a.clarifyCard(t, th.pendingClarify)
+						return
+					}
+				}
 				a.composerCard(t)
 			})
 		})

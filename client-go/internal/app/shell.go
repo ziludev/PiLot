@@ -209,6 +209,7 @@ func (a *App) statusStrip(t theme.Tokens) {
 				ui.Text(i18n.TF("runElapsed", map[string]any{"t": shortDuration(elapsed)})).
 					Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg))
 			})
+			a.activeToolRows(t)
 		}
 		for index, item := range inbox {
 			if index == queueRows {

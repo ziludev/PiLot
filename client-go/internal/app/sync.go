@@ -13,15 +13,17 @@ import (
 )
 
 type snapshotResult struct {
-	state     *protocol.State
-	tasks     []protocol.Task
-	pending   []protocol.PendingApproval
-	queued    map[int]int
-	running   map[int]bool
-	ok        bool
-	tasksOK   bool
-	pendingOK bool
-	err       error
+	state       *protocol.State
+	tasks       []protocol.Task
+	pending     []protocol.PendingApproval
+	activeTools []protocol.ActiveTool
+	queued      map[int]int
+	running     map[int]bool
+	ok          bool
+	tasksOK     bool
+	pendingOK   bool
+	toolsOK     bool
+	err         error
 }
 
 type pageResult struct {
@@ -29,11 +31,13 @@ type pageResult struct {
 	entries []protocol.Entry
 	// model and thinking belong to the chat, not the window: the picker in the
 	// composer draws them, and this page is where the bridge states them.
-	model    *protocol.ModelRef
-	thinking string
-	usage    *protocol.Usage
-	hasMore  bool
-	err      error
+	model          *protocol.ModelRef
+	thinking       string
+	usage          *protocol.Usage
+	hasMore        bool
+	pendingClarify *protocol.PendingClarify
+	pendingPages   []protocol.PendingPage
+	err            error
 }
 
 type frameResult struct {
@@ -93,7 +97,7 @@ func (a *App) requestRefresh() {
 		defer cancel()
 		result := &snapshotResult{}
 		var wg sync.WaitGroup
-		wg.Add(4)
+		wg.Add(5)
 		go func() {
 			defer wg.Done()
 			state, err := a.api.State(ctx)
@@ -102,6 +106,13 @@ func (a *App) requestRefresh() {
 				return
 			}
 			result.state, result.ok = state, true
+		}()
+		go func() {
+			defer wg.Done()
+			tools, err := a.api.ActiveTools(ctx)
+			if err == nil {
+				result.activeTools, result.toolsOK = tools, true
+			}
 		}()
 		go func() {
 			defer wg.Done()
@@ -237,6 +248,8 @@ func (a *App) loadThread(convID int) {
 			result.thinking = conversation.ThinkingLevel
 			result.usage = conversation.Usage
 			result.hasMore = conversation.HasMore
+			result.pendingClarify = conversation.PendingClarify
+			result.pendingPages = conversation.PendingPages
 		}
 		a.post(threadEvent{page: result})
 	}()
@@ -280,6 +293,10 @@ func (a *App) applySnapshot(result *snapshotResult) {
 	}
 	if result.pendingOK {
 		a.pending = result.pending
+		a.stamp++
+	}
+	if result.toolsOK {
+		a.activeTools = result.activeTools
 		a.stamp++
 	}
 	if result.queued != nil {
@@ -333,6 +350,19 @@ func (a *App) applyPage(result *pageResult) {
 	th.model = result.model
 	th.thinking = result.thinking
 	th.usage = result.usage
+	th.pendingClarify = result.pendingClarify
+	th.pendingPages = result.pendingPages
+	// A one-time page's value belongs to that page only: keep it in memory and
+	// drop it as soon as the page is gone or replaced.
+	if len(th.pendingPages) > 0 {
+		if th.pendingPages[0].Token != a.secretToken {
+			a.secretInput = ""
+			a.secretToken = th.pendingPages[0].Token
+		}
+	} else if a.secretToken != "" {
+		a.secretInput = ""
+		a.secretToken = ""
+	}
 	// Merge rather than replace: a reload after reconnect must not drop older pages
 	// the reader already loaded.
 	for _, entry := range result.entries {

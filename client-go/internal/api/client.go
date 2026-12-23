@@ -467,17 +467,18 @@ type TaskDetail struct {
 	// The task that owns this one — a task id, or null for work nobody owns. Read as a
 	// number: the bridge sends what the harness records, and a string here failed the whole
 	// detail with "cannot unmarshal number into Go struct field TaskDetail.owner".
-	Owner          *int            `json:"owner"`
-	Background     bool            `json:"background"`
-	AbortRequested bool            `json:"abortRequested"`
-	Status         string          `json:"status"`
-	Phase          string          `json:"phase"`
-	Until          int64           `json:"until"`
-	Title          string          `json:"title"`
-	Input          json.RawMessage `json:"input"`
-	Outcome        json.RawMessage `json:"outcome"`
-	SubAgents      []TaskSubAgent  `json:"subAgents"`
-	StartedAt      int64           `json:"startedAt"`
+	Owner          *int                  `json:"owner"`
+	Background     bool                  `json:"background"`
+	AbortRequested bool                  `json:"abortRequested"`
+	Status         string                `json:"status"`
+	Phase          string                `json:"phase"`
+	Until          int64                 `json:"until"`
+	Title          string                `json:"title"`
+	Input          json.RawMessage       `json:"input"`
+	Outcome        json.RawMessage       `json:"outcome"`
+	SubAgents      []TaskSubAgent        `json:"subAgents"`
+	ActiveTools    []protocol.ActiveTool `json:"activeTools"`
+	StartedAt      int64                 `json:"startedAt"`
 }
 
 // TaskSubAgent is one child a task spawned, which is where a running task's
@@ -544,6 +545,48 @@ func (c *Client) CancelTask(ctx context.Context, id int) error {
 	return c.post(ctx, "/api/task/cancel", struct {
 		ID int `json:"id"`
 	}{ID: id}, nil)
+}
+
+// ActiveTools lists the toolbox calls still running on the bridge.
+func (c *Client) ActiveTools(ctx context.Context) ([]protocol.ActiveTool, error) {
+	var out struct {
+		Tools []protocol.ActiveTool `json:"tools"`
+	}
+	if err := c.get(ctx, "/api/tools/active", &out); err != nil {
+		return nil, err
+	}
+	return out.Tools, nil
+}
+
+// InterruptTool cancels one running tool call without aborting the whole turn.
+func (c *Client) InterruptTool(ctx context.Context, callID string) error {
+	return c.post(ctx, "/api/task/interrupt-tool", struct {
+		CallID string `json:"callId"`
+	}{CallID: callID}, nil)
+}
+
+// SubmitSecret answers a one-time secure input page. The value goes only in the
+// form body; it is never logged or kept in client state after the call.
+func (c *Client) SubmitSecret(ctx context.Context, token, value string) error {
+	form := url.Values{"value": {value}}.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/p/"+url.PathEscape(token), strings.NewReader(form))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("content-type", "application/x-www-form-urlencoded")
+	if c.token != "" {
+		req.Header.Set("authorization", "Bearer "+c.token)
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return &StatusError{Method: http.MethodPost, Path: "/p", Code: resp.StatusCode, Status: statusText(resp)}
+	}
+	_, err = io.Copy(io.Discard, resp.Body)
+	return err
 }
 
 // RescheduleTask moves a routine to a new schedule. A sleeping task's deadline

@@ -381,6 +381,7 @@ func (a *App) taskDetailDialog(t theme.Tokens) {
 						// four hundred lines of JSON, and the stages pushed under it were only
 						// reachable by scrolling past the one thing nobody opens this for.
 						a.taskAsked(t, task)
+						a.taskActiveTools(t, task)
 						a.taskStages(t, task)
 						a.taskRawInput(t, task)
 						a.taskOutcome(t, task)
@@ -548,6 +549,30 @@ func (a *App) fact(t theme.Tokens, label, value string) {
 	ui.Row().Style(style.Width(style.Fill), style.Gap(12), style.Align(style.Start)).Children(func() {
 		ui.Text(label).Style(style.FontSize(theme.TextMicro), style.TextColor(t.Ink3), style.Width(66))
 		ui.Text(value).Style(style.FontSize(theme.TextSmall), style.TextColor(t.Ink), style.MaxLines(2), style.Grow(1))
+	})
+}
+
+// taskActiveTools lists the toolbox calls the bridge reports as running, each
+// with its own interrupt button so one command can be stopped without aborting
+// the task.
+func (a *App) taskActiveTools(t theme.Tokens, task *api.TaskDetail) {
+	if len(task.ActiveTools) == 0 {
+		return
+	}
+	ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
+		ui.Text(i18n.T("activeTool")).Style(style.FontSize(theme.TextMicro), style.TextColor(t.Ink3))
+		for _, tool := range task.ActiveTools {
+			ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
+				ui.Text(tool.Tool).Style(style.FontSize(theme.TextSmall), style.FontWeight(500), style.TextColor(t.Ink), style.MaxLines(1))
+				ui.Text(shortDuration(time.Duration(tool.ElapsedMs)*time.Millisecond)).Style(style.FontSize(theme.TextMicro), style.TextColor(t.Ink3), style.MaxLines(1))
+				if tool.LastLine != "" {
+					ui.Text(oneLine(tool.LastLine)).Style(style.Grow(1), style.FontSize(theme.TextMicro), style.TextColor(t.Ink3), style.MaxLines(1))
+				} else {
+					ui.Row().Style(style.Grow(1))
+				}
+				a.cardButton(t, i18n.T("interruptTool"), false, tool.CallID, func() { a.interruptTool(tool.CallID) })
+			})
+		}
 	})
 }
 

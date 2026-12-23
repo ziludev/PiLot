@@ -55,8 +55,9 @@ import (
 // cannot take because the main worktree holds it.
 // Phase 1 trimmed the desktop UI to the kernel console: the removed GitLab/MR/
 // pipeline/stage/extension/timeline/file-picker drawers took their strings with
-// them, and the ceiling dropped from 410 to 263.
-const maxKeys = 263
+// them, and the ceiling dropped from 410 to 263. Phase 3 adds the pending
+// clarify/page cards and the per-tool interrupt button (12 strings).
+const maxKeys = 275
 
 func TestDictionariesMatch(t *testing.T) {
 	keys := Keys()

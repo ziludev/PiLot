@@ -232,10 +232,42 @@ type Conversation struct {
 	Entries []Entry `json:"entries"`
 	// HasMore says the chat holds entries older than the ones returned, so the
 	// transcript can offer to read further back.
-	HasMore       bool      `json:"hasMore"`
-	Model         *ModelRef `json:"model"`
-	ThinkingLevel string    `json:"thinkingLevel"`
-	Usage         *Usage    `json:"usage"`
+	HasMore        bool            `json:"hasMore"`
+	Model          *ModelRef       `json:"model"`
+	ThinkingLevel  string          `json:"thinkingLevel"`
+	Usage          *Usage          `json:"usage"`
+	PendingClarify *PendingClarify `json:"pendingClarify"`
+	PendingPages   []PendingPage   `json:"pendingPages"`
+}
+
+// PendingClarify is a question the turn is blocked on: the composer shows it
+// with its options instead of the normal input.
+type PendingClarify struct {
+	Question string   `json:"question"`
+	Options  []string `json:"options"`
+	At       int64    `json:"at"`
+}
+
+// PendingPage is a one-time secure input page the turn is waiting for. The
+// token is the credential; the value typed there never reaches the transcript.
+type PendingPage struct {
+	Token string `json:"token"`
+	Title string `json:"title"`
+	Hint  string `json:"hint"`
+	Kind  string `json:"kind"`
+	URL   string `json:"url"`
+	At    int64  `json:"at"`
+}
+
+// ActiveTool is one toolbox call still running, as GET /api/tools/active lists
+// it. ElapsedMs is computed by the bridge when it answers.
+type ActiveTool struct {
+	CallID    string `json:"callId"`
+	Tool      string `json:"tool"`
+	Cwd       string `json:"cwd"`
+	StartedAt int64  `json:"startedAt"`
+	ElapsedMs int64  `json:"elapsedMs"`
+	LastLine  string `json:"lastLine"`
 }
 
 // PendingApproval is one tool call waiting for the user's decision.
@@ -313,6 +345,7 @@ type TaskDetail struct {
 	Input          json.RawMessage `json:"input"`
 	Outcome        json.RawMessage `json:"outcome"`
 	SubAgents      []TaskSubAgent  `json:"subAgents"`
+	ActiveTools    []ActiveTool    `json:"activeTools"`
 }
 
 // TaskSubAgent is one child conversation of a task: a build_feature pipeline's

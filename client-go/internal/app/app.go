@@ -98,8 +98,13 @@ type App struct {
 	mu       sync.RWMutex
 	surfaces []protocol.Surface
 
-	tasks   []protocol.Task
-	pending []protocol.PendingApproval
+	tasks       []protocol.Task
+	pending     []protocol.PendingApproval
+	activeTools []protocol.ActiveTool
+	// secretInput belongs to the one pending secure page (secretToken); it is
+	// never written to prefs, draft or logs.
+	secretInput string
+	secretToken string
 	// queued is the bridge's queue split by conversation: the rail badges the
 	// chat a waiting message sits behind.
 	queued map[int]int
@@ -293,7 +298,9 @@ type threadStore struct {
 	version uint64
 	// usage is the chat's running total: what it has cost and spent, as the
 	// bridge last stated it on the page.
-	usage *protocol.Usage
+	usage          *protocol.Usage
+	pendingClarify *protocol.PendingClarify
+	pendingPages   []protocol.PendingPage
 	// hasMore says the bridge holds entries older than this page, and
 	// loadingOlder keeps one fetch of them in flight.
 	hasMore      bool
