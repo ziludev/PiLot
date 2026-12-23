@@ -60,8 +60,8 @@ func TestFoldedRailLightsOneRow(t *testing.T) {
 	img := &image_RGBAProxy{w: b.Dx(), h: b.Dy(), pix: func(x, y int) (uint32, uint32, uint32, uint32) {
 		return shot.At(x, y).RGBA()
 	}}
-	if got := litBands(img, railCollapsedWidth); got != 1 {
-		t.Fatalf("folded rail lit %d rows, wanted 1 (the section it shows)", got)
+	if got := litBands(img, activityWidth); got != 1 {
+		t.Fatalf("activity rail lit %d rows, wanted 1 (the workspace it shows)", got)
 	}
 	writePNG(t, "/tmp/clientv2-rail-lit.png", shot)
 }

@@ -64,6 +64,10 @@ func (a *App) activityRail(t theme.Tokens) {
 			a.avatarView(24)
 		})
 		a.activityButton(t, icons.MessagePlus, i18n.T("chats"), "activity-chat", a.workspace == wsChat, "", func() {
+			if a.workspace == wsChat {
+				a.toggleRailCollapsed()
+				return
+			}
 			a.setWorkspace(wsChat)
 		})
 
@@ -95,7 +99,8 @@ func (a *App) activityRail(t theme.Tokens) {
 		a.activityButton(t, icons.Folder, i18n.T("projects"), "activity-projects", a.modal == modalProjects, "", a.toggleProjects)
 		a.activityButton(t, icons.Gear, i18n.T("settings"), "activity-settings", a.modal == modalSettings, "", a.toggleSettings)
 
-		ui.Box().Style(s.Position(s.Absolute), s.Right(0), s.Top(0), s.Width(1), s.Height(s.Fill), s.Background(t.Line))
+		// Start the divider below titleBar so it never slices through the macOS traffic lights.
+		ui.Box().Style(s.Position(s.Absolute), s.Right(0), s.Top(titleBar), s.Bottom(0), s.Width(1), s.Background(t.Line))
 	})
 }
 

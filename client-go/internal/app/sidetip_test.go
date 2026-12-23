@@ -18,15 +18,15 @@ func TestTipBesideTheLogoStaysOffTheTrafficLights(t *testing.T) {
 	a.toggleRailCollapsed()
 	tt := ui.NewTester(a.View, 900, 620)
 	frame(a, tt)
-	tt.MoveTo(ui.Point{X: activityWidth + railCollapsedWidth/2, Y: 54}) // the folded chat sidebar expand control
+	tt.MoveTo(ui.Point{X: activityWidth / 2, Y: titleBar + 44 + 20}) // the activity rail chat icon
 	tt.Advance(800 * time.Millisecond)
 	frame(a, tt)
-	rect, ok := tt.Find(i18n.T("expandRail"))
+	rect, ok := tt.Find(i18n.T("chats"))
 	if !ok {
-		t.Fatalf("hovering the logo showed no tip; drew %v", tt.Texts())
+		t.Fatalf("hovering the activity rail icon showed no tip; drew %v", tt.Texts())
 	}
-	if rect.X < railCollapsedWidth {
-		t.Fatalf("the tip sits at x=%.0f, inside the rail and over the traffic lights", rect.X)
+	if rect.X < activityWidth {
+		t.Fatalf("the tip sits at x=%.0f, inside the activity rail and over the traffic lights", rect.X)
 	}
 	writePNG(t, "/tmp/clientv2-rail-tip.png", tt.Image())
 }

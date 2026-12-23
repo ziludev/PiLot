@@ -12,12 +12,13 @@ import (
 	"pilot/internal/theme"
 )
 
-// railCollapsedWidth is the chat sidebar folded to its icon strip.
-const railCollapsedWidth = 56
-
-// railView is the chat-only sidebar: new chat, search and collapse over the
-// chat list. Workspace navigation lives in the activity rail.
+// railView is the chat-only sidebar: new chat and collapse over the chat list.
+// When collapsed it hides completely so the activity rail remains the sole
+// icon strip on the left.
 func (a *App) railView(t theme.Tokens) {
+	if a.railCollapsed {
+		return
+	}
 	// The edge sits over the seam between the two columns, so the pointer finds
 	// it before the list underneath does.
 	col := ui.Column().Key("rail-col").Style(s.Width(func() float32 { return a.railCurrentWidth() }), s.Height(s.Fill), s.Background(t.Canvas))
@@ -38,21 +39,17 @@ func (a *App) railView(t theme.Tokens) {
 		// The window hides its title bar, so this strip is the title bar: it is
 		// what the traffic lights sit over and what a press drags the window by.
 		ui.Box().Style(s.Height(titleBar)).DragWindow()
-		if a.railCollapsed {
-			a.chatSidebarCollapsed(t)
-			return
-		}
 		a.chatSidebarHeader(t)
 		a.sideSearch(t)
 		a.railList(t)
 	})
 }
 
-// railCurrentWidth is what the column is laid out at: the dragged width, or the
-// folded one while the rail is collapsed.
+// railCurrentWidth is what the column is laid out at: the dragged width, or
+// zero while the chat sidebar is collapsed.
 func (a *App) railCurrentWidth() float32 {
 	if a.railCollapsed {
-		return railCollapsedWidth
+		return 0
 	}
 	return a.railW
 }
@@ -91,36 +88,6 @@ func (a *App) chatSidebarHeader(t theme.Tokens) {
 			ui.Icon(icons.Panel).Style(s.Width(14), s.Height(14)).Style(s.TextColor(t.Ink3))
 		})
 		fold.OnClick(a.toggleRailCollapsed)
-	})
-}
-
-// chatSidebarCollapsed is the narrow chat sidebar: expand, new chat and search.
-func (a *App) chatSidebarCollapsed(t theme.Tokens) {
-	ui.Column().Style(s.Width(s.Fill), s.Padding(0, 8), s.Gap(4), s.Align(s.Center)).Children(func() {
-		open := ui.ButtonBase().Key("chat-expand").Style(s.Width(36), s.Height(32), s.Radius(theme.RadiusControl), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
-		a.sideTip(t, open, i18n.T("expandRail"))
-		open = open.Style(s.Hover(s.Background(t.Hover2)))
-		open.Children(func() { a.avatarView(20) })
-		open.OnClick(a.toggleRailCollapsed)
-
-		newBtn := ui.ButtonBase().Key("chat-new-collapsed").Style(s.Width(36), s.Height(32), s.Radius(theme.RadiusControl), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
-		a.sideTip(t, newBtn, i18n.T("newChat"))
-		newBtn = newBtn.Style(s.Hover(s.Background(t.Hover2)))
-		newBtn.Children(func() {
-			ui.Icon(icons.Plus).Style(s.Width(15), s.Height(15)).Style(s.TextColor(t.Ink2))
-		})
-		newBtn.OnClick(a.newChat)
-
-		search := ui.ButtonBase().Style(s.Width(36), s.Height(32), s.Radius(theme.RadiusControl), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
-		a.sideTip(t, search, i18n.T("filter"))
-		search = search.Style(s.Hover(s.Background(t.Hover2)))
-		search.Children(func() {
-			ui.Icon(icons.Search).Style(s.Width(15), s.Height(15)).Style(s.TextColor(t.Ink2))
-		})
-		search.OnClick(func() {
-			a.railSearch = true
-			a.invalidate()
-		})
 	})
 }
 

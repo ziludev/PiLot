@@ -143,6 +143,13 @@ func (a *App) paneHeader(t theme.Tokens) {
 	header := ui.Row().Style(s.Width(s.Fill), s.Height(48), s.Padding(0, gutter), s.Align(s.Center), s.Gap(8)).
 		DragWindow()
 	header.Children(func() {
+		if a.railCollapsed {
+			expand := ui.ButtonBase().Key("chat-expand").Style(s.Width(24), s.Height(24), s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(t.Hover))).Tooltip(i18n.T("expandRail"))
+			expand.Children(func() {
+				ui.Icon(icons.Panel).Style(s.Width(14), s.Height(14)).Style(s.TextColor(t.Ink2))
+			})
+			expand.OnClick(a.toggleRailCollapsed)
+		}
 		if a.agentReturn != 0 && a.active != a.agentReturn {
 			back := ui.ButtonBase().Key("agent-back").Style(s.Height(24), s.Padding(0, 8), s.Radius(theme.RadiusChip), s.Background(t.Surface), s.BorderWidth(1), s.BorderColor(t.Line), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
 			back.Children(func() {
