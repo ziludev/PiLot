@@ -43,10 +43,11 @@ type App struct {
 	// once, so a change that has to show bumps the count and the body is built
 	// again. building is true while it is, so state a build sets does not set
 	// it off from inside.
-	rev       *ui.Signal[int]
-	revDirty  atomic.Bool
-	isRunning atomic.Bool
-	building  bool
+	rev        *ui.Signal[int]
+	revDirty   atomic.Bool
+	isRunning  atomic.Bool
+	flowActive atomic.Bool
+	building   bool
 	// builtDark is the appearance the last build baked into its styles, so a
 	// change of the system's appearance is what asks for the next one.
 	builtDark    bool
@@ -578,6 +579,7 @@ func (a *App) selectConversation(convID int) {
 	// window starts pointing at the one being opened.
 	a.prefs.setDraft(a.active, a.draft)
 	a.flow.open = false
+	a.flowActive.Store(false)
 	a.stopFlowPolling()
 	a.flow.seq++
 	a.active = convID

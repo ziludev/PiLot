@@ -162,6 +162,46 @@ test("a tool and blocking gates attach to the deepest running node", () => {
   assert.equal(gates.find((gate) => gate.id === "gate:approval:call-2")?.callId, "call-2");
 });
 
+test("terminal and pending tasks ignore process-wide active tools", () => {
+  const activeTools = [{ callId: "call-x", tool: "bash", cwd: "/tmp", startedAt: 1_200, elapsedMs: 400, lastLine: "sleep 30" }];
+  const terminalFlow = buildTaskFlow({
+    task: { id: 14, kind: "pi.generation", title: "结束", status: "terminal", conversationId: 7, startedAt: 1_000, endedAt: 2_000, outcome: { status: "completed" } },
+    activeTools,
+    now: 3_000,
+  });
+  assert.equal(terminalFlow.nodes.filter((node) => node.kind === "tool").length, 0);
+
+  const waitingFlow = buildTaskFlow({
+    task: { id: 15, kind: "pi.generation", title: "等待", status: "waiting", conversationId: 7, startedAt: 1_000 },
+    activeTools,
+    now: 2_000,
+  });
+  assert.equal(waitingFlow.nodes.filter((node) => node.kind === "tool").length, 0);
+});
+
+test("gates block a pending turn and keep incident edges active", () => {
+  const approval = { callId: "call-gate", tool: "bash", summary: "执行测试", reason: "需要确认", conversationId: 7, createdAt: 1_500 };
+  const flow = buildTaskFlow({
+    task: { id: 16, kind: "pi.generation", title: "等待确认", status: "waiting", conversationId: 7, startedAt: 1_000 },
+    approvals: [approval],
+    now: 2_000,
+  });
+  const turn = flow.nodes.find((node) => node.kind === "turn");
+  assert.equal(turn?.state, "blocked");
+  assert.equal(flow.edges.find((edge) => edge.to === turn?.id)?.active, true);
+  assert.equal(flow.edges.find((edge) => edge.from === turn?.id)?.active, true);
+
+  const failed = buildTaskFlow({
+    task: { id: 17, kind: "pi.generation", title: "失败", status: "failed", conversationId: 7, startedAt: 1_000, endedAt: 1_500, outcome: { status: "failed" } },
+    approvals: [approval],
+    now: 2_000,
+  });
+  const failedTurn = failed.nodes.find((node) => node.kind === "turn");
+  assert.equal(failedTurn?.state, "failed");
+  assert.equal(failed.edges.find((edge) => edge.to === failedTurn?.id)?.active, false);
+  assert.equal(failed.edges.find((edge) => edge.from === failedTurn?.id && edge.to.startsWith("gate:"))?.active, true);
+});
+
 test("done claim and terminal failure produce output states, and files are capped", () => {
   const steps = Array.from({ length: 30 }, (_, index) => step(index + 1, index % 2 === 0 ? "read" : "write", `f${index}.ts`));
   const files = extractTouchedFiles(steps);

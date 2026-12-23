@@ -99,6 +99,7 @@ func (a *App) openFlow() {
 	}
 	a.stopFlowPolling()
 	a.flow.open = true
+	a.flowActive.Store(true)
 	a.flow.seq++
 	a.flow.conv = a.active
 	a.flow.taskID = 0
@@ -124,6 +125,7 @@ func (a *App) openTaskFlow(taskID int) {
 	a.closeModal(modalTaskDetail)
 	a.stopFlowPolling()
 	a.flow.open = true
+	a.flowActive.Store(true)
 	a.flow.seq++
 	a.flow.conv = 0
 	a.flow.taskID = taskID
@@ -142,6 +144,7 @@ func (a *App) openTaskFlow(taskID int) {
 }
 
 func (a *App) closeFlow() {
+	a.flowActive.Store(false)
 	if !a.flow.open {
 		return
 	}
@@ -245,6 +248,7 @@ func (a *App) applyFlow(e flowEvent) {
 	if !a.flow.open || e.seq != a.flow.seq {
 		return
 	}
+	a.flowActive.Store(true)
 	a.flow.loading = false
 	if e.err != nil {
 		a.flow.failed = e.err.Error()
@@ -391,7 +395,13 @@ func (a *App) flowHeader(t theme.Tokens) {
 				ui.Text(shortDuration(elapsed)).Style(style.FontSize(theme.TextSmall), style.TextColor(t.Ink3), style.MaxLines(1))
 			}
 		}
-		a.cardButton(t, i18n.T("flowViewChat"), false, "", a.closeFlow)
+		a.cardButton(t, i18n.T("flowViewChat"), false, "", func() {
+			if f != nil && f.ConversationID > 0 {
+				a.openFlowConversation(f.ConversationID)
+				return
+			}
+			a.closeFlow()
+		})
 		if f != nil && !flowTerminalStatus(f.Status) && f.TaskID > 0 {
 			a.cardButton(t, i18n.T("taskStop"), false, "flow-stop", a.stopFlowTask)
 		}
@@ -579,6 +589,16 @@ func (a *App) flowNodeDetail(t theme.Tokens, node protocol.FlowNode) {
 	if node.LastLine != "" {
 		ui.Text(clipLines(node.LastLine, 3)).Style(style.Font(monoFont), style.FontSize(theme.TextMicro), style.TextColor(t.Ink3), style.MaxLines(3))
 	}
+	if len(node.Reads) > 0 || len(node.Writes) > 0 {
+		var parts []string
+		if len(node.Reads) > 0 {
+			parts = append(parts, "R "+clipLines(strings.Join(node.Reads, ", "), 2))
+		}
+		if len(node.Writes) > 0 {
+			parts = append(parts, "W "+clipLines(strings.Join(node.Writes, ", "), 2))
+		}
+		ui.Text(strings.Join(parts, " · ")).Style(style.Font(monoFont), style.FontSize(theme.TextMicro), style.TextColor(t.Ink3), style.MaxLines(2))
+	}
 	ui.Row().Style(style.Width(style.Fill), style.Gap(8), style.Align(style.Center)).Children(func() {
 		if node.Kind == "tool" && node.CallID != "" {
 			a.cardButton(t, i18n.T("interruptTool"), false, node.CallID, func() { a.interruptTool(node.CallID) })
@@ -614,10 +634,19 @@ func (a *App) flowFileRow(t theme.Tokens, file protocol.TouchedFile) {
 }
 
 func (a *App) openFlowFile(path string) {
+	if a.flow.flow != nil && a.flow.flow.ConversationID > 0 && a.flow.flow.ConversationID != a.active {
+		a.selectConversation(a.flow.flow.ConversationID)
+	}
 	a.openDrawer(drawerChanges)
 	a.closeDrawer(drawerMemory)
 	a.closeDrawer(drawerProjects)
-	a.refreshChanges()
+	a.changes.pendingFile = path
+	if a.changes.conv == a.active && filePatch(a.changes.patch, path) != nil {
+		a.changes.pendingFile = ""
+		a.openChangeFile(path)
+	} else {
+		a.refreshChanges()
+	}
 	a.invalidate()
 }
 

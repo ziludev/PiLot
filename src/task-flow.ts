@@ -352,28 +352,32 @@ export function buildTaskFlow(input: TaskFlowInput): TaskFlow {
   };
 
   let toolParent = running() ?? turn;
-  for (const call of [...(input.activeTools ?? [])].sort((a, b) => a.startedAt - b.startedAt)) {
-    if (byId.has(`tool:${call.callId}`)) continue;
-    const toolStarted = call.startedAt ?? null;
-    const node = addNode({
-      id: `tool:${call.callId}`,
-      kind: "tool",
-      title: clip(call.tool),
-      subtitle: clip(call.cwd),
-      state: "running",
-      conversationId: task.conversationId,
-      callId: call.callId,
-      startedAt: toolStarted,
-      endedAt: null,
-      elapsedMs: call.elapsedMs > 0 ? call.elapsedMs : elapsed(toolStarted, null, now),
-      steps: 1,
-      lastLine: clip(call.lastLine),
-      reads: [],
-      writes: [],
-    });
-    edge(toolParent.id, node.id, "调用工具");
+  const attachTools = !ended && (state === "running" || nodes.some((node) => node.kind === "stage" && node.state === "running"));
+  if (attachTools) {
+    for (const call of [...(input.activeTools ?? [])].sort((a, b) => a.startedAt - b.startedAt)) {
+      if (byId.has(`tool:${call.callId}`)) continue;
+      const toolStarted = call.startedAt ?? null;
+      const node = addNode({
+        id: `tool:${call.callId}`,
+        kind: "tool",
+        title: clip(call.tool),
+        subtitle: clip(call.cwd),
+        state: "running",
+        conversationId: task.conversationId,
+        callId: call.callId,
+        startedAt: toolStarted,
+        endedAt: null,
+        elapsedMs: call.elapsedMs > 0 ? call.elapsedMs : elapsed(toolStarted, null, now),
+        steps: 1,
+        lastLine: clip(call.lastLine),
+        reads: [],
+        writes: [],
+      });
+      edge(toolParent.id, node.id, "调用工具");
+    }
   }
 
+  let gateCount = 0;
   const gateParent = running() ?? toolParent ?? turn;
   for (const approval of input.approvals ?? []) {
     if (approval.conversationId !== undefined && approval.conversationId !== null && approval.conversationId !== task.conversationId) continue;
@@ -394,6 +398,7 @@ export function buildTaskFlow(input: TaskFlowInput): TaskFlow {
       reads: [],
       writes: [],
     });
+    gateCount += 1;
     edge(gateParent.id, node.id, "等待确认");
   }
   for (const page of input.pendingPages ?? []) {
@@ -414,6 +419,7 @@ export function buildTaskFlow(input: TaskFlowInput): TaskFlow {
       reads: [],
       writes: [],
     });
+    gateCount += 1;
     edge(gateParent.id, node.id, "等待确认");
   }
   if (input.pendingClarify !== undefined && input.pendingClarify !== null) {
@@ -434,8 +440,10 @@ export function buildTaskFlow(input: TaskFlowInput): TaskFlow {
       reads: [],
       writes: [],
     });
+    gateCount += 1;
     edge(gateParent.id, node.id, "等待确认");
   }
+  if (gateCount > 0 && turn.state !== "failed") turn.state = "blocked";
 
   const touched = new Map<string, TouchedFile>();
   for (const node of nodes) {
@@ -481,6 +489,10 @@ export function buildTaskFlow(input: TaskFlowInput): TaskFlow {
     edge(source.id, output.id, totalWrites > 0 ? `写入 ${totalWrites} 个文件` : "汇总结论");
   }
 
+  for (const item of edges) {
+    const target = byId.get(item.to);
+    item.active = target?.state === "running" || target?.state === "blocked";
+  }
   return {
     taskId: task.id,
     kind: task.kind,

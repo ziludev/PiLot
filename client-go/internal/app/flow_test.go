@@ -178,6 +178,9 @@ func TestFlowToolInterrupt(t *testing.T) {
 		t.Fatalf("tool node not clickable: %v", err)
 	}
 	frame(a, tt)
+	if !tt.HasText("R deploy.log") || !tt.HasText("W notes.md") {
+		t.Fatalf("node detail missing reads/writes summary: %v", tt.Texts())
+	}
 	if err := tt.Click("Interrupt this command"); err != nil {
 		t.Fatalf("interrupt action missing after selecting tool: %v", err)
 	}

@@ -42,6 +42,9 @@ func (e interruptEvent) apply(a *App) {
 		a.notice = i18n.T("interruptDone")
 		a.noticeOK = true
 	}
+	if a.flow.open {
+		a.loadFlow(a.flow.seq)
+	}
 	a.invalidate()
 }
 

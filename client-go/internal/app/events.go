@@ -85,7 +85,12 @@ func (e draftEvent) apply(a *App) {
 
 type decidedEvent struct{ callID string }
 
-func (e decidedEvent) apply(a *App) { delete(a.busy, e.callID) }
+func (e decidedEvent) apply(a *App) {
+	delete(a.busy, e.callID)
+	if a.flow.open {
+		a.loadFlow(a.flow.seq)
+	}
+}
 
 type selectEvent struct{ convID int }
 

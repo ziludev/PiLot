@@ -84,8 +84,8 @@ func (a *App) elapsedLoop() {
 		case <-a.ctx.Done():
 			return
 		case <-ticker.C:
-			// Only the frame goroutine writes isRunning, so this load is race-free.
-			if a.isRunning.Load() {
+			// Only the frame goroutine writes these flags, so these loads are race-free.
+			if a.isRunning.Load() || a.flowActive.Load() {
 				a.invalidate()
 			}
 		}

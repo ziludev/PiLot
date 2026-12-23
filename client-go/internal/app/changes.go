@@ -61,7 +61,9 @@ type changesPanel struct {
 
 	// openFile is the file whose patch fills the drawer, "" for the list.
 	openFile string
-	lines    []string
+	// pendingFile is the flow file to open once the next patch arrives.
+	pendingFile string
+	lines       []string
 
 	// whole is whether the drawer shows the file rather than its patch. The
 	// patch answers "what moved"; the file answers "what does it say now", and
@@ -119,6 +121,7 @@ func (a *App) changesClear(reason string) {
 	a.changes.files = nil
 	a.changes.patch = ""
 	a.changes.openFile = ""
+	a.changes.pendingFile = ""
 	a.changes.lines = nil
 }
 
@@ -149,6 +152,12 @@ func (a *App) applyChangesAt(convID int, gen uint64, changes *protocol.Changes, 
 	if a.changes.openFile != "" {
 		a.changes.lines = filePatch(changes.Diff, a.changes.openFile)
 	}
+	if pending := a.changes.pendingFile; pending != "" {
+		a.changes.pendingFile = ""
+		if filePatch(changes.Diff, pending) != nil {
+			a.openChangeFile(pending)
+		}
+	}
 }
 
 // resetChangesForConversation drops every async drawer result from the previous chat.
@@ -160,6 +169,7 @@ func (a *App) resetChangesForConversation(convID int) {
 	a.changes.files = nil
 	a.changes.patch = ""
 	a.changes.openFile = ""
+	a.changes.pendingFile = ""
 	a.changes.lines = nil
 	a.changes.truncated = false
 	a.changes.whole = false
