@@ -105,11 +105,11 @@ func (a *App) inspectorTabBar(t theme.Tokens) {
 			{inspectorMemory, i18n.T("memory"), "inspector-tab-memory"},
 		}
 		// Connected segmented track matching Mission Control's header toggle.
-		ui.Row().Style(s.Height(32), s.Padding(4), s.Gap(4), s.Radius(theme.RadiusControl), s.Background(t.Hover), s.Align(s.Center)).Children(func() {
+		ui.Row().Style(s.Height(32), s.Padding(4), s.Gap(4), s.Radius(theme.RadiusControl), s.Background(t.Hover), s.Align(s.Center), s.Shrink(0)).Children(func() {
 			for _, entry := range tabs {
 				entry := entry
 				on := a.inspectorTab == entry.tab
-				btn := ui.ButtonBase().Key(entry.key).Style(s.Height(24), s.Padding(0, 8), s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
+				btn := ui.ButtonBase().Key(entry.key).Style(s.Height(24), s.Padding(0, 8), s.Radius(theme.RadiusChip), s.Shrink(0), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
 				if on {
 					btn = btn.Style(s.Background(t.Surface))
 				}
@@ -124,7 +124,7 @@ func (a *App) inspectorTabBar(t theme.Tokens) {
 			}
 		})
 		ui.Spacer()
-		close := ui.ButtonBase().Key("inspector-close").Style(s.Width(24), s.Height(24), s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("inspector"))
+		close := ui.ButtonBase().Key("inspector-close").Style(s.Width(24), s.Height(24), s.Radius(theme.RadiusChip), s.Shrink(0), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("inspector"))
 		close.Children(func() {
 			ui.Text("×").Style(s.FontSize(theme.TextTitle), s.TextColor(t.MutedFg))
 		})

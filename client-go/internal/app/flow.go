@@ -82,7 +82,7 @@ func (a *App) flowChip(t theme.Tokens) {
 	if a.flowBlocked() {
 		color = t.Orange
 	}
-	btn := ui.ButtonBase().Key("flow-chip").Style(style.Height(24), style.Radius(theme.RadiusChip), style.Padding(0, 8), style.Gap(4), style.Background(t.Surface), style.BorderWidth(1), style.BorderColor(t.Line), style.Align(style.Center), style.Cursor(style.CursorPointer))
+	btn := ui.ButtonBase().Key("flow-chip").Style(style.Height(24), style.Radius(theme.RadiusChip), style.Padding(0, 8), style.Gap(4), style.Shrink(0), style.Background(t.Surface), style.BorderWidth(1), style.BorderColor(t.Line), style.Align(style.Center), style.Cursor(style.CursorPointer))
 	if a.flow.open {
 		btn.Style(style.Background(t.Secondary))
 	}
@@ -502,13 +502,13 @@ func (a *App) flowHeader(t theme.Tokens) {
 		status = f.Status
 	}
 	ui.Row().Style(style.Width(style.Fill), style.Height(48), style.Padding(0, gutter), style.Gap(8), style.Align(style.Center), style.Background(t.Surface)).Children(func() {
-		ui.Text(title).Style(style.FontSize(theme.TextTitle), style.FontWeight(600), style.TextColor(t.Ink), style.MaxLines(1), style.Grow(1))
+		ui.Text(title).Style(style.FontSize(theme.TextTitle), style.FontWeight(600), style.TextColor(t.Ink), style.MaxLines(1), style.Grow(1), style.Shrink(1), style.MinWidth(0))
 		if status != "" {
-			ui.Text(flowStateText(status)).Style(style.FontSize(theme.TextMicro), style.FontWeight(600), style.TextColor(flowStatusColor(t, status)), style.Height(20), style.Padding(0, 8), style.Radius(theme.RadiusChip), style.Background(t.Field))
+			ui.Text(flowStateText(status)).Style(style.FontSize(theme.TextMicro), style.FontWeight(600), style.TextColor(flowStatusColor(t, status)), style.Height(20), style.Padding(0, 8), style.Radius(theme.RadiusChip), style.Background(t.Field), style.Shrink(0))
 		}
 		if f != nil {
 			if elapsed := a.flowElapsed(f); elapsed > 0 {
-				ui.Text(shortDuration(elapsed)).Style(style.FontSize(theme.TextSmall), style.TextColor(t.Ink3), style.MaxLines(1))
+				ui.Text(shortDuration(elapsed)).Style(style.FontSize(theme.TextSmall), style.TextColor(t.Ink3), style.MaxLines(1), style.Shrink(0))
 			}
 		}
 		a.cardButton(t, i18n.T("flowViewChat"), false, "", func() {

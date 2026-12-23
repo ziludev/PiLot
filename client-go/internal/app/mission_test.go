@@ -116,3 +116,42 @@ func TestMissionViewHasNoSelectionSideEffects(t *testing.T) {
 		t.Fatalf("tasks update in Mission Control selected %d, want 77", a.missionTaskID)
 	}
 }
+
+func TestMissionHeaderLongTitleDoesNotOverlapControls(t *testing.T) {
+	i18n.Set(i18n.EN)
+	a := fixtureApp(t, false)
+	a.workspace = wsTasks
+	a.missionTab = missionTabDetail
+	a.missionTaskID = 1099
+	a.tasks = []protocol.Task{{
+		ID:             1099,
+		Title:          "Investigate long-running production latency regression across every region",
+		State:          "sleeping",
+		Kind:           "app.routine",
+		ConversationID: 11,
+	}}
+	defer a.stopFlowPolling()
+
+	tt := ui.NewTester(a.View, 1040, 680)
+	frame(a, tt)
+	writePNG(t, "/tmp/clientv2-mission-longtitle.png", tt.Image())
+
+	detailsRect, ok := tt.Find("Details & logs")
+	if !ok {
+		t.Fatalf("missing Details & logs tab; drew %v", tt.Texts())
+	}
+	viewChatRect, ok := tt.Find("View chat")
+	if !ok {
+		t.Fatalf("missing View chat button; drew %v", tt.Texts())
+	}
+	closeRect, ok := tt.Find("Close task")
+	if !ok {
+		t.Fatalf("missing Close task button; drew %v", tt.Texts())
+	}
+	if detailsRect.X+detailsRect.W > viewChatRect.X {
+		t.Fatalf("Details & logs %+v overlaps View chat %+v", detailsRect, viewChatRect)
+	}
+	if viewChatRect.X+viewChatRect.W > closeRect.X {
+		t.Fatalf("View chat %+v overlaps Close task %+v", viewChatRect, closeRect)
+	}
+}

@@ -154,27 +154,27 @@ func (a *App) paneHeader(t theme.Tokens) {
 		DragWindow()
 	header.Children(func() {
 		if a.railCollapsed {
-			expand := ui.ButtonBase().Key("chat-expand").Style(s.Width(24), s.Height(24), s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(t.Hover))).Tooltip(i18n.T("expandRail"))
+			expand := ui.ButtonBase().Key("chat-expand").Style(s.Width(24), s.Height(24), s.Radius(theme.RadiusChip), s.Shrink(0), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(t.Hover))).Tooltip(i18n.T("expandRail"))
 			expand.Children(func() {
 				ui.Icon(icons.Panel).Style(s.Width(14), s.Height(14)).Style(s.TextColor(t.Ink2))
 			})
 			expand.OnClick(a.toggleRailCollapsed)
 		}
 		if a.agentReturn != 0 && a.active != a.agentReturn {
-			back := ui.ButtonBase().Key("agent-back").Style(s.Height(24), s.Padding(0, 8), s.Radius(theme.RadiusChip), s.Background(t.Surface), s.BorderWidth(1), s.BorderColor(t.Line), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
+			back := ui.ButtonBase().Key("agent-back").Style(s.Height(24), s.Padding(0, 8), s.Radius(theme.RadiusChip), s.Shrink(0), s.Background(t.Surface), s.BorderWidth(1), s.BorderColor(t.Line), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
 			back.Children(func() {
 				ui.Text(i18n.T("agentBack")).Style(s.FontSize(theme.TextSmall), s.FontWeight(500), s.TextColor(t.Ink2), s.MaxLines(1))
 			})
 			back.OnClick(a.backToMain)
 		}
 		if surface, ok := a.activeConv(); ok {
-			ui.Text(surface.Title).Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1))
+			ui.Text(surface.Title).Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1), s.Shrink(1), s.MinWidth(0))
 		} else if a.agentReturn != 0 {
 			label := "#" + strconv.Itoa(a.active)
 			if a.agentLabel != "" {
 				label = a.agentLabel + " · " + label
 			}
-			ui.Text(label).Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1))
+			ui.Text(label).Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1), s.Shrink(1), s.MinWidth(0))
 		}
 		ui.Spacer()
 		a.flowChip(t)
@@ -197,7 +197,7 @@ func (a *App) paneHeader(t theme.Tokens) {
 
 // inspectorToggle is the single way into the right-hand session inspector.
 func (a *App) inspectorToggle(t theme.Tokens) {
-	btn := ui.ButtonBase().Key("inspector-toggle").Style(s.MinWidth(24), s.Height(22), s.Padding(0, 4), s.Radius(theme.RadiusChip), s.Gap(4), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("inspector"))
+	btn := ui.ButtonBase().Key("inspector-toggle").Style(s.MinWidth(24), s.Height(22), s.Padding(0, 4), s.Radius(theme.RadiusChip), s.Gap(4), s.Shrink(0), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("inspector"))
 	if a.inspectorOpen {
 		btn.Style(s.Background(t.Secondary))
 	}

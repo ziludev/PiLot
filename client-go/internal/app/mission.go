@@ -257,7 +257,7 @@ func (a *App) missionElapsed(task protocol.Task) time.Duration {
 }
 
 func (a *App) missionActionButton(t theme.Tokens, label, key string, primary bool, onClick func()) {
-	btn := ui.ButtonBase().Key(key).Style(style.Height(24), style.Padding(0, 8), style.Radius(theme.RadiusChip), style.Justify(style.Center), style.Align(style.Center), style.Cursor(style.CursorPointer))
+	btn := ui.ButtonBase().Key(key).Style(style.Height(24), style.Padding(0, 8), style.Radius(theme.RadiusChip), style.Shrink(0), style.Justify(style.Center), style.Align(style.Center), style.Cursor(style.CursorPointer))
 	if primary {
 		btn = btn.Style(style.Background(t.Brand))
 	} else {
@@ -324,16 +324,18 @@ func (a *App) missionHeader(t theme.Tokens) {
 		statusLabel, statusColor = taskStatusLabel(t, a.detail.task)
 	}
 	ui.Row().Style(style.Width(style.Fill), style.Height(48), style.Padding(0, 16), style.Gap(8), style.Align(style.Center), style.Background(t.Surface)).DragWindow().Children(func() {
-		ui.Text(title).Key("mission-title").Style(style.FontSize(theme.TextTitle), style.FontWeight(600), style.TextColor(t.Ink), style.MaxLines(1))
-		if statusLabel != "" {
-			ui.Text(statusLabel).Style(style.FontSize(theme.TextMicro), style.FontWeight(600), style.TextColor(statusColor), style.Height(20), style.Padding(0, 8), style.Radius(theme.RadiusChip), style.Background(t.Field))
-		}
-		elapsed := a.missionHeaderElapsed(task)
-		if elapsed > 0 {
-			ui.Text(shortDuration(elapsed)).Style(style.FontSize(theme.TextSmall), style.TextColor(t.Ink3), style.MaxLines(1))
-		}
-		ui.Spacer()
-		ui.Row().Style(style.Height(32), style.Padding(4), style.Gap(4), style.Radius(theme.RadiusControl), style.Background(t.Hover)).Children(func() {
+		// Let only the title shrink/truncate so the right-hand segmented toggle and action buttons never collide.
+		ui.Row().Style(style.Grow(1), style.MinWidth(0), style.Gap(8), style.Align(style.Center), style.Overflow(style.Clip)).Children(func() {
+			ui.Text(title).Key("mission-title").Style(style.FontSize(theme.TextTitle), style.FontWeight(600), style.TextColor(t.Ink), style.MaxLines(1), style.Shrink(1), style.MinWidth(0))
+			if statusLabel != "" {
+				ui.Text(statusLabel).Style(style.FontSize(theme.TextMicro), style.FontWeight(600), style.TextColor(statusColor), style.Height(20), style.Padding(0, 8), style.Radius(theme.RadiusChip), style.Background(t.Field), style.Shrink(0))
+			}
+			elapsed := a.missionHeaderElapsed(task)
+			if elapsed > 0 {
+				ui.Text(shortDuration(elapsed)).Style(style.FontSize(theme.TextSmall), style.TextColor(t.Ink3), style.MaxLines(1), style.Shrink(0))
+			}
+		})
+		ui.Row().Style(style.Height(32), style.Padding(4), style.Gap(4), style.Radius(theme.RadiusControl), style.Background(t.Hover), style.Shrink(0)).Children(func() {
 			for _, tab := range []struct {
 				id    int
 				label string
@@ -341,7 +343,7 @@ func (a *App) missionHeader(t theme.Tokens) {
 			}{{missionTabFlow, i18n.T("missionTabFlow"), "mission-tab-flow"}, {missionTabDetail, i18n.T("missionTabDetail"), "mission-tab-detail"}} {
 				tab := tab
 				active := a.missionTab == tab.id
-				btn := ui.ButtonBase().Key(tab.key).Style(style.Height(24), style.Padding(0, 8), style.Radius(theme.RadiusChip), style.Justify(style.Center), style.Align(style.Center), style.Cursor(style.CursorPointer))
+				btn := ui.ButtonBase().Key(tab.key).Style(style.Height(24), style.Padding(0, 8), style.Radius(theme.RadiusChip), style.Shrink(0), style.Justify(style.Center), style.Align(style.Center), style.Cursor(style.CursorPointer))
 				if active {
 					btn = btn.Style(style.Background(t.Surface))
 				}
