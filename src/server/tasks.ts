@@ -29,7 +29,13 @@ import { buildTask } from "./wire.ts";
 import { taskTitle } from "../task-title.ts";
 import { execGit, readJson, reply } from "./http-util.ts";
 import type { ServerRouteContext } from "./context.ts";
-import { toTaskId } from "../ids.ts";
+import { toConversationId, toTaskId } from "../ids.ts";
+import { Agents } from "../agents.ts";
+import { getPendingClarify } from "../clarify.ts";
+import { peekDone } from "../done.ts";
+import { LedgerDoc } from "../ledger.ts";
+import { pendingPages } from "../pages.ts";
+import { buildTaskFlow } from "../task-flow.ts";
 
 
 export async function handleTasksRoutes(c: ServerRouteContext): Promise<boolean> {
@@ -137,6 +143,93 @@ if (req.method === "GET" && path === "/api/tasks") {
       }),
     ),
   });
+}
+if (req.method === "GET" && path === "/api/task/flow") {
+  const rawId = url.searchParams.get("id");
+  const rawConversation = url.searchParams.get("conversationId");
+  if (rawId === null && rawConversation === null) return reply(res, 400, { error: "id or conversationId required" });
+  let record: Awaited<ReturnType<typeof runtime.harness.getTask>> | undefined;
+  let taskState: unknown;
+  if (rawId !== null) {
+    const id = Number(rawId);
+    if (!Number.isFinite(id)) return reply(res, 400, { error: "id required" });
+    record = await runtime.harness.getTask(toTaskId(id), context);
+    if (record === undefined) return reply(res, 404, { error: "no such task" });
+    taskState = record.state;
+  } else {
+    const conversationId = Number(rawConversation);
+    if (!Number.isFinite(conversationId)) return reply(res, 400, { error: "conversationId required" });
+    const inspection = await runtime.harness.inspect(context);
+    const isTerminal = (state: unknown): boolean => {
+      const value = state as { status?: string; kind?: string; outcome?: unknown } | undefined;
+      return value?.status === "terminal" || value?.kind === "terminal" || value?.outcome !== undefined;
+    };
+    const candidates = inspection.tasks.filter((task) => task.record.conversationId === conversationId);
+    const picked =
+      candidates
+        .slice()
+        .sort((left, right) => {
+          const leftTerminal = isTerminal(left.state);
+          const rightTerminal = isTerminal(right.state);
+          if (leftTerminal !== rightTerminal) return leftTerminal ? 1 : -1;
+          return Number(right.record.id) - Number(left.record.id);
+        })[0] ?? undefined;
+    if (picked === undefined) return reply(res, 404, { error: "no task for conversation" });
+    record = picked.record;
+    taskState = picked.state;
+  }
+  if (record === undefined) return reply(res, 404, { error: "no such task" });
+  const id = Number(record.id);
+  const conversationId = Number(record.conversationId ?? 0);
+  const state = taskState as { status?: string; kind?: string; phase?: string; outcome?: unknown } | undefined;
+  const [ledgerDoc, agentsDoc, surfaceId] = await Promise.all([
+    runtime.harness.snapshot(LedgerDoc, context).catch(() => undefined),
+    conversationId > 0
+      ? runtime.harness.snapshot(Agents, toConversationId(conversationId), context).catch(() => undefined)
+      : Promise.resolve(undefined),
+    conversationId > 0 ? runtime.surfaceOf(conversationId).catch(() => undefined) : Promise.resolve(undefined),
+  ]);
+  const surfaceKind =
+    surfaceId === undefined
+      ? null
+      : surfaceId.startsWith("oc_")
+        ? "feishu"
+        : surfaceId.startsWith("client:")
+          ? "client"
+          : null;
+  // Read the same live kernel sources as /api/conversation and /api/task, never inferred state.
+  const flow = buildTaskFlow({
+    task: {
+      id,
+      kind: record.kind,
+      title: taskTitle(record.kind, record.input) ?? null,
+      status: state?.status ?? state?.kind ?? "?",
+      phase: state?.phase ?? null,
+      conversationId,
+      surfaceKind,
+      startedAt: typeof record.startedAt === "number" ? record.startedAt : null,
+      endedAt: typeof record.endedAt === "number" ? record.endedAt : null,
+      outcome: state?.outcome === undefined ? null : { status: typeof state.outcome === "object" && state.outcome !== null ? String((state.outcome as { status?: unknown }).status ?? "") : undefined },
+    },
+    ledger: conversationId > 0 ? (ledgerDoc?.byConversation[String(conversationId)] ?? null) : null,
+    subAgents: subAgentActivity(config.dbPath, id),
+    stages: taskLog(config.dbPath, id, conversationId > 0 ? conversationId : null),
+    agents: Object.entries(agentsDoc?.agents ?? {}).map(([name, agent]) => ({
+      name,
+      role: agent.role,
+      conversationId: agent.conversationId,
+      status: agent.status,
+      current: agent.current ?? null,
+      last: agent.last ?? null,
+      updatedAt: agent.updatedAt,
+    })),
+    activeTools: activeToolCalls(),
+    approvals: listApprovals(),
+    pendingPages: pendingPages(conversationId),
+    pendingClarify: getPendingClarify(conversationId) ?? null,
+    doneClaim: peekDone(conversationId) ?? null,
+  });
+  return reply(res, 200, flow);
 }
 if (req.method === "GET" && path === "/api/task") {
   // One task in detail: what it is doing, what it was asked, and where it lives.
