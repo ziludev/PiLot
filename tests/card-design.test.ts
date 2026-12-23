@@ -37,25 +37,35 @@ test("card separates body from footer with hr and omits hr when there is no foot
   assert.equal(noFooter.elements.length, 2);
 });
 
-test("detailPanel applies Architectural Cockpit header, border, and metrics divider", () => {
+test("detailPanel applies valid Card 2.0 header, border, and metrics divider", () => {
   const built = detailPanel({
     steps: [{ name: "read", ok: true, preview: "ok" }],
     seconds: 12,
     costUsd: 0.004,
     model: "claude-sonnet-4-5",
   }) as {
-    header: { background_style?: string; padding?: string };
+    header: { background_color?: string; background_style?: string; padding?: string };
     border: { color?: string; corner_radius?: string };
     padding?: string;
     elements: Array<Record<string, unknown>>;
   };
-  assert.equal(built.header.background_style, "grey-50");
+  assert.equal(built.header.background_color, "grey");
+  assert.equal(built.header.background_style, undefined);
   assert.equal(built.header.padding, "6px 10px 6px 10px");
-  assert.equal(built.border.color, "grey-300");
+  assert.equal(built.border.color, "grey");
   assert.equal(built.border.corner_radius, "8px");
   assert.equal(built.padding, "10px 12px 10px 12px");
   assert.equal(built.elements.at(-2)?.["tag"], "hr");
   assert.equal(built.elements.at(-1)?.["text_size"], "notation");
+});
+
+test("card renders table header_style grey and keeps detailPanel when only stages exist", () => {
+  const withTable = bodyOf(card("| Col |\n| --- |\n| Val |"));
+  const table = withTable.elements.find((el) => el["tag"] === "table") as { header_style?: { background_style?: string } };
+  assert.equal(table.header_style?.background_style, "grey");
+
+  const stageOnly = bodyOf(card("done", undefined, undefined, undefined, { steps: [], decisions: [], seconds: 5, costUsd: 0, stages: ["▸ 阶段 1/2：检查日志"] }));
+  assert.equal(stageOnly.elements.some((el) => el["tag"] === "collapsible_panel"), true);
 });
 
 test("approvalCard separates request callout from decision controls with hr and stays within budget", () => {

@@ -194,9 +194,9 @@ All desktop spacing sits on a strict **`4px` base grid** (`0, 4, 8, 12, 16, 20, 
   - Shared `body` container: `padding: "12px 16px 12px 16px"`, `vertical_spacing: "10px"`.
   - `{ tag: "hr" }` cleanly separates the answer/request body from footer sections (`collapsible_panel`, metadata notation, and action buttons). Omitted when no footer is rendered.
   - `calloutBox`: `padding: "12px 14px 12px 14px"`, `vertical_spacing: "8px"`, `horizontal_spacing: "8px"`. Tables bypass callout wrapping so columns remain wide.
-  - `detailPanel`: `grey-50` header background, `grey-300` `8px` rounded border, `padding: "10px 12px 10px 12px"`, `{ tag: "hr" }` separating execution steps from the `耗时 · 花费 · 模型` notation footer.
+  - `detailPanel`: `header.background_color: "grey"` (not `background_style`, which Feishu Card 2.0 rejects with `200621`), `border.color: "grey"`, `8px` rounded border, `padding: "10px 12px 10px 12px"`, `{ tag: "hr" }` separating execution steps from the `耗时 · 花费 · 模型` notation footer.
   - `approvalCard`: `{ tag: "hr" }` between the tinted request `calloutBox` and the countdown/verdict + action row; buttons freeze on settlement with only the picked answer preserving its semantic emphasis.
-  - `tableElement`: `grey-50` header background for high-contrast architectural readability.
+  - `tableElement`: `header_style.background_style: "grey"` (only `"grey"` or `"none"` is valid in Card 2.0) for architectural readability.
 
 ## Do's and Don'ts
 

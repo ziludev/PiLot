@@ -254,11 +254,11 @@ export function detailPanel(details: Omit<TurnDetails, "at">): Record<string, un
     expanded: false,
     header: {
       title: { tag: "markdown", content: `**本轮执行详情** · ${summary}` },
-      background_style: "grey-50", padding: "6px 10px 6px 10px", vertical_align: "center",
+      background_color: "grey", padding: "6px 10px 6px 10px", vertical_align: "center",
       icon: { tag: "standard_icon", token: "down-small-ccm_outlined", size: "16px 16px" },
       icon_position: "right", icon_expanded_angle: -180,
     },
-    border: { color: "grey-300", corner_radius: "8px" },
+    border: { color: "grey", corner_radius: "8px" },
     vertical_spacing: "8px", padding: "10px 12px 10px 12px", elements,
   };
 }
@@ -332,7 +332,7 @@ function tableElement(block: TableBlock): Record<string, unknown> {
     tag: "table",
     page_size: 10,
     row_height: "low",
-    header_style: { text_align: "left", text_size: "normal", background_style: "grey-50", bold: true, lines: 1 },
+    header_style: { text_align: "left", text_size: "normal", background_style: "grey", bold: true, lines: 1 },
     columns: block.columns.map((name, index) => ({
       name: `col_${index}`,
       display_name: name.length > 0 ? name : " ",
@@ -572,7 +572,7 @@ export function card(
         ? [{ tag: "markdown", content: `💬 ${excerpt}`, text_size: "notation" }, ...bodyList]
         : bodyList;
     const footerElements: Array<Record<string, unknown>> = [];
-    if (trail !== undefined && (trail.steps.length > 0 || (trail.decisions?.length ?? 0) > 0)) {
+    if (trail !== undefined && (trail.steps.length > 0 || (trail.decisions?.length ?? 0) > 0 || (trail.stages?.length ?? 0) > 0)) {
       footerElements.push(detailPanel(trail));
     }
     if (meta !== undefined && meta.trim().length > 0) {

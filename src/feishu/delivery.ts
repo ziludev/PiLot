@@ -1,6 +1,6 @@
 import { readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { config } from "../config.ts";
 import { markTree, touchedSince } from "../git/changes.ts";
 import { retryTransient } from "./gw.ts";
@@ -515,7 +515,7 @@ header?: CardHeader,
       const project = (await runtime.projects().catch(() => [])).find((item) => item.id === projectId);
       if (project !== undefined && !project.builtin) return project.name;
     }
-    const folder = workDir === undefined ? "" : basename(workDir);
+    const folder = workDir === undefined ? "" : basename(/^conv-\d+$/.test(basename(workDir)) && basename(dirname(workDir)) === ".worktrees" ? dirname(dirname(workDir)) : workDir);
     return folder.length > 0 && folder !== "workspace" ? folder : undefined;
   }
 
