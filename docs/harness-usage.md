@@ -8,21 +8,21 @@
 
 | 能力 | 落点 |
 | --- | --- |
-| 会话 / 提交（input、steer、continue、reset+handoff） | `src/feishu.ts:2510`、`1898`、`2357`、`2934` |
+| 会话 / 提交（input、steer、continue、reset+handoff） | `src/feishu/inbound.ts:568`（input）、`src/feishu/commands.ts:411`（steer）、`src/feishu/inbound.ts:587`（continue）、`src/feishu/commands.ts:253`（reset+handoff） |
 | 任务（`defineTask`、休眠、子任务、`abortTask`） | `src/routines.ts`、`src/reminders.ts`、`src/subagents.ts` |
-| `afterRun` + `runEndTask`（跑完自动起一个任务） | `src/title.ts:121` 起标题 |
+| `afterRun` + `runEndTask`（跑完自动起一个任务） | `src/title.ts:104` 起标题 |
 | 钩子 `beforeTool` / `afterTool` / `beforeRequest` / `onYield` | `src/approval.ts`、`src/stall.ts`、`src/context-guard.ts`、`src/check-guard.ts`（check 未过时续跑，上限 3 次） |
-| 每会话 `configure`（模型、指令、工具集、`maxTurns`、cwd） | `src/subagents.ts:41`、`src/roles.ts`、`src/harness.ts` |
-| 每会话独立 worktree + cwd | `src/worktree.ts`、`src/harness.ts:246` |
-| fork（按分支血缘切会话） | `src/threads.ts:134` |
-| compaction 设置、`keepRecentTokens` 调到 10k | `src/harness.ts:254` |
+| 每会话 `configure`（模型、指令、工具集、`maxTurns`、cwd） | `src/subagents.ts:51`、`src/roles.ts`、`src/harness.ts` |
+| 每会话独立 worktree + cwd | `src/git/worktree.ts`、`src/harness.ts:269` |
+| fork（按分支血缘切会话） | `src/threads.ts:129` |
+| compaction 设置、`keepRecentTokens` 调到 10k | `src/harness.ts:165` |
 | codemode（脚本里跑工具） | `src/codemode.ts` |
 | tool_search + `modelTools` 延迟加载 | `src/deferred.ts` |
-| usage / 花费 | `src/budget.ts:47`、`src/server.ts:252` |
-| 实时视图 `conversation.watch()`（卡片靠它画） | `src/live.ts:105` |
+| usage / 花费 | `src/budget.ts:42`、`src/server/admin.ts:168`、`src/server/index.ts:115` |
+| 实时视图 `conversation.watch()`（卡片靠它画） | `src/live.ts:154` |
 | 长期在岗的具名 agent（ownerless 会话 + 后台投递任务） | `src/agents.ts` |
 | `onReport` → 飞书报警 | `src/alerts.ts` |
-| 图片输入（飞书图片直接进模型，最多 3 张） | `src/feishu.ts:3223` |
+| 图片输入（飞书图片直接进模型，最多 3 张） | `src/feishu/content.ts:198` |
 
 ## 已经补上的
 
@@ -51,7 +51,7 @@
 
 ## 看了但决定不用
 
-- `whenIdle: "reject"`：飞书去重已经靠 `requestId` 幂等（`src/feishu.ts:2698`）。
+- `whenIdle: "reject"`：飞书去重已经靠 `requestId` 幂等（`src/feishu/inbound.ts:448`）。
 - `submit(tx, draft)`：除非要把「标记消息已处理」和「入队」写进同一个 commit，否则不值当。
 - `structuredOutput`：工具结果主要给人看，`bash` 的 exitCode 已经够脚本判断。
 - `callers` / `modelTools` 再细分：`tool_search` 已经把长尾挡住了。

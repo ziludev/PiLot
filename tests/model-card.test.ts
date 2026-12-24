@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseModelCommand, pickModelChoices, resolveModelPick } from "../src/feishu.ts";
+import { parseModelCommand, pickModelChoices, resolveModelPick } from "../src/feishu/parsing.ts";
 
 /**
  * `/model` in the Feishu chat. The line under an answer card used to be tested here too; it now

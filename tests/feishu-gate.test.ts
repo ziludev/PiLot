@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { levelOf, type ChatLevel } from "../src/access.ts";
-import { mentionsUs, rejectionReason, threadDigest, type Gate } from "../src/feishu.ts";
+import { mentionsUs, rejectionReason, threadDigest, type Gate } from "../src/feishu/parsing.ts";
 
 /**
  * One level per chat decides who gets an answer: `closed` answers nobody, `owner` answers only
@@ -79,7 +79,7 @@ test("an unknown bot identity falls back to any mention", () => {
  * 为什么 403」也落进他的 DM，标题还写着「有未授权的群在 @ bot」——看起来像我们被叫了却不理。
  */
 test("a chat we were never opened in only reports a message aimed at us", async () => {
-  const { addressedToUs } = await import("../src/feishu.ts");
+  const { addressedToUs } = await import("../src/feishu/parsing.ts");
   const otherBot = [{ key: "@_user_1", name: "千寻", id: { open_id: "ou_qianxun" } }];
   assert.equal(addressedToUs("group", otherBot, "ou_bot"), false, "@另一个 bot 不是找我们");
   assert.equal(addressedToUs("group", [{ id: { open_id: "ou_bot" } }], "ou_bot"), true);
@@ -114,7 +114,7 @@ test("levelOf: a stored level wins, `.env` is the fallback, everything else is c
 // same group are told the same thing. What differs is the memory boundary (policy doc) and the
 // write rule, and the write rule is enforced in the guard, not promised in the prompt.
 test("a shared group is told it can read everything and write nothing, and that the old rule is dead", async () => {
-  const { groupInstructions } = await import("../src/feishu.ts");
+  const { groupInstructions } = await import("../src/feishu/bridge.ts");
   const { config } = await import("../src/config.ts");
   const text = groupInstructions();
 
@@ -130,7 +130,7 @@ test("a shared group is told it can read everything and write nothing, and that 
 // 写权限按人分，口径也得按人分：alex 自己在群里发指令时，再告诉他「这一步得 alex 来做」
 // 就是在让主人去找主人。群还是那个群，隐私规则照旧，只是写操作的措辞换一套。
 test("the owner speaking in a group is not told to go find himself", async () => {
-  const { groupInstructions } = await import("../src/feishu.ts");
+  const { groupInstructions } = await import("../src/feishu/bridge.ts");
   const { config } = await import("../src/config.ts");
   const owner = groupInstructions(undefined, "owner");
   const member = groupInstructions(undefined, "member");
@@ -150,7 +150,7 @@ test("the owner speaking in a group is not told to go find himself", async () =>
 // The model does not trust an identity claim in the instructions; it reads the speaker on the
 // message — which now only feeds the audit trail, since the tools no longer depend on it.
 test("each group message carries who is speaking", async () => {
-  const { speakerTag } = await import("../src/feishu.ts");
+  const { speakerTag } = await import("../src/feishu/parsing.ts");
   const owner = "ou_0123456789abcdef0123456789abcdef";
   const { config } = await import("../src/config.ts");
   assert.match(speakerTag(true, owner), new RegExp(`^\\[${config.feishu.ownerName} 本人\\]$`));
@@ -164,7 +164,7 @@ test("each group message carries who is speaking", async () => {
 // Threading rule, which has flip-flopped: an @ in a group is one person's question, so
 // the answer goes into a topic instead of pushing the timeline aside for everyone.
 test("an @ in a group answers in a topic, a plain message answers inline", async () => {
-  const { wantsThread } = await import("../src/feishu.ts");
+  const { wantsThread } = await import("../src/feishu/parsing.ts");
   const messageOf = (value: unknown) => (value as { message: never }).message;
 
   const mentioned = event("oc_owner", "ou_owner", { chatType: "group", mentions: [{ key: "@_user_1" }] });

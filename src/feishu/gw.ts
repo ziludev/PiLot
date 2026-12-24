@@ -51,7 +51,8 @@ export type FeishuIm = {
   botOpenId(): Promise<string | undefined>;
 };
 
-const OPERATION_TIMEOUT_MS = 15_000;// An attachment can be a 30MB file on a slow link; the read is bounded by bytes, not by a deadline
+const OPERATION_TIMEOUT_MS = 15_000;
+// An attachment can be a 30MB file on a slow link; the read is bounded by bytes, not by a deadline
 // that would abort a download that is making progress.
 const DOWNLOAD_TIMEOUT_MS = 120_000;
 

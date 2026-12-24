@@ -91,13 +91,70 @@ test("no source file reaches outside src", () => {
 });
 
 /**
- * File-size ratchet: new or normal files stay at or under MAX_FILE_LINES; the two existing
- * oversized files carry an explicit ceiling that can only shrink until they drop below the cap.
+ * File-size ratchet: new or normal files stay at or under MAX_FILE_LINES. Files listed in
+ * LINE_CEILINGS carry an explicit ceiling that can only shrink until they drop below the cap.
  */
 const MAX_FILE_LINES = 1000;
-const LINE_CEILINGS: Record<string, number> = {
-  "feishu/card-builder.ts": 1013,
+const LINE_CEILINGS: Record<string, number> = {};
+
+/**
+ * runtime-ref.ts is a process-global back door around the ASSEMBLY boundary: only the listed
+ * modules may import it. Adding a module here is a deliberate design decision, not an accident.
+ */
+const RUNTIME_REF_IMPORTERS = [
+  "approval.ts",
+  "check-guard.ts",
+  "done.ts",
+  "harness.ts",
+  "history.ts",
+  "pages.ts",
+  "project-tools.ts",
+  "retry-notice.ts",
+  "routines.ts",
+  "subagents.ts",
+  "workflow.ts",
+];
+
+test("runtime-ref.ts is imported only by the listed modules", () => {
+  const importers = FILES.filter((file) => file !== "runtime-ref.ts" && relativeImports(file).includes("runtime-ref.ts")).sort();
+  assert.deepEqual(
+    importers,
+    [...RUNTIME_REF_IMPORTERS].sort(),
+    "runtime-ref.ts 的导入方变了。新模块请走 harness 装配边界；确实要加就改 RUNTIME_REF_IMPORTERS 并说明原因",
+  );
+});
+
+/**
+ * Go file-size ratchet mirroring the TypeScript one. The four oversized tables/views carry an
+ * explicit ceiling measured today; they may only shrink until Phase 4 splits them.
+ */
+const REPO = fileURLToPath(new URL("../", import.meta.url));
+const MAX_GO_FILE_LINES = 800;
+const GO_LINE_CEILINGS: Record<string, number> = {
+  "client-go/internal/app/taskdetail.go": 1081,
+  "client-go/internal/app/transcript.go": 1061,
+  "client-go/internal/app/flow.go": 1004,
+  "client-go/internal/app/rows.go": 944,
 };
+
+function goFiles(dir: string, prefix: string): string[] {
+  return readdirSync(join(REPO, dir), { withFileTypes: true }).flatMap((entry) => {
+    const rel = `${prefix}/${entry.name}`;
+    if (entry.isDirectory()) return goFiles(join(dir, entry.name), rel);
+    return entry.name.endsWith(".go") && !entry.name.endsWith("_test.go") ? [rel] : [];
+  });
+}
+
+test("Go source files stay within the line-count ratchet", () => {
+  const files = ["client-go", "feishu-gw", "agentctl"].flatMap((dir) => goFiles(dir, dir));
+  const offenders: string[] = [];
+  for (const file of files) {
+    const lines = readFileSync(join(REPO, file), "utf8").split("\n").length - 1;
+    const limit = GO_LINE_CEILINGS[file] ?? MAX_GO_FILE_LINES;
+    if (lines > limit) offenders.push(`${file}: ${lines} > ${limit}`);
+  }
+  assert.deepEqual(offenders, [], `Go 文件行数超限（只许往下压，不许继续膨胀）：${offenders.join(" | ")}`);
+});
 
 test("source files stay within the line-count ratchet", () => {
   const offenders: string[] = [];
@@ -109,9 +166,17 @@ test("source files stay within the line-count ratchet", () => {
   assert.deepEqual(offenders, [], `文件行数超限（只许往下压，不许继续膨胀）：${offenders.join(" | ")}`);
 });
 
-test("no source file imports the deprecated src/feishu.ts shim", () => {
+test("nothing in src or tests imports the deprecated src/feishu.ts shim", () => {
   const offenders = FILES.filter((file) => file !== "feishu.ts" && relativeImports(file).includes("feishu.ts"));
-  assert.deepEqual(offenders, [], `src 内部改用 ./feishu/bridge.ts，不再依赖 ./feishu.ts 壳文件：${offenders.join(", ")}`);
+  const testsDir = fileURLToPath(new URL(".", import.meta.url));
+  for (const name of readdirSync(testsDir)) {
+    if (!name.endsWith(".ts")) continue;
+    const text = readFileSync(join(testsDir, name), "utf8");
+    if (/from\s+"\.\.\/src\/feishu\.ts"/.test(text) || /import\("\.\.\/src\/feishu\.ts"\)/.test(text)) {
+      offenders.push(`tests/${name} -> ../src/feishu.ts`);
+    }
+  }
+  assert.deepEqual(offenders, [], `改用对应 src/feishu/*.ts 子模块，不再依赖 src/feishu.ts 壳文件：${offenders.join(", ")}`);
 });
 
 /**

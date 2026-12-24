@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { senderLabel } from "../src/feishu.ts";
+import { senderLabel } from "../src/feishu/parsing.ts";
 
 /**
  * The owner gets one card when a stranger talks to the bot. An open_id alone tells nobody who

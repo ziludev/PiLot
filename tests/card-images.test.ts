@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bodyElements, card, demoteImages } from "../src/feishu.ts";
+import { bodyElements, card, demoteImages } from "../src/feishu/card-builder.ts";
 
 /**
  * Feishu draws an image in a card only from an uploaded `image_key`. Anything else that looks like

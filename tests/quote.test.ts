@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { quoteBlock, quoteText, quotedParentId, wantsThread } from "../src/feishu.ts";
+import { quoteBlock, quoteText, quotedParentId, wantsThread } from "../src/feishu/parsing.ts";
 
 /**
  * A reply in Feishu carries the id of the message it answers, never its text, so "这个怎么改"

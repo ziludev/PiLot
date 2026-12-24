@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { digestOf, enqueueTurn } = await import("../src/feishu.ts");
+const { digestOf } = await import("../src/feishu/card-builder.ts");
+const { enqueueTurn } = await import("../src/feishu/turn-queue.ts");
 
 /** Two cards in one screenshot must not look identical, and a step that hangs must show its age. */
 test("a card carries the user's line, clipped to one row", () => {

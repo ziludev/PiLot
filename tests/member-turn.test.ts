@@ -11,7 +11,7 @@ import {
   type ChatLevel,
 } from "../src/access.ts";
 import { queryWho } from "../src/diagnostics.ts";
-import { groupInstructions } from "../src/feishu.ts";
+import { groupInstructions } from "../src/feishu/bridge.ts";
 import { config } from "../src/config.ts";
 
 /**

@@ -8,24 +8,11 @@ import { config } from "../config.ts";
 import { routePage } from "../pages.ts";
 import { routeView } from "../views.ts";
 
-
-
-
-
-
-
-
-
-
-
-
 import { existsSync } from "node:fs";
 import { stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-
 import { topicTitle } from "../threads.ts";
-
 
 import { allowedCorsOrigin, bearer, entryText, PayloadTooLargeError, send, tokenMatches, MAX_JSON_BYTES } from "./http-util.ts";
 export { allowedCorsOrigin, resolveWorkspaceFile } from "./http-util.ts";

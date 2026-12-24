@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { collectBurst, mergeUserContent } from "../src/feishu.ts";
+import { collectBurst, mergeUserContent } from "../src/feishu/turn-queue.ts";
 
 const item = (text: string, id = text) => ({
   message: { message_id: id, chat_id: "oc_test", chat_type: "p2p" } as never,

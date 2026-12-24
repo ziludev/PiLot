@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 test("a running pipeline's stage sits above the tool round", async () => {
-  const { renderLive } = await import("../src/feishu.ts");
+  const { renderLive } = await import("../src/feishu/live-card.ts");
   const live = { text: "", tools: [], thinking: "", at: Date.now() };
   const trail = {
     rounds: [{ at: Date.now() - 3_000, label: "bash", ok: true, ms: 3_000, hint: "git log --oneline -3" }],
@@ -19,7 +19,7 @@ test("a running pipeline's stage sits above the tool round", async () => {
 });
 
 test("the model's thinking rides above its answer, clipped to a line", async () => {
-  const { renderLive } = await import("../src/feishu.ts");
+  const { renderLive } = await import("../src/feishu/live-card.ts");
   const long = `${"推敲一下分支名。".repeat(60)}结论：先删孤儿。`;
   const out = renderLive({ text: "好了", tools: ["bash"], thinking: long, busy: true } as never);
   const thought = out.indexOf("💭");
@@ -30,7 +30,7 @@ test("the model's thinking rides above its answer, clipped to a line", async () 
 });
 
 test("a card with no thinking says so instead of showing an empty thought", async () => {
-  const { renderLive } = await import("../src/feishu.ts");
+  const { renderLive } = await import("../src/feishu/live-card.ts");
   // Providers that withhold reasoning send redacted thinking: no words, and no claim either.
   const out = renderLive({ text: "", tools: ["bash"], busy: true } as never);
   assert.equal(out.includes("💭"), false);
@@ -41,7 +41,7 @@ test("a card with no thinking says so instead of showing an empty thought", asyn
 // screen was history and no line said what was happening now. One round earns a line; the count of
 // finished ones is in the subtitle (`第 3 步`).
 test("only the round that is running earns a line on the live card", async () => {
-  const { renderLive } = await import("../src/feishu.ts");
+  const { renderLive } = await import("../src/feishu/live-card.ts");
   const live = { text: "", tools: [], thinking: "", at: Date.now() };
   const trail = {
     rounds: [
@@ -61,7 +61,7 @@ test("only the round that is running earns a line on the live card", async () =>
 });
 
 test("a clipped thought starts on a sentence, not mid-markdown", async () => {
-  const { renderLive } = await import("../src/feishu.ts");
+  const { renderLive } = await import("../src/feishu/live-card.ts");
   // What a reader saw: "…**, trigger 是 aichat 生成时带的…" — a slice that opened inside `**`.
   const long = `${"推敲一下分支名。".repeat(60)}**结论**：先删孤儿。`;
   const out = renderLive({ text: "", tools: [], thinking: long, busy: true } as never);
@@ -75,7 +75,7 @@ test("a clipped thought starts on a sentence, not mid-markdown", async () => {
 // card showed the reasoning of a minute ago next to the one thing happening now. The card is the
 // present tense: a gap between rounds says the round that just ended, on one line with a tick.
 test("a gap between rounds says the round that ended, on one line", async () => {
-  const { renderLive } = await import("../src/feishu.ts");
+  const { renderLive } = await import("../src/feishu/live-card.ts");
   const trail = {
     rounds: [
       { label: "bash", ms: 2_000, hint: "git log --oneline -3" },
@@ -95,7 +95,7 @@ test("a gap between rounds says the round that ended, on one line", async () => 
 // 2026-12-11 23:34: a long turn kept patching its card through a minute of 230020 and the card
 // froze. The rejection has to buy quiet time; retrying on the next beat feeds the same limiter.
 test("a frequency-limited patch backs the card off, other failures do not", async () => {
-  const { patchBackoffMs, PAINT_BACKOFF_MS } = await import("../src/feishu.ts");
+  const { patchBackoffMs, PAINT_BACKOFF_MS } = await import("../src/feishu/live-card.ts");
   assert.equal(patchBackoffMs({ code: 230020 }), PAINT_BACKOFF_MS);
   assert.equal(
     patchBackoffMs(new Error("feishu 230020: This operation triggers the frequency limit, ext=Update the single messages too frequently")),

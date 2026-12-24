@@ -9,8 +9,8 @@ import {
   MAX_MARKDOWN_CHARS,
   noticeHeader,
   splitAnswerForCards,
-} from "../src/feishu.ts";
-import type { TurnDetails } from "../src/feishu.ts";
+} from "../src/feishu/card-builder.ts";
+import type { TurnDetails } from "../src/details.ts";
 
 const bytes = (value: unknown): number => Buffer.byteLength(JSON.stringify(value), "utf8");
 

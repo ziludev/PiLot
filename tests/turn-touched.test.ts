@@ -6,7 +6,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { test } from "node:test";
 import { markTree, touchedSince } from "../src/git/changes.ts";
-import { touchedLine } from "../src/feishu.ts";
+import { touchedLine } from "../src/feishu/parsing.ts";
 
 const run = promisify(execFile);
 

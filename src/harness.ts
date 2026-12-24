@@ -19,7 +19,6 @@ import { chooseName } from "./identity.ts";
 import { HandoffDoc, takeRequest } from "./handoff.ts";
 import { alertReport, reportLine } from "./alerts.ts";
 import { retryPolicy } from "./availability.ts";
-import { notify } from "./channel.ts";
 import { ChatMemory, GlobalMemory, type Note } from "./memory.ts";
 import { ChatPolicy, memoryOwnerOf } from "./access.ts";
 import { stepHint, type ToolStep } from "./details.ts";
@@ -29,18 +28,16 @@ import { UsageSampler, UsageDays, sampleUsage, usageCalendar } from "./usage-day
 import { applySuggestions, curateMemory } from "./curator.ts";
 import { connectMcp, type McpRuntime } from "./mcp.ts";
 import { checkBudget, type BudgetCheck } from "./budget.ts";
-import { prewarmSurfaces, rememberSurface } from "./channel.ts";
+import { notify, prewarmSurfaces, rememberSurface } from "./channel.ts";
 import { note } from "./notes.ts";
 import { setWaitRecorder } from "./approvals.ts";
 import { grantSession, loadGrants } from "./grants.ts";
-import { setRuntimeRef } from "./runtime-ref.ts";
 import { log, logError } from "./log.ts";
 import { acquireStorageLock } from "./storage-lock.ts";
 import { startToolbox } from "./toolbox/index.ts";
 import { instrumentRegistry } from "./tracing.ts";
 import type { Toolbox } from "./toolbox/client.ts";
 import { ensureRepo } from "./git/changes.ts";
-import { chatBranchOf, setChatBranch, workflowOf, setWorkflow, type ProjectWorkflow } from "./projects.ts";
 import { listExtensions, setExtension, type ExtensionRow } from "./extensions-admin.ts";
 import { liveConversationIds } from "./conversations.ts";
 import {
@@ -57,6 +54,7 @@ import { adoptTarget, listStrays, type StrayRow } from "./stray.ts";
 import { gitBranchOf } from "./git/info.ts";
 import {
   addProject,
+  chatBranchOf,
   baseOf,
   bindProject,
   originOf,
@@ -67,11 +65,15 @@ import {
   removeProject,
   projectOf,
   setBase,
+  setChatBranch,
+  setWorkflow,
+  workflowOf,
   type AddProjectResult,
+  type ProjectWorkflow,
   type RemoveProjectResult,
   type Project,
 } from "./projects.ts";
-import { setHarnessRef, setSessionContext } from "./runtime-ref.ts";
+import { setHarnessRef, setRuntimeRef, setSessionContext } from "./runtime-ref.ts";
 import {
   forkAt,
   lookupMessage,

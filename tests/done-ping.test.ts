@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { shouldPingDone } from "../src/feishu.ts";
+import { shouldPingDone } from "../src/feishu/card-builder.ts";
 
 /**
  * A done-ping exists because patching a card raises no Feishu notification. The rule is one

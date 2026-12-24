@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { stripMentionsWith } from "../src/feishu.ts";
+import { stripMentionsWith } from "../src/feishu/parsing.ts";
 
 /**
  * This cost the owner a working /allow: in a group the message arrives as "@_user_1

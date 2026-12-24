@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { cancelQueuedTurns, enqueueTurn } = await import("../src/feishu.ts");
+const { cancelQueuedTurns, enqueueTurn } = await import("../src/feishu/turn-queue.ts");
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 

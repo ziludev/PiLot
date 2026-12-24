@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { approvalReason } from "../src/approval.ts";
 import { ChatPolicy, isIsolatedPolicy, setIsolatedPolicy } from "../src/access.ts";
 import { queryWho } from "../src/diagnostics.ts";
-import { isOwnerOperator } from "../src/feishu.ts";
+import { isOwnerOperator } from "../src/feishu/parsing.ts";
 
 /**
  * There is one tool surface: a group member is not a guest, so the guard must not know who asked.

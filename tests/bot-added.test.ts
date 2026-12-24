@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { botAddedCard, card, formMemo, ownerDmTarget } from "../src/feishu.ts";
+import { card, formMemo } from "../src/feishu/card-builder.ts";
+import { botAddedCard, ownerDmTarget } from "../src/feishu/parsing.ts";
 
 // Being added to a group used to reach the bridge as a counter and nothing else, so the owner
 // learned about a new group from somebody's message stuck behind "发 /allow" — in that group.

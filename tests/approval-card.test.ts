@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { approvalCard } from "../src/feishu.ts";
+import { approvalCard } from "../src/feishu/card-builder.ts";
 import { approvalReason } from "../src/approval.ts";
 
 /**
