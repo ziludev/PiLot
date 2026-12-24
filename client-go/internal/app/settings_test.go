@@ -29,7 +29,7 @@ func TestSettingsDialogPicksThemeAndLanguage(t *testing.T) {
 	if a.prefs.Theme != "dark" {
 		t.Fatalf("picking 深色 left prefs.Theme=%q", a.prefs.Theme)
 	}
-	if !a.dark {
+	if !a.ui.dark {
 		t.Fatal("the frame after picking 深色 did not draw dark")
 	}
 
@@ -76,7 +76,7 @@ func TestSettingsDialogReadsPrefsWhenItOpens(t *testing.T) {
 func TestSettingsTurnDeliveryDown(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
-	a.delivery = deliveryFor(a.prefs, nil)
+	a.sync.delivery = deliveryFor(a.prefs, nil)
 	a.openModal(modalSettings)
 
 	tt := ui.NewTester(a.View, 1180, 820)
@@ -93,7 +93,7 @@ func TestSettingsTurnDeliveryDown(t *testing.T) {
 	if a.prefs.Quiet != "off" {
 		t.Fatalf("picking 不静音 left Quiet=%q", a.prefs.Quiet)
 	}
-	if a.delivery.quiet(at(23, 30)) {
+	if a.sync.delivery.quiet(at(23, 30)) {
 		t.Fatal("the gate stayed quiet after the user turned the night off")
 	}
 
@@ -102,7 +102,7 @@ func TestSettingsTurnDeliveryDown(t *testing.T) {
 	if a.prefs.DailyCap != "off" {
 		t.Fatalf("picking 不限 left DailyCap=%q", a.prefs.DailyCap)
 	}
-	if a.delivery.budget != 0 {
-		t.Fatalf("the gate kept a budget of %d after 不限", a.delivery.budget)
+	if a.sync.delivery.budget != 0 {
+		t.Fatalf("the gate kept a budget of %d after 不限", a.sync.delivery.budget)
 	}
 }

@@ -23,25 +23,25 @@ const activityWidth = 52
 
 // setWorkspace switches the main workspace and keeps drawer state coherent.
 func (a *App) setWorkspace(ws workspaceKind) {
-	if a.workspace == ws {
+	if a.workspace.workspace == ws {
 		return
 	}
-	a.workspace = ws
+	a.workspace.workspace = ws
 	if ws != wsChat {
-		switch a.drawer {
+		switch a.panels.drawer {
 		case drawerMemory, drawerChanges:
-			a.closeDrawer(a.drawer)
+			a.closeDrawer(a.panels.drawer)
 		}
 	}
 	if ws == wsTasks {
 		a.ensureMissionSelection()
 	} else if ws == wsMemory {
 		a.loadOpsTab()
-	} else if ws != wsTasks && !a.flow.open {
-		if a.missionTaskID > 0 && a.flow.taskID == a.missionTaskID {
+	} else if ws != wsTasks && !a.panels.flow.open {
+		if a.workspace.missionTaskID > 0 && a.panels.flow.taskID == a.workspace.missionTaskID {
 			a.stopFlowPolling()
-			a.flow.seq++
-			a.flowActive.Store(false)
+			a.panels.flow.seq++
+			a.sync.flowActive.Store(false)
 		}
 	}
 	a.invalidate()
@@ -49,8 +49,8 @@ func (a *App) setWorkspace(ws workspaceKind) {
 
 // openChatWorkspace ensures a chat selection is visible from another workspace.
 func (a *App) openChatWorkspace() {
-	if a.workspace != wsChat {
-		a.workspace = wsChat
+	if a.workspace.workspace != wsChat {
+		a.workspace.workspace = wsChat
 	}
 }
 
@@ -63,8 +63,8 @@ func (a *App) activityRail(t theme.Tokens) {
 		ui.Box().Key("activity-avatar").Style(s.Width(s.Fill), s.Height(44), s.Justify(s.Center), s.Align(s.Center)).Children(func() {
 			a.avatarView(24)
 		})
-		a.activityButton(t, icons.MessagePlus, i18n.T("chats"), "activity-chat", a.workspace == wsChat, "", func() {
-			if a.workspace == wsChat {
+		a.activityButton(t, icons.MessagePlus, i18n.T("chats"), "activity-chat", a.workspace.workspace == wsChat, "", func() {
+			if a.workspace.workspace == wsChat {
 				a.toggleRailCollapsed()
 				return
 			}
@@ -72,17 +72,17 @@ func (a *App) activityRail(t theme.Tokens) {
 		})
 
 		taskBadge := ""
-		if len(a.pending) > 0 {
+		if len(a.workspace.pending) > 0 {
 			taskBadge = "red"
 		} else {
-			for _, task := range a.tasks {
+			for _, task := range a.workspace.tasks {
 				if taskState(task) == "working" {
 					taskBadge = "brand"
 					break
 				}
 			}
 		}
-		a.activityButton(t, icons.Checklist, i18n.T("tasks"), "activity-tasks", a.workspace == wsTasks, taskBadge, func() {
+		a.activityButton(t, icons.Checklist, i18n.T("tasks"), "activity-tasks", a.workspace.workspace == wsTasks, taskBadge, func() {
 			a.setWorkspace(wsTasks)
 		})
 
@@ -90,14 +90,14 @@ func (a *App) activityRail(t theme.Tokens) {
 		if len(a.outboxDead()) > 0 {
 			memBadge = "orange"
 		}
-		a.activityButton(t, icons.Database, i18n.T("memory"), "activity-memory", a.workspace == wsMemory, memBadge, func() {
+		a.activityButton(t, icons.Database, i18n.T("memory"), "activity-memory", a.workspace.workspace == wsMemory, memBadge, func() {
 			a.setWorkspace(wsMemory)
 		})
 
 		ui.Spacer()
 
-		a.activityButton(t, icons.Folder, i18n.T("projects"), "activity-projects", a.modal == modalProjects, "", a.toggleProjects)
-		a.activityButton(t, icons.Gear, i18n.T("settings"), "activity-settings", a.modal == modalSettings, "", a.toggleSettings)
+		a.activityButton(t, icons.Folder, i18n.T("projects"), "activity-projects", a.panels.modal == modalProjects, "", a.toggleProjects)
+		a.activityButton(t, icons.Gear, i18n.T("settings"), "activity-settings", a.panels.modal == modalSettings, "", a.toggleSettings)
 
 		// Start the divider below titleBar so it never slices through the macOS traffic lights.
 		ui.Box().Style(s.Position(s.Absolute), s.Right(0), s.Top(titleBar), s.Bottom(0), s.Width(1), s.Background(t.Line))

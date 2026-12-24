@@ -50,26 +50,26 @@ func TestOlderPageMergesWithoutDuplicates(t *testing.T) {
 // so stale state from the previous chat cannot leak into the newly selected one.
 func TestSelectConversationResetsPerChatPanels(t *testing.T) {
 	a := newApp(Config{})
-	a.active = 1
-	a.mention.open = true
-	a.mention.query = "foo"
-	a.mention.index = 2
-	a.mention.hits = []mentionHit{{label: "foo.go"}}
-	a.mention.dismissedAtDraft = "@foo"
-	a.mem.chatID = 1
-	a.mem.gen = 3
-	a.mem.loading = true
-	a.mem.failed = "boom"
-	a.mem.notes[0] = []protocol.Note{{Text: "stale"}}
-	a.mem.suggesting = true
-	a.mem.saved = "ok"
+	a.workspace.active = 1
+	a.composer.mention.open = true
+	a.composer.mention.query = "foo"
+	a.composer.mention.index = 2
+	a.composer.mention.hits = []mentionHit{{label: "foo.go"}}
+	a.composer.mention.dismissedAtDraft = "@foo"
+	a.panels.mem.chatID = 1
+	a.panels.mem.gen = 3
+	a.panels.mem.loading = true
+	a.panels.mem.failed = "boom"
+	a.panels.mem.notes[0] = []protocol.Note{{Text: "stale"}}
+	a.panels.mem.suggesting = true
+	a.panels.mem.saved = "ok"
 
-	a.resetConversationPanels(2)
+	a.resetConversationState(2)
 
-	if a.mention.open || a.mention.query != "" || len(a.mention.hits) != 0 || a.mention.index != 0 || a.mention.dismissedAtDraft != "" {
-		t.Fatalf("mention state leaked across conversations: %+v", a.mention)
+	if a.composer.mention.open || a.composer.mention.query != "" || len(a.composer.mention.hits) != 0 || a.composer.mention.index != 0 || a.composer.mention.dismissedAtDraft != "" {
+		t.Fatalf("mention state leaked across conversations: %+v", a.composer.mention)
 	}
-	if a.mem.chatID != 2 || a.mem.gen != 4 || a.mem.loading || a.mem.failed != "" || len(a.mem.notes[0]) != 0 || a.mem.suggesting || a.mem.saved != "" {
-		t.Fatalf("memory panel state leaked across conversations: %+v", a.mem)
+	if a.panels.mem.chatID != 2 || a.panels.mem.gen != 4 || a.panels.mem.loading || a.panels.mem.failed != "" || len(a.panels.mem.notes[0]) != 0 || a.panels.mem.suggesting || a.panels.mem.saved != "" {
+		t.Fatalf("memory panel state leaked across conversations: %+v", a.panels.mem)
 	}
 }

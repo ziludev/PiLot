@@ -97,7 +97,7 @@ func TestDrawerFloatsWhenTheWindowCannotGrow(t *testing.T) {
 	if win.width != 1180 {
 		t.Fatalf("the window grew past its limit: %d", win.width)
 	}
-	if !a.drawerOverlay {
+	if !a.ui.drawerOverlay {
 		t.Fatal("no room to grow, but the drawer is not floating")
 	}
 	tt := ui.NewTester(a.View, 1180, 820)

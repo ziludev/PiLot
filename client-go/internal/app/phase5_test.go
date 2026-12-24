@@ -43,7 +43,7 @@ func TestMemoryAddAndDelete(t *testing.T) {
 	a := newApp(Config{BaseURL: server.URL})
 	a.api = api.New(server.URL, "")
 	a.openDrawer(drawerMemory)
-	a.memoryInputs[0] = "added from drawer"
+	a.panels.memoryInputs[0] = "added from drawer"
 	a.addMemory()
 	waitFor(t, func() bool {
 		mu.Lock()
@@ -58,7 +58,7 @@ func TestMemoryAddAndDelete(t *testing.T) {
 	}
 	waitFor(t, func() bool {
 		a.drain()
-		return a.memoryInputs[0] == "" && a.mem.saved == i18n.T("memAdded") && len(a.mem.notes[0]) == 1
+		return a.panels.memoryInputs[0] == "" && a.panels.mem.saved == i18n.T("memAdded") && len(a.panels.mem.notes[0]) == 1
 	})
 
 	a.deleteMemory(0, 0)
@@ -112,14 +112,14 @@ func TestModelDefaultAndForce(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	a := railApp(t, server.URL)
-	a.pick.catalog = catalogOf(t)
-	a.pick.fetched = true
-	haiku := a.pick.catalog[1]
+	a.panels.pick.catalog = catalogOf(t)
+	a.panels.pick.fetched = true
+	haiku := a.panels.pick.catalog[1]
 
 	a.setDefaultModel(haiku)
 	waitFor(t, func() bool {
 		a.drain()
-		return a.defaultModel != nil && a.defaultModel.ModelID == "claude-haiku-4.5"
+		return a.workspace.defaultModel != nil && a.workspace.defaultModel.ModelID == "claude-haiku-4.5"
 	})
 	mu.Lock()
 	if len(paths) != 1 || paths[0] != "/api/default-model" {
@@ -131,7 +131,7 @@ func TestModelDefaultAndForce(t *testing.T) {
 	a.chooseModel(haiku)
 	waitFor(t, func() bool {
 		a.drain()
-		return a.modelRefusal != nil
+		return a.panels.modelRefusal != nil
 	})
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
@@ -153,7 +153,7 @@ func TestModelDefaultAndForce(t *testing.T) {
 	})
 	waitFor(t, func() bool {
 		a.drain()
-		return a.modelRefusal == nil
+		return a.panels.modelRefusal == nil
 	})
 	mu.Lock()
 	if len(paths) != 3 || paths[2] != "/api/model" || !forces[2] {
@@ -186,10 +186,10 @@ func TestOutboxBadgeListAndActions(t *testing.T) {
 
 	a := newApp(Config{BaseURL: server.URL})
 	a.api = api.New(server.URL, "")
-	a.active = 5
-	a.now = time.Now()
+	a.workspace.active = 5
+	a.workspace.now = time.Now()
 	a.setSurfaces([]protocol.Surface{{ConversationID: 5, Kind: "client", Title: "sky"}})
-	a.outbox = &protocol.Outbox{Dead: []protocol.OutboxEntry{
+	a.sync.outbox = &protocol.Outbox{Dead: []protocol.OutboxEntry{
 		{ID: "a", ChatID: "c", Text: "first delivery", LastError: "rate limited"},
 		{ID: "b", ChatID: "c", Text: "second delivery", LastError: "timeout"},
 	}}

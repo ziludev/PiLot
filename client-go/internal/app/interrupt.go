@@ -15,13 +15,13 @@ import (
 // interruptTool cancels one running toolbox call, leaving the rest of the turn
 // alone. It is the difference between "stop this command" and "abort the task".
 func (a *App) interruptTool(callID string) {
-	if callID == "" || a.busy[callID] {
+	if callID == "" || a.composer.busy[callID] {
 		return
 	}
-	a.busy[callID] = true
+	a.composer.busy[callID] = true
 	a.invalidate()
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, 10*time.Second)
 		defer cancel()
 		err := a.api.InterruptTool(ctx, callID)
 		a.post(interruptEvent{callID: callID, err: err})
@@ -34,16 +34,16 @@ type interruptEvent struct {
 }
 
 func (e interruptEvent) apply(a *App) {
-	delete(a.busy, e.callID)
+	delete(a.composer.busy, e.callID)
 	if e.err != nil {
-		a.notice = i18n.T("interruptFailed") + " · " + e.err.Error()
-		a.noticeOK = false
+		a.composer.notice = i18n.T("interruptFailed") + " · " + e.err.Error()
+		a.composer.noticeOK = false
 	} else {
-		a.notice = i18n.T("interruptDone")
-		a.noticeOK = true
+		a.composer.notice = i18n.T("interruptDone")
+		a.composer.noticeOK = true
 	}
-	if a.flow.open {
-		a.loadFlow(a.flow.seq)
+	if a.panels.flow.open {
+		a.loadFlow(a.panels.flow.seq)
 	}
 	a.invalidate()
 }
@@ -51,7 +51,7 @@ func (e interruptEvent) apply(a *App) {
 // activeToolRows draws the running commands that have been going long enough
 // to be worth interrupting, each with its own interrupt button.
 func (a *App) activeToolRows(t theme.Tokens) {
-	for _, tool := range a.activeTools {
+	for _, tool := range a.workspace.activeTools {
 		elapsed := time.Duration(tool.ElapsedMs) * time.Millisecond
 		if elapsed < 5*time.Second {
 			continue

@@ -25,14 +25,14 @@ func (a *App) pendingPageCard(t theme.Tokens, page protocol.PendingPage) {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
 			ui.Text(i18n.TF("pendingPageTitle", map[string]any{"title": page.Title})).
 				Style(style.Grow(1), style.FontSize(theme.TextTitle), style.FontWeight(500), style.TextColor(t.Ink), style.MaxLines(1))
-			ui.Text(i18n.TF("pendingPageExpires", map[string]any{"t": shortDuration(pageRemaining(page, a.now))})).
+			ui.Text(i18n.TF("pendingPageExpires", map[string]any{"t": shortDuration(pageRemaining(page, a.workspace.now))})).
 				Style(style.FontSize(theme.TextMicro), style.TextColor(t.Ink3), style.MaxLines(1))
 		})
 		if page.Hint != "" {
 			ui.Text(page.Hint).Style(style.FontSize(theme.TextSmall), style.TextColor(t.Ink2), style.MaxLines(2))
 		}
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
-			input := ui.TextInput(a.bindStr(&a.secretInput)).
+			input := ui.TextInput(a.bindStr(&a.composer.secretInput)).
 				Placeholder(i18n.T("secretPlaceholder")).
 				Password(func() bool { return true })
 			input.Style(style.Grow(1), style.Height(30), style.FontSize(theme.TextBody), style.Padding(0, 8), style.Radius(theme.RadiusControl), style.Background(t.Field), style.BorderWidth(1), style.BorderColor(t.LineSoft))
@@ -73,7 +73,7 @@ func (a *App) clarifyCard(t theme.Tokens, clarify *protocol.PendingClarify) {
 			})
 		}
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
-			input := ui.TextInput(a.bindStr(&a.draft)).Placeholder(i18n.T("clarifyFreePlaceholder"))
+			input := ui.TextInput(a.bindStr(&a.composer.draft)).Placeholder(i18n.T("clarifyFreePlaceholder"))
 			input.Style(style.Grow(1), style.Height(30), style.FontSize(theme.TextBody), style.Padding(0, 8), style.Radius(theme.RadiusControl), style.Background(t.Field), style.BorderWidth(1), style.BorderColor(t.LineSoft))
 			input.OnSubmit(a.submit)
 			a.sendButton(t)
@@ -89,7 +89,7 @@ func (a *App) cardButton(t theme.Tokens, label string, primary bool, busyKey str
 		button = button.Style(style.Background(t.Surface), style.BorderWidth(1), style.BorderColor(t.Line))
 		button = button.Style(style.Hover(style.Background(t.Hover)))
 	}
-	if busyKey != "" && a.busy[busyKey] {
+	if busyKey != "" && a.composer.busy[busyKey] {
 		button = button.Disabled(true)
 	}
 	button.Children(func() {
@@ -103,29 +103,29 @@ func (a *App) cardButton(t theme.Tokens, label string, primary bool, busyKey str
 }
 
 func (a *App) chooseClarify(option string) {
-	if a.active == 0 || strings.TrimSpace(option) == "" {
+	if a.workspace.active == 0 || strings.TrimSpace(option) == "" {
 		return
 	}
-	a.sendText(a.active, option, nil)
+	a.sendText(a.workspace.active, option, nil)
 }
 
 func (a *App) submitSecret(page protocol.PendingPage) {
-	value := strings.TrimSpace(a.secretInput)
+	value := strings.TrimSpace(a.composer.secretInput)
 	if value == "" || page.Token == "" {
 		return
 	}
 	key := "secret:" + page.Token
-	if a.busy[key] {
+	if a.composer.busy[key] {
 		return
 	}
-	a.busy[key] = true
-	convID := a.active
+	a.composer.busy[key] = true
+	convID := a.workspace.active
 	// Clear the value from the window state before the request leaves: it is
 	// held only for the duration of this function.
-	a.secretInput = ""
+	a.composer.secretInput = ""
 	a.invalidate()
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, 15*time.Second)
 		defer cancel()
 		err := a.api.SubmitSecret(ctx, page.Token, value)
 		a.post(secretEvent{key: key, token: page.Token, convID: convID, err: err})
@@ -140,20 +140,20 @@ type secretEvent struct {
 }
 
 func (e secretEvent) apply(a *App) {
-	delete(a.busy, e.key)
+	delete(a.composer.busy, e.key)
 	if e.err != nil {
-		a.notice = i18n.T("secretFailed") + " · " + e.err.Error()
-		a.noticeOK = false
+		a.composer.notice = i18n.T("secretFailed") + " · " + e.err.Error()
+		a.composer.noticeOK = false
 		a.invalidate()
 		return
 	}
-	a.notice = i18n.T("secretSent")
-	a.noticeOK = true
-	if a.secretToken == e.token {
-		a.secretInput = ""
-		a.secretToken = ""
+	a.composer.notice = i18n.T("secretSent")
+	a.composer.noticeOK = true
+	if a.composer.secretToken == e.token {
+		a.composer.secretInput = ""
+		a.composer.secretToken = ""
 	}
-	if th := a.threads[e.convID]; th != nil {
+	if th := a.workspace.threads[e.convID]; th != nil {
 		filtered := th.pendingPages[:0]
 		for _, p := range th.pendingPages {
 			if p.Token != e.token {
@@ -162,7 +162,7 @@ func (e secretEvent) apply(a *App) {
 		}
 		th.pendingPages = filtered
 	}
-	if e.convID != 0 && e.convID == a.active {
+	if e.convID != 0 && e.convID == a.workspace.active {
 		a.loadThread(e.convID)
 	}
 	a.invalidate()

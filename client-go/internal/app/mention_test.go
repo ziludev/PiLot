@@ -19,8 +19,8 @@ func mentionApp(t *testing.T) *App {
 		{ConversationID: 1, Kind: "client", Title: "prefs bug"},
 		{ConversationID: 2, Kind: "client", Title: "deploy checklist"},
 	})
-	a.active = 1
-	a.repoFiles.all = []string{
+	a.workspace.active = 1
+	a.composer.repoFiles.all = []string{
 		"internal/app/prefs.go",
 		"internal/app/prefs_test.go",
 		"internal/i18n/dict.go",
@@ -33,23 +33,23 @@ func mentionApp(t *testing.T) *App {
 // and a chat title is a candidate too.
 func TestMentionOffersFilesAndChats(t *testing.T) {
 	a := mentionApp(t)
-	a.draft = "why is @prefs"
+	a.composer.draft = "why is @prefs"
 	a.syncMentions()
-	if !a.mention.open {
+	if !a.composer.mention.open {
 		t.Fatal("an unfinished @word opened nothing")
 	}
-	first := a.mention.hits[0]
+	first := a.composer.mention.hits[0]
 	if first.insert != "@internal/app/prefs.go" || first.label != "prefs.go" || first.dir != "internal/app" {
 		t.Fatalf("first candidate %+v", first)
 	}
 	var sawChat bool
-	for _, hit := range a.mention.hits {
+	for _, hit := range a.composer.mention.hits {
 		if hit.chat && hit.insert == "@prefs bug" {
 			sawChat = true
 		}
 	}
 	if !sawChat {
-		t.Fatalf("chat title missing from %+v", a.mention.hits)
+		t.Fatalf("chat title missing from %+v", a.composer.mention.hits)
 	}
 }
 
@@ -57,22 +57,22 @@ func TestMentionOffersFilesAndChats(t *testing.T) {
 // with the path where the @word was; the popover closes with it.
 func TestMentionInsertsThePath(t *testing.T) {
 	a := mentionApp(t)
-	a.draft = "the bug in @prefs.go please"
+	a.composer.draft = "the bug in @prefs.go please"
 	// A space already followed the word, so there is nothing to complete.
 	a.syncMentions()
-	if a.mention.open {
+	if a.composer.mention.open {
 		t.Fatal("a finished word kept the popover open")
 	}
 
-	a.draft = "the bug in @prefs"
+	a.composer.draft = "the bug in @prefs"
 	a.syncMentions()
 	if !a.composerKey(ui.TextKey{Key: ui.KeyEnter}) {
 		t.Fatal("Enter was not taken by the popover")
 	}
-	if want := "the bug in @internal/app/prefs.go "; a.draft != want {
-		t.Fatalf("draft %q, want %q", a.draft, want)
+	if want := "the bug in @internal/app/prefs.go "; a.composer.draft != want {
+		t.Fatalf("draft %q, want %q", a.composer.draft, want)
 	}
-	if a.mention.open {
+	if a.composer.mention.open {
 		t.Fatal("the popover stayed open after picking")
 	}
 }
@@ -81,18 +81,18 @@ func TestMentionInsertsThePath(t *testing.T) {
 // the next Enter sends, as it would have before the @ was typed.
 func TestMentionEscLeavesTheText(t *testing.T) {
 	a := mentionApp(t)
-	a.draft = "look at @dict"
+	a.composer.draft = "look at @dict"
 	a.syncMentions()
-	if !a.mention.open {
+	if !a.composer.mention.open {
 		t.Fatal("no candidates for @dict")
 	}
 	if !a.composerKey(ui.TextKey{Key: ui.KeyEscape}) {
 		t.Fatal("Escape was not taken by the popover")
 	}
-	if a.draft != "look at @dict" {
-		t.Fatalf("Escape changed the text to %q", a.draft)
+	if a.composer.draft != "look at @dict" {
+		t.Fatalf("Escape changed the text to %q", a.composer.draft)
 	}
-	if a.mention.open {
+	if a.composer.mention.open {
 		t.Fatal("Escape left the popover open")
 	}
 }
@@ -100,17 +100,17 @@ func TestMentionEscLeavesTheText(t *testing.T) {
 // TestMentionWalksWithArrows: Down moves the choice and wraps at the end.
 func TestMentionWalksWithArrows(t *testing.T) {
 	a := mentionApp(t)
-	a.draft = "@prefs"
+	a.composer.draft = "@prefs"
 	a.syncMentions()
-	if len(a.mention.hits) < 2 {
-		t.Fatalf("need two candidates, got %+v", a.mention.hits)
+	if len(a.composer.mention.hits) < 2 {
+		t.Fatalf("need two candidates, got %+v", a.composer.mention.hits)
 	}
 	a.composerKey(ui.TextKey{Key: ui.KeyDown})
-	if a.mention.index != 1 {
-		t.Fatalf("Down chose %d", a.mention.index)
+	if a.composer.mention.index != 1 {
+		t.Fatalf("Down chose %d", a.composer.mention.index)
 	}
 	a.composerKey(ui.TextKey{Key: ui.KeyUp})
-	if a.mention.index != 0 {
-		t.Fatalf("Up chose %d", a.mention.index)
+	if a.composer.mention.index != 0 {
+		t.Fatalf("Up chose %d", a.composer.mention.index)
 	}
 }

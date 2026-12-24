@@ -35,7 +35,7 @@ func (a *App) shortcuts() []shortcut {
 // opening it closes the palette behind it.
 func (a *App) toggleCheatsheet() {
 	a.toggleModal(modalCheatsheet)
-	if a.modal == modalCheatsheet {
+	if a.panels.modal == modalCheatsheet {
 		a.closeModal(modalPalette)
 	}
 	a.invalidate()
@@ -43,7 +43,7 @@ func (a *App) toggleCheatsheet() {
 
 // cheatsheetDialog draws the sheet: keys in one column, what they do in the other.
 func (a *App) cheatsheetDialog(t theme.Tokens) {
-	if !(a.modal == modalCheatsheet) {
+	if !(a.panels.modal == modalCheatsheet) {
 		return
 	}
 	ui.Dialog(a.modalSignal(), func(panel ui.Element) {

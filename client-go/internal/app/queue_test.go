@@ -32,12 +32,12 @@ func TestInboxText(t *testing.T) {
 // window happened to hear about it.
 func TestRunSoFar(t *testing.T) {
 	a := newApp(Config{})
-	a.now = time.Now()
-	a.active = 11
+	a.workspace.now = time.Now()
+	a.workspace.active = 11
 	a.thread(11).live.Run = json.RawMessage(`{"taskId":9001}`)
-	a.tasks = []protocol.Task{
-		{ID: 9000, State: "working", StartedAt: a.now.Add(-time.Hour).UnixMilli()},
-		{ID: 9001, State: "working", StartedAt: a.now.Add(-92 * time.Second).UnixMilli()},
+	a.workspace.tasks = []protocol.Task{
+		{ID: 9000, State: "working", StartedAt: a.workspace.now.Add(-time.Hour).UnixMilli()},
+		{ID: 9001, State: "working", StartedAt: a.workspace.now.Add(-92 * time.Second).UnixMilli()},
 	}
 
 	elapsed, ok := a.runSoFar()

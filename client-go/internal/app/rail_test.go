@@ -17,14 +17,14 @@ func manyChatsApp(t *testing.T) *App {
 	tuckedPrefs(t)
 	a := newApp(Config{})
 	now := time.Now()
-	a.now, a.online = now, true
+	a.workspace.now, a.sync.online = now, true
 	var ss []protocol.Surface
 	id := 100
 	add := func(n int, kind, chatType, prefix string) {
 		for i := 0; i < n; i++ {
 			ss = append(ss, protocol.Surface{SurfaceID: "s:" + itoa(id), ConversationID: id,
 				Kind: kind, ChatType: chatType, Title: prefix + " " + itoa(i), ProjectID: "workspace"})
-			a.vm.tails[id] = now.Add(-time.Duration(i+1) * time.Minute)
+			a.workspace.vm.tails[id] = now.Add(-time.Duration(i+1) * time.Minute)
 			id++
 		}
 	}
@@ -53,7 +53,7 @@ func TestRailListScrollsToItsSections(t *testing.T) {
 	frame(a, tt)
 	// The list must be a window onto its rows, not the whole of them: this is the
 	// check that fails when it sizes itself to content again.
-	_, last := a.vm.railList.Visible()
+	_, last := a.workspace.vm.railList.Visible()
 	if last >= rows-1 {
 		t.Fatalf("the list thinks all %d rows are on screen; it is not bounded", rows)
 	}
@@ -61,7 +61,7 @@ func TestRailListScrollsToItsSections(t *testing.T) {
 		tt.Scroll(ui.Point{X: 120, Y: 300}, 0, 200)
 		frame(a, tt)
 	}
-	if _, last = a.vm.railList.Visible(); last < rows-1 {
+	if _, last = a.workspace.vm.railList.Visible(); last < rows-1 {
 		t.Fatalf("the wheel never reached the end: last visible row %d of %d", last, rows)
 	}
 
@@ -88,25 +88,25 @@ func TestRailFoldSticksForActiveChat(t *testing.T) {
 	tuckedPrefs(t)
 	a := newApp(Config{})
 	now := time.Now()
-	a.now, a.online = now, true
+	a.workspace.now, a.sync.online = now, true
 	var ss []protocol.Surface
 	for i := 0; i < 3; i++ {
 		id := 200 + i
 		ss = append(ss, protocol.Surface{SurfaceID: "s:" + itoa(id), ConversationID: id,
 			Kind: "client", Title: "live " + itoa(i), ProjectID: "workspace"})
-		a.vm.tails[id] = now.Add(-time.Duration(i+1) * time.Minute)
+		a.workspace.vm.tails[id] = now.Add(-time.Duration(i+1) * time.Minute)
 	}
 	// A day old and not from this window: the rail files these under 其他.
 	for i := 0; i < 5; i++ {
 		id := 300 + i
 		ss = append(ss, protocol.Surface{SurfaceID: "s:" + itoa(id), ConversationID: id,
 			Kind: "feishu", Title: "saved " + itoa(i), ProjectID: "workspace"})
-		a.vm.tails[id] = now.Add(-48 * time.Hour)
+		a.workspace.vm.tails[id] = now.Add(-48 * time.Hour)
 	}
 	a.setSurfaces(ss)
 	a.prefs.Sections = map[string]bool{sectionOther: true}
-	a.active = 302
-	a.stamp++
+	a.workspace.active = 302
+	a.sync.stamp++
 	if got := countChats(a.railRows()); got != 8 {
 		t.Fatalf("open 其他 = %d chats, want all 8", got)
 	}
@@ -116,7 +116,7 @@ func TestRailFoldSticksForActiveChat(t *testing.T) {
 		t.Fatalf("folded 其他 = %d chats, want only the 3 live ones", got)
 	}
 	// And a frame does not undo it: the reveal belongs to opening a chat.
-	a.stamp++
+	a.sync.stamp++
 	if got := countChats(a.railRows()); got != 3 {
 		t.Fatalf("after a frame = %d chats, want the fold to hold", got)
 	}
@@ -149,7 +149,7 @@ func TestRailSpinsOnARunningChat(t *testing.T) {
 		{ConversationID: 12, Kind: "feishu", Title: "sky"},
 		{ConversationID: 11, Kind: "client", Title: "why is the sky blue"},
 	})
-	a.runningConvs = map[int]bool{11: true}
+	a.sync.runningConvs = map[int]bool{11: true}
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
 	if !tt.HasText("why is the sky blue") {
@@ -158,7 +158,7 @@ func TestRailSpinsOnARunningChat(t *testing.T) {
 	if _, ok := tt.Find("Running"); !ok {
 		t.Fatalf("a running chat drew no spinner; drew %v", tt.Texts())
 	}
-	a.runningConvs = nil
+	a.sync.runningConvs = nil
 	tt2 := ui.NewTester(a.View, 1180, 820)
 	tt2.Frame()
 	if _, ok := tt2.Find("Running"); ok {

@@ -39,12 +39,12 @@ func ledgerFixture() *protocol.Ledger {
 func TestLedgerBarProgressAndBlocked(t *testing.T) {
 	i18n.Set(i18n.EN)
 	a := newApp(Config{})
-	a.active = 5
-	a.now = time.Now()
+	a.workspace.active = 5
+	a.workspace.now = time.Now()
 	a.setSurfaces([]protocol.Surface{{ConversationID: 5, Kind: "client", Title: "sky"}})
 	th := a.thread(5)
 	th.ledger = ledgerFixture()
-	th.handoff = &protocol.Handoff{Text: "carry over the counter fix", At: a.now.UnixMilli()}
+	th.handoff = &protocol.Handoff{Text: "carry over the counter fix", At: a.workspace.now.UnixMilli()}
 
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
@@ -106,14 +106,14 @@ func TestResetCallsBridge(t *testing.T) {
 
 	a := newApp(Config{BaseURL: server.URL})
 	a.api = api.New(server.URL, "")
-	a.active = 5
-	a.now = time.Now()
+	a.workspace.active = 5
+	a.workspace.now = time.Now()
 	a.setSurfaces([]protocol.Surface{{ConversationID: 5, Kind: "client", Title: "sky"}})
 	th := a.thread(5)
 	th.ledger = ledgerFixture()
-	a.ledgerOpen = true
-	a.resetOpen = true
-	a.resetNote = "next page takes over tests"
+	a.workspace.ledgerOpen = true
+	a.workspace.resetOpen = true
+	a.workspace.resetNote = "next page takes over tests"
 
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
@@ -133,10 +133,10 @@ func TestResetCallsBridge(t *testing.T) {
 	mu.Unlock()
 	waitFor(t, func() bool {
 		a.drain()
-		return a.notice == i18n.T("ledgerResetDone")
+		return a.composer.notice == i18n.T("ledgerResetDone")
 	})
-	if a.resetOpen || a.resetNote != "" {
-		t.Fatalf("reset input survived: open=%v note=%q", a.resetOpen, a.resetNote)
+	if a.workspace.resetOpen || a.workspace.resetNote != "" {
+		t.Fatalf("reset input survived: open=%v note=%q", a.workspace.resetOpen, a.workspace.resetNote)
 	}
 }
 
@@ -149,8 +149,8 @@ func TestAgentsChipListAndJump(t *testing.T) {
 	a := appWithBridge(t, &log)
 	th := a.thread(5)
 	th.agents = []protocol.Agent{
-		{Name: "worker", Role: "coder", ConversationID: 9, Status: "working", Current: "fix tests", UpdatedAt: a.now.UnixMilli()},
-		{Name: "reviewer", Role: "critic", ConversationID: 10, Status: "failed", Current: "review diff", UpdatedAt: a.now.UnixMilli()},
+		{Name: "worker", Role: "coder", ConversationID: 9, Status: "working", Current: "fix tests", UpdatedAt: a.workspace.now.UnixMilli()},
+		{Name: "reviewer", Role: "critic", ConversationID: 10, Status: "failed", Current: "review diff", UpdatedAt: a.workspace.now.UnixMilli()},
 	}
 
 	a.openInspector(inspectorRun)
@@ -168,8 +168,8 @@ func TestAgentsChipListAndJump(t *testing.T) {
 		t.Fatalf("agent row not clickable: %v", err)
 	}
 	frame(a, tt)
-	if a.active != 9 || a.agentReturn != 5 {
-		t.Fatalf("agent jump left active=%d return=%d", a.active, a.agentReturn)
+	if a.workspace.active != 9 || a.workspace.agentReturn != 5 {
+		t.Fatalf("agent jump left active=%d return=%d", a.workspace.active, a.workspace.agentReturn)
 	}
 	if !tt.HasText("Back to main chat") {
 		t.Fatalf("back to main chip missing: %v", tt.Texts())
@@ -181,8 +181,8 @@ func TestAgentsChipListAndJump(t *testing.T) {
 		t.Fatalf("back chip not clickable: %v", err)
 	}
 	frame(a, tt)
-	if a.active != 5 || a.agentReturn != 0 {
-		t.Fatalf("back left active=%d return=%d", a.active, a.agentReturn)
+	if a.workspace.active != 5 || a.workspace.agentReturn != 0 {
+		t.Fatalf("back left active=%d return=%d", a.workspace.active, a.workspace.agentReturn)
 	}
 	if tt.HasText("Back to main chat") {
 		t.Fatalf("back chip survived the return: %v", tt.Texts())
@@ -197,12 +197,12 @@ func TestAgentsChipListAndJump(t *testing.T) {
 func TestDoneClaimBadge(t *testing.T) {
 	i18n.Set(i18n.EN)
 	a := newApp(Config{})
-	a.active = 5
-	a.now = time.Now()
+	a.workspace.active = 5
+	a.workspace.now = time.Now()
 	a.setSurfaces([]protocol.Surface{{ConversationID: 5, Kind: "client", Title: "sky"}})
 	th := a.thread(5)
 	th.loaded = true
-	th.doneClaim = &protocol.DoneClaim{Met: true, Why: "tests pass", At: a.now.UnixMilli()}
+	th.doneClaim = &protocol.DoneClaim{Met: true, Why: "tests pass", At: a.workspace.now.UnixMilli()}
 	th.version++
 
 	tt := ui.NewTester(a.View, 1180, 820)
@@ -211,7 +211,7 @@ func TestDoneClaimBadge(t *testing.T) {
 		t.Fatalf("met badge missing: %v", tt.Texts())
 	}
 
-	th.doneClaim = &protocol.DoneClaim{Met: false, Why: "still failing", At: a.now.UnixMilli()}
+	th.doneClaim = &protocol.DoneClaim{Met: false, Why: "still failing", At: a.workspace.now.UnixMilli()}
 	th.version++
 	a.invalidate()
 	frame(a, tt)

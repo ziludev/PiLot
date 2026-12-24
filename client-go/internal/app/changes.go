@@ -84,7 +84,7 @@ type changesPanel struct {
 // window would leave the transcript a stripe.
 func (a *App) toggleChanges() {
 	a.openChatWorkspace()
-	if a.inspectorOpen && a.inspectorTab == inspectorChanges {
+	if a.panels.inspectorOpen && a.panels.inspectorTab == inspectorChanges {
 		a.closeInspector()
 		return
 	}
@@ -93,22 +93,22 @@ func (a *App) toggleChanges() {
 
 // refreshChanges reads the worktree patch of the open chat.
 func (a *App) refreshChanges() {
-	if a.active == 0 {
+	if a.workspace.active == 0 {
 		a.changesClear("")
 		return
 	}
 	if a.api == nil {
-		a.changes.busy = false
+		a.panels.changes.busy = false
 		return
 	}
-	conv := a.active
-	a.changes.conv = conv
-	a.changes.gen++
-	gen := a.changes.gen
-	a.changes.failed = ""
-	a.changes.busy = true
+	conv := a.workspace.active
+	a.panels.changes.conv = conv
+	a.panels.changes.gen++
+	gen := a.panels.changes.gen
+	a.panels.changes.failed = ""
+	a.panels.changes.busy = true
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, 20*time.Second)
 		defer cancel()
 		changes, err := a.api.Changes(ctx, conv)
 		a.post(changesEvent{convID: conv, gen: gen, changes: changes, err: err})
@@ -118,44 +118,44 @@ func (a *App) refreshChanges() {
 // changesClear empties the drawer. The reason, when there is one, is shown in
 // place of the list rather than swallowed.
 func (a *App) changesClear(reason string) {
-	a.changes.busy = false
-	a.changes.failed = reason
-	a.changes.files = nil
-	a.changes.patch = ""
-	a.changes.openFile = ""
-	a.changes.pendingFile = ""
-	a.changes.lines = nil
+	a.panels.changes.busy = false
+	a.panels.changes.failed = reason
+	a.panels.changes.files = nil
+	a.panels.changes.patch = ""
+	a.panels.changes.openFile = ""
+	a.panels.changes.pendingFile = ""
+	a.panels.changes.lines = nil
 }
 
 func (a *App) applyChanges(convID int, changes *protocol.Changes, err error) {
-	a.applyChangesAt(convID, a.changes.gen, changes, err)
+	a.applyChangesAt(convID, a.panels.changes.gen, changes, err)
 }
 
 func (a *App) applyChangesAt(convID int, gen uint64, changes *protocol.Changes, err error) {
-	if convID != a.active || gen != a.changes.gen {
+	if convID != a.workspace.active || gen != a.panels.changes.gen {
 		return
 	}
-	a.changes.busy = false
+	a.panels.changes.busy = false
 	if err != nil {
-		a.changes.failed = err.Error()
+		a.panels.changes.failed = err.Error()
 		return
 	}
-	a.changes.failed = changes.Error
-	a.changes.branch = changes.Branch
-	a.changes.workspace = changes.Workspace
-	a.changes.files = changes.Files
-	a.changes.patch = changes.Diff
-	a.changes.truncated = changes.Truncated
+	a.panels.changes.failed = changes.Error
+	a.panels.changes.branch = changes.Branch
+	a.panels.changes.workspace = changes.Workspace
+	a.panels.changes.files = changes.Files
+	a.panels.changes.patch = changes.Diff
+	a.panels.changes.truncated = changes.Truncated
 	// A patch's open file can vanish between reads (the turn committed it, or
 	// the agent moved it); fall back to the list rather than an empty pane.
-	if a.changes.openFile != "" && filePatch(changes.Diff, a.changes.openFile) == nil {
-		a.changes.openFile, a.changes.lines = "", nil
+	if a.panels.changes.openFile != "" && filePatch(changes.Diff, a.panels.changes.openFile) == nil {
+		a.panels.changes.openFile, a.panels.changes.lines = "", nil
 	}
-	if a.changes.openFile != "" {
-		a.changes.lines = filePatch(changes.Diff, a.changes.openFile)
+	if a.panels.changes.openFile != "" {
+		a.panels.changes.lines = filePatch(changes.Diff, a.panels.changes.openFile)
 	}
-	if pending := a.changes.pendingFile; pending != "" {
-		a.changes.pendingFile = ""
+	if pending := a.panels.changes.pendingFile; pending != "" {
+		a.panels.changes.pendingFile = ""
 		if filePatch(changes.Diff, pending) != nil {
 			a.openChangeFile(pending)
 		}
@@ -164,42 +164,42 @@ func (a *App) applyChangesAt(convID int, gen uint64, changes *protocol.Changes, 
 
 // resetChangesForConversation drops every async drawer result from the previous chat.
 func (a *App) resetChangesForConversation(convID int) {
-	a.changes.gen++
-	a.changes.conv = convID
-	a.changes.busy = false
-	a.changes.failed = ""
-	a.changes.files = nil
-	a.changes.patch = ""
-	a.changes.openFile = ""
-	a.changes.pendingFile = ""
-	a.changes.lines = nil
-	a.changes.truncated = false
-	a.changes.whole = false
-	a.changes.text = nil
-	a.changes.textPath = ""
-	a.changes.textCut = false
-	a.changes.textBusy = false
-	a.changes.branch = ""
-	a.changes.workspace = ""
-	a.changes.gitConv = 0
+	a.panels.changes.gen++
+	a.panels.changes.conv = convID
+	a.panels.changes.busy = false
+	a.panels.changes.failed = ""
+	a.panels.changes.files = nil
+	a.panels.changes.patch = ""
+	a.panels.changes.openFile = ""
+	a.panels.changes.pendingFile = ""
+	a.panels.changes.lines = nil
+	a.panels.changes.truncated = false
+	a.panels.changes.whole = false
+	a.panels.changes.text = nil
+	a.panels.changes.textPath = ""
+	a.panels.changes.textCut = false
+	a.panels.changes.textBusy = false
+	a.panels.changes.branch = ""
+	a.panels.changes.workspace = ""
+	a.panels.changes.gitConv = 0
 }
 
 // openChangeFile shows one file's patch.
 func (a *App) openChangeFile(path string) {
-	lines := filePatch(a.changes.patch, path)
-	a.changes.openFile = path
-	a.changes.lines = lines
-	a.changes.whole = false
-	a.changes.text, a.changes.textPath = nil, ""
+	lines := filePatch(a.panels.changes.patch, path)
+	a.panels.changes.openFile = path
+	a.panels.changes.lines = lines
+	a.panels.changes.whole = false
+	a.panels.changes.text, a.panels.changes.textPath = nil, ""
 	a.invalidate()
 }
 
 // showWholeFile switches the drawer between a file's patch and the file itself,
 // reading the text the first time it is asked for.
 func (a *App) showWholeFile(whole bool) {
-	a.changes.whole = whole
-	if whole && a.changes.openFile != "" && a.changes.textPath != a.changes.openFile {
-		a.loadFileText(a.changes.openFile)
+	a.panels.changes.whole = whole
+	if whole && a.panels.changes.openFile != "" && a.panels.changes.textPath != a.panels.changes.openFile {
+		a.loadFileText(a.panels.changes.openFile)
 	}
 	a.invalidate()
 }
@@ -207,13 +207,13 @@ func (a *App) showWholeFile(whole bool) {
 // loadFileText reads one file from the workspace. textPath is set before the
 // request so a second click on the same file does not start a second read.
 func (a *App) loadFileText(path string) {
-	conv := a.changes.conv
-	a.changes.textPath = path
-	a.changes.text = nil
-	a.changes.textCut = false
-	a.changes.textBusy = true
+	conv := a.panels.changes.conv
+	a.panels.changes.textPath = path
+	a.panels.changes.text = nil
+	a.panels.changes.textCut = false
+	a.panels.changes.textBusy = true
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, 20*time.Second)
 		defer cancel()
 		file, err := a.api.File(ctx, conv, path)
 		a.post(fileEvent{convID: conv, path: path, content: file.Content, err: err, truncated: file.Truncated})
@@ -223,17 +223,17 @@ func (a *App) loadFileText(path string) {
 // applyFileText fills the preview, unless the drawer moved to another file or
 // another chat while the text was in flight.
 func (a *App) applyFileText(convID int, path, text string, truncated bool, err error) {
-	if convID != a.changes.conv || path != a.changes.textPath {
+	if convID != a.panels.changes.conv || path != a.panels.changes.textPath {
 		return
 	}
-	a.changes.textBusy = false
+	a.panels.changes.textBusy = false
 	if err != nil {
-		a.changes.failed = err.Error()
+		a.panels.changes.failed = err.Error()
 		return
 	}
-	a.changes.failed = ""
-	a.changes.text = strings.Split(strings.TrimRight(text, "\n"), "\n")
-	a.changes.textCut = truncated
+	a.panels.changes.failed = ""
+	a.panels.changes.text = strings.Split(strings.TrimRight(text, "\n"), "\n")
+	a.panels.changes.textCut = truncated
 }
 
 // changesView is the inspector's Changes tab.
@@ -241,14 +241,14 @@ func (a *App) changesView(t theme.Tokens) {
 	ui.Column().Key("changes-view").Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip)).Children(func() {
 		a.changesHeader(t)
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
-		if a.changes.failed != "" {
+		if a.panels.changes.failed != "" {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(12, 12)).Children(func() {
-				ui.Text(a.changes.failed).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Destructive), s.MaxLines(4))
+				ui.Text(a.panels.changes.failed).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Destructive), s.MaxLines(4))
 			})
 		}
-		if a.changes.openFile != "" {
-			a.changesFileHead(t, a.changes.openFile)
-			if a.changes.whole {
+		if a.panels.changes.openFile != "" {
+			a.changesFileHead(t, a.panels.changes.openFile)
+			if a.panels.changes.whole {
 				a.fileTextView(t)
 			} else {
 				a.diffView(t)
@@ -263,7 +263,7 @@ func (a *App) changesHeader(t theme.Tokens) {
 	ui.Row().Style(s.Width(s.Fill), s.Height(28), s.Padding(0, 12), s.Align(s.Center), s.Gap(8)).Children(func() {
 		// The inspector tab bar already names the Changes tab; this compact
 		// sub-header only adds the branch and the row actions.
-		if branch := a.changes.branch; branch != "" {
+		if branch := a.panels.changes.branch; branch != "" {
 			ui.Text(branch).Style(s.Font(monoFont), s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.MaxLines(1))
 		}
 		ui.Spacer()
@@ -292,16 +292,16 @@ func (a *App) changesFileHead(t theme.Tokens, title string) {
 			ui.Text(i18n.T("back")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg))
 		})
 		back.OnClick(func() {
-			a.changes.openFile, a.changes.lines = "", nil
+			a.panels.changes.openFile, a.panels.changes.lines = "", nil
 		})
 		ui.Text(title).Key("change-head:"+title).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Foreground), s.MaxLines(1), s.Grow(1)).Style(flyTransition("change-file:"+title, 240, true)).
 			ContentTransition(ui.ContentTransition{Morph: true})
 		// A file has text behind it; the patch is what the drawer opened on, so
 		// the switch back and forth is always offered here.
-		if a.changes.openFile != "" {
+		if a.panels.changes.openFile != "" {
 			for index, label := range [2]string{i18n.T("changesPatch"), i18n.T("changesWhole")} {
 				at, text := index == 1, label
-				on := a.changes.whole == at
+				on := a.panels.changes.whole == at
 				btn := ui.ButtonBase().Style(s.Height(20), s.Radius(theme.RadiusChip), s.Padding(0, 8), s.Cursor(s.CursorPointer))
 				if on {
 					btn = btn.Style(s.Background(t.Secondary))
@@ -323,18 +323,18 @@ func (a *App) changesFileHead(t theme.Tokens, title string) {
 // changed, and the numbers are what a person quotes back to the agent.
 func (a *App) fileTextView(t theme.Tokens) {
 	switch {
-	case a.changes.textBusy && a.changes.text == nil:
+	case a.panels.changes.textBusy && a.panels.changes.text == nil:
 		ui.Column().Style(s.Width(s.Fill), s.Padding(12, 12)).Children(func() {
 			ui.Text(i18n.T("loading")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.MutedFg))
 		})
 		return
-	case len(a.changes.text) == 0:
+	case len(a.panels.changes.text) == 0:
 		ui.Column().Style(s.Width(s.Fill), s.Padding(12, 12)).Children(func() {
 			ui.Text(i18n.T("fileEmpty")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.MutedFg), s.MaxLines(2))
 		})
 		return
 	}
-	lines := a.changes.text
+	lines := a.panels.changes.text
 	gutter := len(strconv.Itoa(len(lines)))
 	if gutter < 3 {
 		gutter = 3
@@ -354,13 +354,13 @@ func (a *App) fileTextView(t theme.Tokens) {
 				Style(s.Font(monoFont), s.FontSize(theme.TextMicro), s.TextColor(t.Foreground), s.MaxLines(1), s.Padding(0, 4))
 		}).Style(s.Grow(1), s.Width(changesWidth-16))
 	})
-	if a.changes.textCut {
+	if a.panels.changes.textCut {
 		ui.Text(i18n.T("fileTruncated")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg), s.Padding(4, 12))
 	}
 }
 
 func (a *App) changesBody(t theme.Tokens) {
-	if len(a.changes.files) == 0 {
+	if len(a.panels.changes.files) == 0 {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(12, 12)).Children(func() {
 			ui.Text(i18n.T("changesNone")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.MutedFg), s.MaxLines(2))
 		})
@@ -378,13 +378,13 @@ func (a *App) changesBody(t theme.Tokens) {
 			})
 		})
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
-		ui.List(withIndex(a.changes.files), func(r indexed[protocol.FileChange]) int { return r.I }, func(r indexed[protocol.FileChange], _ ui.ListRow) {
+		ui.List(withIndex(a.panels.changes.files), func(r indexed[protocol.FileChange]) int { return r.I }, func(r indexed[protocol.FileChange], _ ui.ListRow) {
 			row := r.I
-			a.changeFileRow(t, a.changes.files[row])
+			a.changeFileRow(t, a.panels.changes.files[row])
 		}).Style(s.Grow(1), s.Width(changesWidth-24))
 	})
 	a.changesTotals(t)
-	if a.changes.truncated {
+	if a.panels.changes.truncated {
 		ui.Text(i18n.T("changesTruncated")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg), s.Padding(4, 12))
 	}
 }
@@ -402,21 +402,21 @@ const (
 func (a *App) countSeamPointer(ev ui.PointerEvent) {
 	switch ev.Kind {
 	case ui.PointerPress:
-		a.seamX = ev.Window.X
-		a.countSig.Set(a.countColWidth())
+		a.ui.seamX = ev.Window.X
+		a.ui.countSig.Set(a.countColWidth())
 	case ui.PointerMove:
-		w := a.countSig.Get() - (ev.Window.X - a.seamX)
-		a.seamX = ev.Window.X
-		a.countSig.Set(min(max(w, changeCountMin), changeCountMax))
+		w := a.ui.countSig.Get() - (ev.Window.X - a.ui.seamX)
+		a.ui.seamX = ev.Window.X
+		a.ui.countSig.Set(min(max(w, changeCountMin), changeCountMax))
 	case ui.PointerRelease, ui.PointerCancel:
-		a.changes.countW = a.countSig.Get()
+		a.panels.changes.countW = a.ui.countSig.Get()
 	}
 }
 
 // countColWidth is that width. The zero value means nobody has dragged it.
 func (a *App) countColWidth() float32 {
-	if a.countSig != nil {
-		if w := a.countSig.Get(); w > 0 {
+	if a.ui.countSig != nil {
+		if w := a.ui.countSig.Get(); w > 0 {
 			return w
 		}
 	}
@@ -434,13 +434,13 @@ func (a *App) countResizeHandle(t theme.Tokens) {
 // never summed, which is the question a reader asks first.
 func (a *App) changesTotals(t theme.Tokens) {
 	added, removed := 0, 0
-	for _, file := range a.changes.files {
+	for _, file := range a.panels.changes.files {
 		added += file.Added
 		removed += file.Removed
 	}
 	ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
 	ui.Row().Style(s.Width(s.Fill), s.Height(35), s.Padding(0, 12), s.Gap(8), s.Align(s.Center), s.Background(t.Inset)).Children(func() {
-		ui.Text(i18n.TF("changeSum", map[string]any{"files": len(a.changes.files)})).
+		ui.Text(i18n.TF("changeSum", map[string]any{"files": len(a.panels.changes.files)})).
 			Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(t.Ink2), s.Grow(1), s.MaxLines(1))
 		if added > 0 {
 			ui.Text("+"+strconv.Itoa(added)).Style(s.FontSize(theme.TextRow), s.TextColor(t.Green))
@@ -478,13 +478,13 @@ func (a *App) changeFileRow(t theme.Tokens, file protocol.FileChange) {
 // diffView is the patch itself: one line per row, colour by what the line does.
 // The list virtualises, because a re-generated lock file is thousands of lines.
 func (a *App) diffView(t theme.Tokens) {
-	if len(a.changes.lines) == 0 {
+	if len(a.panels.changes.lines) == 0 {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(12, 12)).Children(func() {
 			ui.Text(i18n.T("diffNone")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.MutedFg), s.MaxLines(2))
 		})
 		return
 	}
-	lines := a.changes.lines
+	lines := a.panels.changes.lines
 	ui.Column().Style(s.Width(s.Fill), s.Padding(0, 8), s.Grow(1)).Children(func() {
 		ui.List(withIndex(lines), func(r indexed[string]) int { return r.I }, func(r indexed[string], _ ui.ListRow) {
 			row := r.I

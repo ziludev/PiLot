@@ -19,7 +19,7 @@ func (a *App) loadOutbox() {
 		return
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, 10*time.Second)
 		defer cancel()
 		outbox, err := a.api.Outbox(ctx)
 		a.post(outboxEvent{outbox: outbox, err: err})
@@ -32,7 +32,7 @@ func (a *App) retryOutbox() {
 		return
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, 10*time.Second)
 		defer cancel()
 		_, err := a.api.RetryOutbox(ctx, "all")
 		a.post(outboxActionEvent{retry: true, err: err})
@@ -45,7 +45,7 @@ func (a *App) dropOutbox() {
 		return
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, 10*time.Second)
 		defer cancel()
 		_, err := a.api.DropOutbox(ctx, "all")
 		a.post(outboxActionEvent{retry: false, err: err})
@@ -53,10 +53,10 @@ func (a *App) dropOutbox() {
 }
 
 func (a *App) outboxDead() []protocol.OutboxEntry {
-	if a.outbox == nil {
+	if a.sync.outbox == nil {
 		return nil
 	}
-	return a.outbox.Dead
+	return a.sync.outbox.Dead
 }
 
 // outboxBar surfaces failed Feishu deliveries at the bottom of the pane; the
@@ -75,16 +75,16 @@ func (a *App) outboxBar(t theme.Tokens) {
 					ui.Text(i18n.TF("outboxFailedCount", map[string]any{"n": len(dead)})).Style(s.FontSize(theme.TextSmall), s.FontWeight(600), s.TextColor(t.Warning), s.MaxLines(1))
 					ui.Spacer()
 					label := i18n.T("outboxShow")
-					if a.outboxOpen {
+					if a.sync.outboxOpen {
 						label = i18n.T("outboxHide")
 					}
 					ui.Text(label).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink2), s.MaxLines(1))
 				})
 				bar.OnClick(func() {
-					a.outboxOpen = !a.outboxOpen
+					a.sync.outboxOpen = !a.sync.outboxOpen
 					a.invalidate()
 				})
-				if !a.outboxOpen {
+				if !a.sync.outboxOpen {
 					return
 				}
 				ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.Padding(0, 8, 8, 8), s.Background(t.OrangeTint)).Children(func() {

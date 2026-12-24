@@ -26,11 +26,11 @@ func TestDroppedFileBecomesItsPath(t *testing.T) {
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
 
-	if !strings.Contains(a.draft, path) {
-		t.Fatalf("draft = %q, want the dropped path in it", a.draft)
+	if !strings.Contains(a.composer.draft, path) {
+		t.Fatalf("draft = %q, want the dropped path in it", a.composer.draft)
 	}
-	if !a.noticeOK {
-		t.Fatalf("notice about the path reads as a failure: %q", a.notice)
+	if !a.composer.noticeOK {
+		t.Fatalf("notice about the path reads as a failure: %q", a.composer.notice)
 	}
 }
 
@@ -47,8 +47,8 @@ func TestDroppedPathWithASpaceStaysOneWord(t *testing.T) {
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
 
-	if !strings.Contains(a.draft, "`"+big+"`") {
-		t.Fatalf("draft = %q, want the path in backticks", a.draft)
+	if !strings.Contains(a.composer.draft, "`"+big+"`") {
+		t.Fatalf("draft = %q, want the path in backticks", a.composer.draft)
 	}
 }
 
@@ -66,7 +66,7 @@ func TestTextFileIsStillQuoted(t *testing.T) {
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
 
-	if !strings.Contains(a.draft, "package main") || !strings.Contains(a.draft, "```") {
-		t.Fatalf("draft = %q, want the file quoted", a.draft)
+	if !strings.Contains(a.composer.draft, "package main") || !strings.Contains(a.composer.draft, "```") {
+		t.Fatalf("draft = %q, want the file quoted", a.composer.draft)
 	}
 }

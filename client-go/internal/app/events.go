@@ -36,7 +36,7 @@ func (e frameEvent) apply(a *App) { a.applyFrame(e.frame) }
 type threadRefreshEvent struct{ convID int }
 
 func (e threadRefreshEvent) apply(a *App) {
-	if th, ok := a.threads[e.convID]; ok {
+	if th, ok := a.workspace.threads[e.convID]; ok {
 		th.pageTimer = false
 	}
 	a.refreshThread(e.convID)
@@ -45,8 +45,8 @@ func (e threadRefreshEvent) apply(a *App) {
 type watchDownEvent struct{ convID int }
 
 func (e watchDownEvent) apply(a *App) {
-	if e.convID == a.active {
-		a.wsLive = false
+	if e.convID == a.workspace.active {
+		a.sync.wsLive = false
 		a.loadThread(e.convID)
 	}
 }
@@ -61,8 +61,8 @@ type noticeEvent struct {
 }
 
 func (e noticeEvent) apply(a *App) {
-	a.notice = e.notice
-	a.noticeOK = e.ok
+	a.composer.notice = e.notice
+	a.composer.noticeOK = e.ok
 }
 
 type filesEvent struct{ images []imageRef }
@@ -75,20 +75,20 @@ func (e draftEvent) apply(a *App) {
 	// Appended rather than replacing: a file dropped on a half-written
 	// message is one more thing to say, not a reason to lose the first.
 	switch {
-	case strings.TrimSpace(a.draft) == "":
-		a.draft = e.text
+	case strings.TrimSpace(a.composer.draft) == "":
+		a.composer.draft = e.text
 	default:
-		a.draft = a.draft + "\n\n" + e.text
+		a.composer.draft = a.composer.draft + "\n\n" + e.text
 	}
-	a.histIndex = len(a.history)
+	a.composer.histIndex = len(a.composer.history)
 }
 
 type decidedEvent struct{ callID string }
 
 func (e decidedEvent) apply(a *App) {
-	delete(a.busy, e.callID)
-	if a.flow.open {
-		a.loadFlow(a.flow.seq)
+	delete(a.composer.busy, e.callID)
+	if a.panels.flow.open {
+		a.loadFlow(a.panels.flow.seq)
 	}
 }
 
@@ -201,9 +201,9 @@ func (e outboxEvent) apply(a *App) {
 	if e.err != nil || e.outbox == nil {
 		return
 	}
-	a.outbox = e.outbox
+	a.sync.outbox = e.outbox
 	if len(e.outbox.Dead) == 0 {
-		a.outboxOpen = false
+		a.sync.outboxOpen = false
 	}
 }
 

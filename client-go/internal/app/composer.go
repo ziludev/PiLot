@@ -24,11 +24,11 @@ func (a *App) composerArea(t theme.Tokens) {
 		// empty right margin, and the two measures no longer line up.
 		ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
 			ui.Column().Style(style.Grow(1), style.MaxWidth(maxContent)).Children(func() {
-				if len(a.pending) > 0 {
-					a.approvalCard(t, a.pending[0], len(a.pending)-1)
+				if len(a.workspace.pending) > 0 {
+					a.approvalCard(t, a.workspace.pending[0], len(a.workspace.pending)-1)
 					return
 				}
-				if th := a.threads[a.active]; th != nil {
+				if th := a.workspace.threads[a.workspace.active]; th != nil {
 					if len(th.pendingPages) > 0 {
 						a.pendingPageCard(t, th.pendingPages[0])
 						return
@@ -51,8 +51,8 @@ func (a *App) composerArea(t theme.Tokens) {
 func (a *App) composerCard(t theme.Tokens) {
 	// Keep the preference mirror current while typing, so leaving the window
 	// without switching chats still files what was written.
-	if a.active != 0 {
-		a.prefs.setDraft(a.active, a.draft)
+	if a.workspace.active != 0 {
+		a.prefs.setDraft(a.workspace.active, a.composer.draft)
 	}
 	a.syncMentions()
 	card := ui.Column().Key("composer-card").Style(style.Width(style.Fill), style.Padding(8), style.Radius(theme.RadiusWindow), style.BorderWidth(1), style.BorderColor(t.Line), style.Background(t.Surface), style.Gap(8)).Style(flyTransition("bottom-bar", 220, false))
@@ -61,16 +61,16 @@ func (a *App) composerCard(t theme.Tokens) {
 		a.mentionList(t)
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.End), style.Gap(4)).Children(func() {
 			a.attachButton(t)
-			input := ui.TextArea(a.bindStr(&a.draft)).Lines(1, 8).
+			input := ui.TextArea(a.bindStr(&a.composer.draft)).Lines(1, 8).
 				Placeholder(i18n.T("composerPlaceholder"))
 			input.Style(style.Grow(1), style.MinHeight(22), style.FontSize(theme.TextBody), style.BorderWidth(0), style.Background(t.Surface))
 			// A build makes a new field, and a new field has no caret: if the
 			// keyboard was in the prompt when this build started, the caret
 			// goes back where the reader left it. A dialog over the prompt has
 			// the keyboard instead, so it is not taken from it.
-			if a.focusComposer || (ui.Current().FocusTakesText() && !a.modalOpen() && !a.textInputFocused()) {
+			if a.composer.focusComposer || (ui.Current().FocusTakesText() && !a.modalOpen() && !a.textInputFocused()) {
 				input.AutoFocus()
-				a.focusComposer = false
+				a.composer.focusComposer = false
 			}
 			input.OnTextKey(a.composerKey)
 			input.OnPaste(func(text string) bool {
@@ -88,7 +88,7 @@ func (a *App) composerCard(t theme.Tokens) {
 // canSend is the send button's own question: there is something to send, and a
 // chat to send it to. The prompt bar greys the button out until there is.
 func (a *App) canSend() bool {
-	return a.active != 0 && (strings.TrimSpace(a.draft) != "" || len(a.draftImage) > 0)
+	return a.workspace.active != 0 && (strings.TrimSpace(a.composer.draft) != "" || len(a.composer.draftImage) > 0)
 }
 
 // composerKey takes Enter (send), Shift+Enter (newline, left to the input), and
@@ -101,9 +101,9 @@ func (a *App) composerKey(k ui.TextKey) bool {
 	case k.Key == ui.KeyEnter && k.Mods&ui.Shift == 0:
 		a.submit()
 		return true
-	case k.Key == ui.KeyUp && k.Mods == 0 && !containsNewline(a.draft):
+	case k.Key == ui.KeyUp && k.Mods == 0 && !containsNewline(a.composer.draft):
 		return a.historyBack()
-	case k.Key == ui.KeyDown && k.Mods == 0 && !containsNewline(a.draft):
+	case k.Key == ui.KeyDown && k.Mods == 0 && !containsNewline(a.composer.draft):
 		return a.historyForward()
 	}
 	return false
@@ -113,7 +113,7 @@ func (a *App) composerKey(k ui.TextKey) bool {
 // gone, so this is where the Enter rule lives; an empty box already carries it
 // in the placeholder, and saying it twice would just be noise.
 func (a *App) composerCue() string {
-	if strings.TrimSpace(a.draft) == "" {
+	if strings.TrimSpace(a.composer.draft) == "" {
 		return ""
 	}
 	return i18n.T("composerHint")
@@ -131,30 +131,30 @@ func containsNewline(s string) bool {
 // historyBack walks towards older messages; the composer's own text is lost
 // once the walk starts, which is what every shell does.
 func (a *App) historyBack() bool {
-	if len(a.history) == 0 {
+	if len(a.composer.history) == 0 {
 		return false
 	}
-	if a.histIndex < 0 {
-		a.histIndex = len(a.history)
+	if a.composer.histIndex < 0 {
+		a.composer.histIndex = len(a.composer.history)
 	}
-	if a.histIndex == 0 {
+	if a.composer.histIndex == 0 {
 		return true
 	}
-	a.histIndex--
-	a.draft = a.history[a.histIndex]
+	a.composer.histIndex--
+	a.composer.draft = a.composer.history[a.composer.histIndex]
 	return true
 }
 
 func (a *App) historyForward() bool {
-	if a.histIndex < 0 || a.histIndex >= len(a.history)-1 {
-		a.histIndex = len(a.history)
-		if a.histIndex > 0 {
-			a.draft = ""
+	if a.composer.histIndex < 0 || a.composer.histIndex >= len(a.composer.history)-1 {
+		a.composer.histIndex = len(a.composer.history)
+		if a.composer.histIndex > 0 {
+			a.composer.draft = ""
 		}
-		return a.histIndex > 0
+		return a.composer.histIndex > 0
 	}
-	a.histIndex++
-	a.draft = a.history[a.histIndex]
+	a.composer.histIndex++
+	a.composer.draft = a.composer.history[a.composer.histIndex]
 	return true
 }
 
@@ -174,15 +174,15 @@ func (a *App) pasteImage() bool {
 }
 
 func (a *App) attachmentChips(t theme.Tokens) {
-	if len(a.draftImage) == 0 {
+	if len(a.composer.draftImage) == 0 {
 		return
 	}
 	ui.Row().Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
-		for i := range a.draftImage {
+		for i := range a.composer.draftImage {
 			index := i
 			chip := ui.Row().Style(style.Gap(4), style.Align(style.Center), style.Height(26), style.Padding(4), style.Radius(theme.RadiusChip), style.Background(t.Field))
 			chip.Children(func() {
-				if bitmap := a.draftImage[index].bitmap(); bitmap != nil {
+				if bitmap := a.composer.draftImage[index].bitmap(); bitmap != nil {
 					ui.Image(bitmap).Style(style.Width(22), style.Height(22)).Style(style.Radius(5), style.Overflow(style.Clip))
 				}
 				remove := ui.ButtonBase().Style(style.Width(20), style.Height(20)).Style(style.Radius(5), style.Justify(style.Center), style.Align(style.Center), style.Cursor(style.CursorPointer)).Tooltip(i18n.T("removeImage"))
@@ -190,7 +190,7 @@ func (a *App) attachmentChips(t theme.Tokens) {
 					ui.Icon(icons.X).Style(style.Width(9), style.Height(9)).Style(style.TextColor(t.MutedFg))
 				})
 				remove.OnClick(func() {
-					a.draftImage = append(a.draftImage[:index], a.draftImage[index+1:]...)
+					a.composer.draftImage = append(a.composer.draftImage[:index], a.composer.draftImage[index+1:]...)
 					a.invalidate()
 				})
 			})
@@ -289,7 +289,7 @@ func (a *App) approvalButton(t theme.Tokens, label string, primary bool, callID 
 		button = button.Style(style.Background(t.Surface))
 		button = button.Style(style.Hover(style.Background(t.Hover)))
 	}
-	if a.busy[callID] {
+	if a.composer.busy[callID] {
 		button = button.Disabled(true)
 	}
 	button.Children(func() {
@@ -317,7 +317,7 @@ func approvalSummary(approval protocol.PendingApproval) string {
 // It used to sit in the prompt bar next to the model, where a fourth control
 // left the input too little room to look like an input.
 func (a *App) usageChip(t theme.Tokens) {
-	th := a.threads[a.active]
+	th := a.workspace.threads[a.workspace.active]
 	if th == nil || th.usage == nil || th.usage.Turns == 0 {
 		return
 	}
@@ -340,10 +340,10 @@ func compactCost(cost float64) string {
 // textInputFocused reports a non-modal field that already owns the keyboard, so
 // a composer rebuild must not take the caret away from it.
 func (a *App) textInputFocused() bool {
-	if a.find.open || a.railSearch {
+	if a.panels.find.open || a.ui.railSearch {
 		return true
 	}
-	if a.modal == modalProjects {
+	if a.panels.modal == modalProjects {
 		return true
 	}
 	return false
@@ -351,8 +351,8 @@ func (a *App) textInputFocused() bool {
 
 func (a *App) modalOpen() bool {
 	switch {
-	case (a.modal == modalPalette), (a.modal == modalModelPick), (a.modal == modalCheatsheet), (a.modal == modalRename), (a.modal == modalNewChat),
-		(a.modal == modalSettings), (a.modal == modalTaskDetail), (a.modal == modalZoom), (a.modal == modalUsage), (a.modal == modalProjects):
+	case (a.panels.modal == modalPalette), (a.panels.modal == modalModelPick), (a.panels.modal == modalCheatsheet), (a.panels.modal == modalRename), (a.panels.modal == modalNewChat),
+		(a.panels.modal == modalSettings), (a.panels.modal == modalTaskDetail), (a.panels.modal == modalZoom), (a.panels.modal == modalUsage), (a.panels.modal == modalProjects):
 		return true
 	}
 	return false

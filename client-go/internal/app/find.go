@@ -41,16 +41,16 @@ type findState struct {
 // ToggleFind is the menu's Cmd-F: the first press opens the bar, the second
 // closes it and gives the transcript its follow-the-end behaviour back.
 func (a *App) ToggleFind() {
-	if a.active == 0 {
+	if a.workspace.active == 0 {
 		return
 	}
-	a.find.open = !a.find.open
-	if a.find.open {
+	a.panels.find.open = !a.panels.find.open
+	if a.panels.find.open {
 		// Re-open where the last search left off, but always scroll: the reader
 		// may have scrolled away in between.
-		a.find.key = ""
-		a.find.current = 0
-		a.find.focus = true
+		a.panels.find.key = ""
+		a.panels.find.current = 0
+		a.panels.find.focus = true
 	} else {
 		a.findClear()
 	}
@@ -58,27 +58,27 @@ func (a *App) ToggleFind() {
 }
 
 func (a *App) findClear() {
-	a.find.matches, a.find.current, a.find.key, a.find.shown = nil, 0, "", ""
+	a.panels.find.matches, a.panels.find.current, a.panels.find.key, a.panels.find.shown = nil, 0, "", ""
 }
 
 // findBrowsing is true while a query is holding the transcript at a hit instead
 // of the newest turn.
 func (a *App) findBrowsing() bool {
-	return a.find.open && strings.TrimSpace(a.find.query) != ""
+	return a.panels.find.open && strings.TrimSpace(a.panels.find.query) != ""
 }
 
 // StepFind walks the hits: the bar's arrows and the two menu items both land
 // here. Wrapping at the ends is what every find bar does, so a reader stepping
 // past the last hit arrives at the first.
 func (a *App) StepFind(delta int) {
-	if !a.find.open || len(a.find.matches) == 0 {
+	if !a.panels.find.open || len(a.panels.find.matches) == 0 {
 		return
 	}
-	next := (a.find.current + delta) % len(a.find.matches)
+	next := (a.panels.find.current + delta) % len(a.panels.find.matches)
 	if next < 0 {
-		next += len(a.find.matches)
+		next += len(a.panels.find.matches)
 	}
-	a.find.current = next
+	a.panels.find.current = next
 	a.invalidate()
 }
 
@@ -87,50 +87,50 @@ func (a *App) StepFind(delta int) {
 // behind the query reads as "nothing found" right when the reader typed it.
 func (a *App) syncFind() {
 	// A closed bar is not worth reading a thread for.
-	if !a.find.open || a.active == 0 {
+	if !a.panels.find.open || a.workspace.active == 0 {
 		a.findClear()
 		return
 	}
-	a.syncFindRows(a.threadRows(a.active))
+	a.syncFindRows(a.threadRows(a.workspace.active))
 }
 
 // syncFindRows recounts the hits for the frame's rows and scrolls to the current
 // one when the walk moved. It runs every frame: a streaming turn appends rows,
 // and a stale count is a lie about how many are left.
 func (a *App) syncFindRows(rows []threadRow) {
-	if !a.find.open {
+	if !a.panels.find.open {
 		a.findClear()
 		return
 	}
-	query := strings.ToLower(strings.TrimSpace(a.find.query))
+	query := strings.ToLower(strings.TrimSpace(a.panels.find.query))
 	if query == "" {
 		a.findClear()
 		return
 	}
-	key := strconv.Itoa(a.active) + "|" + query
-	if key != a.find.key {
-		a.find.key, a.find.current, a.find.shown = key, 0, ""
+	key := strconv.Itoa(a.workspace.active) + "|" + query
+	if key != a.panels.find.key {
+		a.panels.find.key, a.panels.find.current, a.panels.find.shown = key, 0, ""
 	}
-	a.find.matches = a.find.matches[:0]
+	a.panels.find.matches = a.panels.find.matches[:0]
 	for index := range rows {
 		if strings.Contains(rowWords(rows[index]), query) {
-			a.find.matches = append(a.find.matches, index)
+			a.panels.find.matches = append(a.panels.find.matches, index)
 		}
 	}
-	if len(a.find.matches) == 0 {
+	if len(a.panels.find.matches) == 0 {
 		return
 	}
-	if a.find.current >= len(a.find.matches) {
-		a.find.current = 0
+	if a.panels.find.current >= len(a.panels.find.matches) {
+		a.panels.find.current = 0
 	}
-	row := a.find.matches[a.find.current]
+	row := a.panels.find.matches[a.panels.find.current]
 	// The row index plus the query says where the walk stands: scroll once per
 	// step, not once per frame.
 	shown := strconv.Itoa(row) + "|" + key
-	if shown != a.find.shown {
-		a.find.shown = shown
-		if a.vm.threadList != nil {
-			a.vm.threadList.ScrollTo(row, s.Center)
+	if shown != a.panels.find.shown {
+		a.panels.find.shown = shown
+		if a.workspace.vm.threadList != nil {
+			a.workspace.vm.threadList.ScrollTo(row, s.Center)
 		}
 	}
 }
@@ -156,9 +156,9 @@ func (a *App) findMark(row int) int {
 	if !a.findBrowsing() {
 		return -1
 	}
-	for _, hit := range a.find.matches {
+	for _, hit := range a.panels.find.matches {
 		if hit == row {
-			if hit == a.find.matches[a.find.current] {
+			if hit == a.panels.find.matches[a.panels.find.current] {
 				return 1
 			}
 			return 0
@@ -173,17 +173,17 @@ func (a *App) findMark(row int) int {
 // and a bar that reads English in a Chinese window is worse than four small
 // buttons.
 func (a *App) findBar(t theme.Tokens) {
-	if a.active == 0 || !a.find.open {
+	if a.workspace.active == 0 || !a.panels.find.open {
 		return
 	}
 	ui.Column().Style(s.Width(s.Fill)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(44), s.Padding(0, gutter), s.Gap(8), s.Align(s.Center)).Children(func() {
 			ui.Icon(icons.Search).Style(s.Width(13), s.Height(13)).Style(s.TextColor(t.Ink3))
-			field := ui.TextInput(a.bindStr(&a.find.query)).
+			field := ui.TextInput(a.bindStr(&a.panels.find.query)).
 				Placeholder(i18n.T("findPlaceholder"))
 			field.Style(s.FontSize(theme.TextBody), s.Height(30), s.Grow(1), s.Padding(0, 12), s.Radius(theme.RadiusControl), s.Background(t.Field), s.BorderWidth(1), s.BorderColor(t.LineSoft))
-			if a.find.focus {
-				a.find.focus = false
+			if a.panels.find.focus {
+				a.panels.find.focus = false
 				field.Focus()
 			}
 			ui.Text(a.findCount()).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.MaxLines(1))
@@ -197,13 +197,13 @@ func (a *App) findBar(t theme.Tokens) {
 
 // findCount is the walk's position, or the truth when there is nothing to walk.
 func (a *App) findCount() string {
-	if strings.TrimSpace(a.find.query) == "" {
+	if strings.TrimSpace(a.panels.find.query) == "" {
 		return ""
 	}
-	if len(a.find.matches) == 0 {
+	if len(a.panels.find.matches) == 0 {
 		return i18n.T("findNone")
 	}
-	return i18n.TF("findCount", map[string]any{"n": a.find.current + 1, "total": len(a.find.matches)})
+	return i18n.TF("findCount", map[string]any{"n": a.panels.find.current + 1, "total": len(a.panels.find.matches)})
 }
 
 // findStepButton is one of the bar's three squares: up, down, and out.
@@ -214,7 +214,7 @@ func (a *App) findStepButton(t theme.Tokens, glyph, tip string, delta int) {
 	})
 	btn.OnClick(func() {
 		if delta == 0 {
-			a.find.open = false
+			a.panels.find.open = false
 			a.findClear()
 		} else {
 			a.StepFind(delta)

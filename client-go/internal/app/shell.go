@@ -41,7 +41,7 @@ func chromeBackground(fallback s.Color) s.Color {
 func (a *App) shell(t theme.Tokens) {
 	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(chromeBackground(t.Page))).Children(func() {
 		a.activityRail(t)
-		switch a.workspace {
+		switch a.workspace.workspace {
 		case wsTasks:
 			a.workspaceSurface(t, a.missionView)
 		case wsMemory:
@@ -49,7 +49,7 @@ func (a *App) shell(t theme.Tokens) {
 		default:
 			// The chat sidebar builds on its own count: a frame of a running turn
 			// does not rebuild the list the reader is scrolling.
-			a.region(a.railRev, func() {
+			a.region(a.ui.railRev, func() {
 				a.drain()
 				a.rememberRailScroll()
 				a.railView(t)
@@ -58,8 +58,8 @@ func (a *App) shell(t theme.Tokens) {
 			a.chatSurface(t)
 		}
 	})
-	if a.drawerOverlay {
-		a.region(a.overlayRev, func() { ui.Overlay(func() { a.drawerOverlayView(t) }) })
+	if a.ui.drawerOverlay {
+		a.region(a.ui.overlayRev, func() { ui.Overlay(func() { a.drawerOverlayView(t) }) })
 	}
 }
 
@@ -68,7 +68,7 @@ func (a *App) chatSurface(t theme.Tokens) {
 	ui.Row().Style(s.Grow(1), s.Height(s.Fill), s.Padding(paneInset, paneInset)).Children(func() {
 		pane := ui.Column().Style(s.Height(s.Fill), s.Grow(1), s.Radius(theme.RadiusWindow), s.BorderWidth(1), s.BorderColor(t.Line), s.Background(t.Surface), s.Overflow(s.Clip))
 		pane.Children(func() { a.paneView(t) })
-		if !a.drawerOverlay {
+		if !a.ui.drawerOverlay {
 			a.drawersInRow(t)
 		}
 	})
@@ -79,7 +79,7 @@ func (a *App) chatSurface(t theme.Tokens) {
 func (a *App) workspaceSurface(t theme.Tokens, body func(theme.Tokens)) {
 	ui.Row().Style(s.Grow(1), s.Height(s.Fill), s.Padding(paneInset, paneInset)).Children(func() {
 		body(t)
-		if !a.drawerOverlay {
+		if !a.ui.drawerOverlay {
 			a.drawersInRow(t)
 		}
 	})
@@ -87,7 +87,7 @@ func (a *App) workspaceSurface(t theme.Tokens, body func(theme.Tokens)) {
 
 // drawersInRow draws the open drawer as a sibling of the conversation card.
 func (a *App) drawersInRow(t theme.Tokens) {
-	if !(a.inspectorOpen && a.workspace == wsChat) {
+	if !(a.panels.inspectorOpen && a.workspace.workspace == wsChat) {
 		return
 	}
 	ui.Row().Key("drawer-in-row").Style(s.Height(s.Fill)).Style(s.Of(ui.Animate(&ui.Transition{Animation: animCurve(220)}))).Children(func() {
@@ -104,7 +104,7 @@ func (a *App) drawerOverlayView(t theme.Tokens) {
 	// window rather than a sheet lying on it.
 	sheet := ui.Column().Key("drawer-overlay").Style(s.Position(s.Absolute), s.Top(paneInset), s.Right(paneInset), s.Bottom(paneInset), s.Radius(theme.RadiusWindow), s.BorderWidth(1), s.BorderColor(t.Line), s.Background(t.Surface), s.Overflow(s.Clip), s.Shadow(s.BoxShadow{X: 0, Y: 14, Blur: 34, Spread: 0, Color: s.RGBA(0, 0, 0, 0.20)})).Style(s.Of(ui.Animate(&ui.Transition{Animation: animCurve(220)})))
 	sheet.Children(func() {
-		if a.inspectorOpen && a.workspace == wsChat {
+		if a.panels.inspectorOpen && a.workspace.workspace == wsChat {
 			a.inspectorView(t)
 		}
 	})
@@ -121,16 +121,16 @@ func (a *App) drawerSlot(t theme.Tokens) {
 func (a *App) paneView(t theme.Tokens) {
 	ui.Column().Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
 		a.paneHeader(t)
-		if a.flow.open {
+		if a.panels.flow.open {
 			a.flowView(t)
 			return
 		}
-		if !(a.inspectorOpen && a.inspectorTab == inspectorRun) {
+		if !(a.panels.inspectorOpen && a.panels.inspectorTab == inspectorRun) {
 			a.ledgerBar(t)
 		}
 		a.syncFind()
 		a.findBar(t)
-		a.region(a.threadRev, func() {
+		a.region(a.ui.threadRev, func() {
 			// Streaming frames land here: drain them before drawing so a patch does not
 			// wait for the next full rebuild or heartbeat tick. Always drain: the first
 			// frame of an idle -> running transition is what makes running() true.
@@ -143,7 +143,7 @@ func (a *App) paneView(t theme.Tokens) {
 		a.outboxBar(t)
 		// The composer keeps the element it has across a rebuild of anything
 		// else: it owns the keyboard, and a rebuild is where a caret goes.
-		a.region(a.composerRev, func() { a.composerArea(t) })
+		a.region(a.ui.composerRev, func() { a.composerArea(t) })
 	})
 }
 
@@ -153,14 +153,14 @@ func (a *App) paneHeader(t theme.Tokens) {
 	header := ui.Row().Style(s.Width(s.Fill), s.Height(48), s.Padding(0, gutter), s.Align(s.Center), s.Gap(8)).
 		DragWindow()
 	header.Children(func() {
-		if a.railCollapsed {
+		if a.ui.railCollapsed {
 			expand := ui.ButtonBase().Key("chat-expand").Style(s.Width(24), s.Height(24), s.Radius(theme.RadiusChip), s.Shrink(0), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Hover(s.Background(t.Hover))).Tooltip(i18n.T("expandRail"))
 			expand.Children(func() {
 				ui.Icon(icons.Panel).Style(s.Width(14), s.Height(14)).Style(s.TextColor(t.Ink2))
 			})
 			expand.OnClick(a.toggleRailCollapsed)
 		}
-		if a.agentReturn != 0 && a.active != a.agentReturn {
+		if a.workspace.agentReturn != 0 && a.workspace.active != a.workspace.agentReturn {
 			back := ui.ButtonBase().Key("agent-back").Style(s.Height(24), s.Padding(0, 8), s.Radius(theme.RadiusChip), s.Shrink(0), s.Background(t.Surface), s.BorderWidth(1), s.BorderColor(t.Line), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
 			back.Children(func() {
 				ui.Text(i18n.T("agentBack")).Style(s.FontSize(theme.TextSmall), s.FontWeight(500), s.TextColor(t.Ink2), s.MaxLines(1))
@@ -169,10 +169,10 @@ func (a *App) paneHeader(t theme.Tokens) {
 		}
 		if surface, ok := a.activeConv(); ok {
 			ui.Text(surface.Title).Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1), s.Shrink(1), s.MinWidth(0))
-		} else if a.agentReturn != 0 {
-			label := "#" + strconv.Itoa(a.active)
-			if a.agentLabel != "" {
-				label = a.agentLabel + " · " + label
+		} else if a.workspace.agentReturn != 0 {
+			label := "#" + strconv.Itoa(a.workspace.active)
+			if a.workspace.agentLabel != "" {
+				label = a.workspace.agentLabel + " · " + label
 			}
 			ui.Text(label).Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1), s.Shrink(1), s.MinWidth(0))
 		}
@@ -183,7 +183,7 @@ func (a *App) paneHeader(t theme.Tokens) {
 		// pushed the input out of shape.
 		a.usageChip(t)
 		a.inspectorToggle(t)
-		if !a.online {
+		if !a.sync.online {
 			ui.Icon(icons.AlertTriangle).Style(s.Width(11), s.Height(11)).Style(s.TextColor(t.Destructive))
 			ui.Text(i18n.T("loadFailed")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.MutedFg), s.MaxLines(1))
 			retry := ui.ButtonBase().Style(s.Radius(theme.RadiusChip), s.Padding(4, 8), s.Cursor(s.CursorPointer))
@@ -198,12 +198,12 @@ func (a *App) paneHeader(t theme.Tokens) {
 // inspectorToggle is the single way into the right-hand session inspector.
 func (a *App) inspectorToggle(t theme.Tokens) {
 	btn := ui.ButtonBase().Key("inspector-toggle").Style(s.MinWidth(24), s.Height(22), s.Padding(0, 4), s.Radius(theme.RadiusChip), s.Gap(4), s.Shrink(0), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("inspector"))
-	if a.inspectorOpen {
+	if a.panels.inspectorOpen {
 		btn.Style(s.Background(t.Secondary))
 	}
 	btn.Children(func() {
 		color := t.MutedFg
-		if a.inspectorOpen {
+		if a.panels.inspectorOpen {
 			color = t.Foreground
 		}
 		ui.Icon(icons.Panel).Style(s.Width(12), s.Height(12)).Style(s.TextColor(color))
@@ -223,7 +223,7 @@ const queueRows = 3
 func (a *App) statusStrip(t theme.Tokens) {
 	inbox := a.inboxItems()
 	elapsed, running := a.runSoFar()
-	if len(inbox) == 0 && a.notice == "" && !running {
+	if len(inbox) == 0 && a.composer.notice == "" && !running {
 		return
 	}
 	// Same centered reading measure as the composer, so the strip and the card
@@ -264,14 +264,14 @@ func (a *App) statusStrip(t theme.Tokens) {
 						ui.Text(text).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink3), s.MaxLines(1), s.Grow(1))
 					})
 				}
-				if a.notice != "" {
+				if a.composer.notice != "" {
 					color, icon := t.Destructive, icons.AlertTriangle
-					if a.noticeOK {
+					if a.composer.noticeOK {
 						color, icon = t.MutedFg, icons.Check
 					}
 					ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 						ui.Icon(icon).Style(s.Width(10), s.Height(10)).Style(s.TextColor(color))
-						ui.Text(a.notice).Style(s.FontSize(theme.TextMicro), s.TextColor(color), s.MaxLines(2))
+						ui.Text(a.composer.notice).Style(s.FontSize(theme.TextMicro), s.TextColor(color), s.MaxLines(2))
 					})
 				}
 			})

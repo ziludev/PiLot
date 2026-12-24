@@ -32,7 +32,7 @@ func TestFlowViewChatJumpsToTaskConversation(t *testing.T) {
 	a.openTaskFlow(40)
 	waitFor(t, func() bool {
 		a.drain()
-		return a.flow.flow != nil
+		return a.panels.flow.flow != nil
 	})
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
@@ -40,8 +40,8 @@ func TestFlowViewChatJumpsToTaskConversation(t *testing.T) {
 		t.Fatalf("view chat not clickable: %v", err)
 	}
 	frame(a, tt)
-	if a.flow.open || a.active != 6 {
-		t.Fatalf("view chat left flow=%v active=%d, want flow closed on 6", a.flow.open, a.active)
+	if a.panels.flow.open || a.workspace.active != 6 {
+		t.Fatalf("view chat left flow=%v active=%d, want flow closed on 6", a.panels.flow.open, a.workspace.active)
 	}
 }
 
@@ -65,7 +65,7 @@ func TestFlowFileClickOpensPatch(t *testing.T) {
 	a.openTaskFlow(40)
 	waitFor(t, func() bool {
 		a.drain()
-		return a.flow.flow != nil
+		return a.panels.flow.flow != nil
 	})
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
@@ -74,10 +74,10 @@ func TestFlowFileClickOpensPatch(t *testing.T) {
 	}
 	waitFor(t, func() bool {
 		a.drain()
-		return a.active == 6 && a.inspectorOpen && a.inspectorTab == inspectorChanges && a.changes.openFile == "notes.md" && a.changes.pendingFile == ""
+		return a.workspace.active == 6 && a.panels.inspectorOpen && a.panels.inspectorTab == inspectorChanges && a.panels.changes.openFile == "notes.md" && a.panels.changes.pendingFile == ""
 	})
-	if !strings.Contains(strings.Join(a.changes.lines, "\n"), "+second") {
-		t.Fatalf("opened patch lines = %v", a.changes.lines)
+	if !strings.Contains(strings.Join(a.panels.changes.lines, "\n"), "+second") {
+		t.Fatalf("opened patch lines = %v", a.panels.changes.lines)
 	}
 }
 
@@ -86,15 +86,15 @@ func TestFlowFileClickOpensPatch(t *testing.T) {
 func TestFlowFileUsesReadyPatch(t *testing.T) {
 	i18n.Set(i18n.EN)
 	a := flowApp(t, flowFixture(time.Now()), nil)
-	a.flow.flow = &protocol.TaskFlow{ConversationID: a.active}
-	a.changes.conv = a.active
-	a.changes.patch = reviewPatch
+	a.panels.flow.flow = &protocol.TaskFlow{ConversationID: a.workspace.active}
+	a.panels.changes.conv = a.workspace.active
+	a.panels.changes.patch = reviewPatch
 	a.openFlowFile("notes.md")
-	if a.changes.openFile != "notes.md" || !strings.Contains(strings.Join(a.changes.lines, "\n"), "+second") {
-		t.Fatalf("ready patch did not open notes.md: open=%q lines=%v", a.changes.openFile, a.changes.lines)
+	if a.panels.changes.openFile != "notes.md" || !strings.Contains(strings.Join(a.panels.changes.lines, "\n"), "+second") {
+		t.Fatalf("ready patch did not open notes.md: open=%q lines=%v", a.panels.changes.openFile, a.panels.changes.lines)
 	}
-	if a.changes.pendingFile != "" || a.changes.busy {
-		t.Fatalf("ready patch left pending=%q busy=%v", a.changes.pendingFile, a.changes.busy)
+	if a.panels.changes.pendingFile != "" || a.panels.changes.busy {
+		t.Fatalf("ready patch left pending=%q busy=%v", a.panels.changes.pendingFile, a.panels.changes.busy)
 	}
 }
 
@@ -113,9 +113,9 @@ func TestFlowInterruptAndDecisionRefreshFlow(t *testing.T) {
 		}
 		return false
 	})
-	a.flow.open = true
-	a.flow.seq = 7
-	a.flow.conv = 5
+	a.panels.flow.open = true
+	a.panels.flow.seq = 7
+	a.panels.flow.conv = 5
 	a.apply(interruptEvent{callID: "call-7"})
 	waitFor(t, func() bool {
 		a.drain()
@@ -125,7 +125,7 @@ func TestFlowInterruptAndDecisionRefreshFlow(t *testing.T) {
 	})
 	waitFor(t, func() bool {
 		a.drain()
-		return !a.flow.loading
+		return !a.panels.flow.loading
 	})
 	a.apply(decidedEvent{callID: "call-gate"})
 	waitFor(t, func() bool {
@@ -142,40 +142,40 @@ func TestFlowActiveTracksOpenFlowAndHeartbeat(t *testing.T) {
 	i18n.Set(i18n.EN)
 	flow := flowFixture(time.Now())
 	a := flowApp(t, flow, nil)
-	if a.flowActive.Load() {
+	if a.sync.flowActive.Load() {
 		t.Fatal("flowActive true before any flow opened")
 	}
 	a.openFlow()
-	if !a.flowActive.Load() {
+	if !a.sync.flowActive.Load() {
 		t.Fatal("openFlow did not arm flowActive")
 	}
 	waitFor(t, func() bool {
 		a.drain()
-		return a.flow.flow != nil && !a.flow.loading
+		return a.panels.flow.flow != nil && !a.panels.flow.loading
 	})
 	a.closeFlow()
-	if a.flowActive.Load() {
+	if a.sync.flowActive.Load() {
 		t.Fatal("closeFlow did not clear flowActive")
 	}
 	a.openTaskFlow(40)
-	if !a.flowActive.Load() {
+	if !a.sync.flowActive.Load() {
 		t.Fatal("openTaskFlow did not arm flowActive")
 	}
 	a.selectConversation(6)
-	if a.flowActive.Load() {
+	if a.sync.flowActive.Load() {
 		t.Fatal("selectConversation did not clear flowActive")
 	}
 
 	b := newApp(Config{})
-	t.Cleanup(b.cancel)
-	b.flowActive.Store(true)
-	b.revDirty.Store(false)
+	t.Cleanup(b.sync.cancel)
+	b.sync.flowActive.Store(true)
+	b.ui.revDirty.Store(false)
 	go b.elapsedLoop()
 	deadline := time.Now().Add(1600 * time.Millisecond)
-	for time.Now().Before(deadline) && !b.revDirty.Load() {
+	for time.Now().Before(deadline) && !b.ui.revDirty.Load() {
 		time.Sleep(20 * time.Millisecond)
 	}
-	if !b.revDirty.Load() {
+	if !b.ui.revDirty.Load() {
 		t.Fatal("elapsed heartbeat did not tick with flowActive and idle chat")
 	}
 }

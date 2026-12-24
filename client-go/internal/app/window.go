@@ -33,20 +33,20 @@ const (
 	drawerMemory
 )
 
-func (a *App) modalIs(k modalKind) bool   { return a.modal == k }
-func (a *App) drawerIs(k drawerKind) bool { return a.drawer == k }
+func (a *App) modalIs(k modalKind) bool   { return a.panels.modal == k }
+func (a *App) drawerIs(k drawerKind) bool { return a.panels.drawer == k }
 func (a *App) openModal(k modalKind) {
-	a.modal = k
-	if a.modalSig != nil {
-		a.modalSig.Set(true)
+	a.panels.modal = k
+	if a.panels.modalSig != nil {
+		a.panels.modalSig.Set(true)
 	}
 	a.invalidateModal()
 }
 func (a *App) closeModal(k modalKind) {
-	if a.modal == k {
-		a.modal = modalNone
-		if a.modalSig != nil {
-			a.modalSig.Set(false)
+	if a.panels.modal == k {
+		a.panels.modal = modalNone
+		if a.panels.modalSig != nil {
+			a.panels.modalSig.Set(false)
 		}
 		a.invalidateModal()
 	}
@@ -54,56 +54,56 @@ func (a *App) closeModal(k modalKind) {
 
 // modalSignal is what Dialog widgets bind to; only one modal is live at a time.
 func (a *App) modalSignal() *ui.Signal[bool] {
-	if a.modalSig == nil {
-		a.modalSig = ui.NewSignal(a.modal != modalNone)
+	if a.panels.modalSig == nil {
+		a.panels.modalSig = ui.NewSignal(a.panels.modal != modalNone)
 	}
-	return a.modalSig
+	return a.panels.modalSig
 }
 func (a *App) openDrawer(k drawerKind) {
 	switch k {
 	case drawerChanges:
-		a.drawer = drawerNone
-		a.inspectorOpen = true
-		a.inspectorTab = inspectorChanges
+		a.panels.drawer = drawerNone
+		a.panels.inspectorOpen = true
+		a.panels.inspectorTab = inspectorChanges
 		a.invalidate()
 	case drawerMemory:
-		a.drawer = drawerNone
-		a.inspectorOpen = true
-		a.inspectorTab = inspectorMemory
+		a.panels.drawer = drawerNone
+		a.panels.inspectorOpen = true
+		a.panels.inspectorTab = inspectorMemory
 		a.invalidate()
 	default:
-		a.inspectorOpen = false
-		a.drawer = k
+		a.panels.inspectorOpen = false
+		a.panels.drawer = k
 	}
 }
 func (a *App) closeDrawer(k drawerKind) {
-	if a.drawer == k {
-		a.drawer = drawerNone
+	if a.panels.drawer == k {
+		a.panels.drawer = drawerNone
 	}
 	switch k {
 	case drawerChanges:
-		if a.inspectorTab == inspectorChanges {
+		if a.panels.inspectorTab == inspectorChanges {
 			a.closeInspector()
 		}
 	case drawerMemory:
-		if a.inspectorTab == inspectorMemory {
+		if a.panels.inspectorTab == inspectorMemory {
 			a.closeInspector()
 		}
 	}
 }
 func (a *App) toggleModal(k modalKind) {
-	if a.modal == k {
+	if a.panels.modal == k {
 		a.closeModal(k)
 	} else {
 		a.openModal(k)
 	}
 }
 func (a *App) toggleDrawerKind(k drawerKind) {
-	if a.drawer == k {
-		a.drawer = drawerNone
+	if a.panels.drawer == k {
+		a.panels.drawer = drawerNone
 	} else {
-		a.inspectorOpen = false
-		a.drawer = k
+		a.panels.inspectorOpen = false
+		a.panels.drawer = k
 	}
 }
 
@@ -142,7 +142,7 @@ var workArea = func(bounds mygo.Rectangle) float32 {
 
 // drawerSpan is how much width the open drawer claims, gap included.
 func (a *App) drawerSpan() float32 {
-	if a.inspectorOpen && a.workspace == wsChat {
+	if a.panels.inspectorOpen && a.workspace.workspace == wsChat {
 		return inspectorWidth + paneInset
 	}
 	return 0
@@ -154,23 +154,23 @@ func (a *App) drawerSpan() float32 {
 // window grows outward instead, and the reading column keeps its measure.
 func (a *App) fitWindowToDrawer() {
 	want := a.drawerSpan()
-	if want == a.windowGrew {
+	if want == a.ui.windowGrew {
 		return
 	}
-	w := callerWindow(a.ctx)
+	w := callerWindow(a.sync.ctx)
 	if w == nil {
-		a.windowGrew = want
+		a.ui.windowGrew = want
 		return
 	}
 	// A zoomed window is at the display's edge by definition, and resizing it
 	// would undo the zoom: the drawer floats instead.
 	if w.IsMaximized() {
-		a.windowGrew = 0
-		a.drawerOverlay = want > 0
+		a.ui.windowGrew = 0
+		a.ui.drawerOverlay = want > 0
 		return
 	}
 	width, height := w.Size()
-	next := width + int(want-a.windowGrew)
+	next := width + int(want-a.ui.windowGrew)
 	if next < minWindowWidth {
 		next = minWindowWidth
 	}
@@ -187,23 +187,23 @@ func (a *App) fitWindowToDrawer() {
 		w.SetSize(next, height)
 	}
 	grew := float32(next - width)
-	a.windowGrew = grew
+	a.ui.windowGrew = grew
 	// Short of the room the drawer wants, the chat would pay for it: float the
 	// sheet above instead.
-	a.drawerOverlay = want > grew+0.5
+	a.ui.drawerOverlay = want > grew+0.5
 }
 
 // menuSignal is the open state of the menu of the row named key, made once so a
 // rebuild of the row finds the menu the reader opened still open: a menu whose
 // state lives inside the element it was opened from closes with the next frame.
 func (a *App) menuSignal(key string) *ui.Signal[bool] {
-	if a.menus == nil {
-		a.menus = map[string]*ui.Signal[bool]{}
+	if a.ui.menus == nil {
+		a.ui.menus = map[string]*ui.Signal[bool]{}
 	}
-	sig, ok := a.menus[key]
+	sig, ok := a.ui.menus[key]
 	if !ok {
 		sig = ui.NewSignal(false)
-		a.menus[key] = sig
+		a.ui.menus[key] = sig
 	}
 	return sig
 }
@@ -211,13 +211,13 @@ func (a *App) menuSignal(key string) *ui.Signal[bool] {
 // tipSignal is the open state of the tip labelled label, made once for the same
 // reason: the pointer is still on the control across a rebuild.
 func (a *App) tipSignal(label string) *ui.Signal[bool] {
-	if a.tips == nil {
-		a.tips = map[string]*ui.Signal[bool]{}
+	if a.ui.tips == nil {
+		a.ui.tips = map[string]*ui.Signal[bool]{}
 	}
-	sig, ok := a.tips[label]
+	sig, ok := a.ui.tips[label]
 	if !ok {
 		sig = ui.NewSignal(false)
-		a.tips[label] = sig
+		a.ui.tips[label] = sig
 	}
 	return sig
 }
@@ -225,7 +225,7 @@ func (a *App) tipSignal(label string) *ui.Signal[bool] {
 // menuOpenNow says whether a menu the window draws is open: a rebuild under an
 // open menu would close it, and a window does not.
 func (a *App) menuOpenNow() bool {
-	for _, sig := range a.menus {
+	for _, sig := range a.ui.menus {
 		if sig.Get() {
 			return true
 		}

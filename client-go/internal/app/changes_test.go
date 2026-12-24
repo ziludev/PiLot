@@ -23,13 +23,13 @@ func changesFixture(t *testing.T) *App {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
 	a.openDrawer(drawerChanges)
-	a.changes.conv = a.active
-	a.changes.branch = "app/right-panel"
-	a.changes.files = []protocol.FileChange{
+	a.panels.changes.conv = a.workspace.active
+	a.panels.changes.branch = "app/right-panel"
+	a.panels.changes.files = []protocol.FileChange{
 		{Path: "app.go", Status: "modified", Added: 3, Removed: 1},
 		{Path: "notes.md", Status: "untracked", Added: 2},
 	}
-	a.changes.patch = "" +
+	a.panels.changes.patch = "" +
 		"diff --git a/app.go b/app.go\n" +
 		"index 111..222 100644\n" +
 		"--- a/app.go\n" +
@@ -51,18 +51,18 @@ func changesFixture(t *testing.T) *App {
 // file. The cut has to be exact, including files it invented for untracked ones.
 func TestSplitPatchCutsByFile(t *testing.T) {
 	a := changesFixture(t)
-	sections := splitPatch(a.changes.patch)
+	sections := splitPatch(a.panels.changes.patch)
 	if len(sections) != 2 {
 		t.Fatalf("sections %d", len(sections))
 	}
-	notes := filePatch(a.changes.patch, "notes.md")
+	notes := filePatch(a.panels.changes.patch, "notes.md")
 	if len(notes) == 0 || !strings.HasPrefix(notes[0], "diff --git a/notes.md") {
 		t.Fatalf("notes.md slice does not start at its header: %v", notes)
 	}
 	if notes[len(notes)-1] != "+second" && notes[len(notes)-2] != "+second" {
 		t.Fatalf("notes.md slice lost its last added line: %v", notes)
 	}
-	if got := filePatch(a.changes.patch, "nope.go"); got != nil {
+	if got := filePatch(a.panels.changes.patch, "nope.go"); got != nil {
 		t.Fatalf("a path the patch does not mention returned %v", got)
 	}
 	if path := patchPath("diff --git a/one/two.go b/one/two.go"); path != "one/two.go" {
@@ -106,7 +106,7 @@ func TestChangesDrawerSaysWhenTheWorktreeIsClean(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
 	a.openDrawer(drawerChanges)
-	a.changes.conv = a.active
+	a.panels.changes.conv = a.workspace.active
 
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
@@ -120,13 +120,13 @@ func TestChangesDrawerSaysWhenTheWorktreeIsClean(t *testing.T) {
 // so a reply for the chat the reader left must not land in the drawer.
 func TestChangesDrawerFollowsTheChat(t *testing.T) {
 	a := changesFixture(t)
-	a.active = 12
+	a.workspace.active = 12
 	a.applyChanges(11, &protocol.Changes{
 		Branch: "someone/else",
 		Files:  []protocol.FileChange{{Path: "x.go", Status: "modified"}},
 	}, nil)
-	if a.changes.branch == "someone/else" || len(a.changes.files) != 2 {
-		t.Fatalf("a patch for another chat landed: %+v %v", a.changes.branch, a.changes.files)
+	if a.panels.changes.branch == "someone/else" || len(a.panels.changes.files) != 2 {
+		t.Fatalf("a patch for another chat landed: %+v %v", a.panels.changes.branch, a.panels.changes.files)
 	}
 }
 
@@ -140,13 +140,13 @@ func TestOpeningOneDrawerShutsTheOther(t *testing.T) {
 
 	a.openDrawer(drawerMemory)
 	a.toggleChanges()
-	if !a.inspectorOpen || a.inspectorTab != inspectorChanges || a.drawer != drawerNone {
-		t.Fatalf("opening changes left wrong panel: open=%v tab=%v drawer=%v", a.inspectorOpen, a.inspectorTab, a.drawer)
+	if !a.panels.inspectorOpen || a.panels.inspectorTab != inspectorChanges || a.panels.drawer != drawerNone {
+		t.Fatalf("opening changes left wrong panel: open=%v tab=%v drawer=%v", a.panels.inspectorOpen, a.panels.inspectorTab, a.panels.drawer)
 	}
 
 	a.toggleMemory()
-	if !a.inspectorOpen || a.inspectorTab != inspectorMemory || a.drawer != drawerNone {
-		t.Fatalf("opening memory left wrong panel: open=%v tab=%v drawer=%v", a.inspectorOpen, a.inspectorTab, a.drawer)
+	if !a.panels.inspectorOpen || a.panels.inspectorTab != inspectorMemory || a.panels.drawer != drawerNone {
+		t.Fatalf("opening memory left wrong panel: open=%v tab=%v drawer=%v", a.panels.inspectorOpen, a.panels.inspectorTab, a.panels.drawer)
 	}
 }
 
@@ -210,19 +210,19 @@ func TestWholeFileShowsTheFile(t *testing.T) {
 	// No frame loop here, so the reply is drained by hand, the way a frame
 	// would have done it.
 	time.Sleep(50 * time.Millisecond)
-	for len(a.inbox) > 0 {
-		ev := <-a.inbox
+	for len(a.sync.inbox) > 0 {
+		ev := <-a.sync.inbox
 		if _, ok := ev.(fileEvent); ok {
 			ev.apply(a)
 		}
 	}
-	if len(a.changes.text) != 3 {
-		t.Fatalf("the preview kept %d lines", len(a.changes.text))
+	if len(a.panels.changes.text) != 3 {
+		t.Fatalf("the preview kept %d lines", len(a.panels.changes.text))
 	}
 	if !strings.Contains(asked, "/api/file?") || !strings.Contains(asked, "path=notes.md") {
 		t.Fatalf("the preview asked for %q", asked)
 	}
-	if !strings.Contains(asked, "conversationId="+itoa(a.changes.conv)) {
+	if !strings.Contains(asked, "conversationId="+itoa(a.panels.changes.conv)) {
 		t.Fatalf("the preview read from the wrong workspace: %q", asked)
 	}
 
@@ -240,14 +240,14 @@ func TestFileTextIsRetiredWhenTheDrawerMoves(t *testing.T) {
 	a := changesFixture(t)
 	a.openChangeFile("app.go")
 	a.showWholeFile(true)
-	asked := a.changes.textPath
+	asked := a.panels.changes.textPath
 	a.openChangeFile("notes.md")
-	if a.changes.whole {
+	if a.panels.changes.whole {
 		t.Fatal("opening another file kept the file view")
 	}
-	a.applyFileText(a.changes.conv, asked, "package other\n", false, nil)
-	if a.changes.text != nil {
-		t.Fatalf("a reply for %s landed on %s", asked, a.changes.openFile)
+	a.applyFileText(a.panels.changes.conv, asked, "package other\n", false, nil)
+	if a.panels.changes.text != nil {
+		t.Fatalf("a reply for %s landed on %s", asked, a.panels.changes.openFile)
 	}
 }
 

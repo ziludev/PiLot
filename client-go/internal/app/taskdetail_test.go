@@ -23,12 +23,12 @@ import (
 func TestTaskRowOpensItsDetail(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
-	a.workspace = wsTasks
+	a.workspace.workspace = wsTasks
 	a.invalidate()
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
 
-	rows := a.taskRows(lowerTrim(a.filter), a.taskFilter)
+	rows := a.taskRows(lowerTrim(a.workspace.filter), a.workspace.taskFilter)
 	target := -1
 	for index, row := range rows {
 		if row.kind == railTask {
@@ -51,10 +51,10 @@ func TestTaskRowOpensItsDetail(t *testing.T) {
 	if err := tt.Click("Follow up on the review thread"); err != nil {
 		t.Fatalf("the task row was not clickable: %v", err)
 	}
-	if a.workspace != wsTasks || a.missionTaskID != id || a.detail.id != id || a.modal == modalTaskDetail {
-		t.Fatalf("clicking the row did not select it in Mission Control: %+v", a.detail)
+	if a.workspace.workspace != wsTasks || a.workspace.missionTaskID != id || a.panels.detail.id != id || a.panels.modal == modalTaskDetail {
+		t.Fatalf("clicking the row did not select it in Mission Control: %+v", a.panels.detail)
 	}
-	a.missionTab = missionTabDetail
+	a.workspace.missionTab = missionTabDetail
 	// Let the dialog's own read land and settle, then hand it the body the stub
 	// was given: the stub answers the detail and the step list, and which of the
 	// two arrives last is not this test's business.
@@ -64,7 +64,7 @@ func TestTaskRowOpensItsDetail(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &task); err != nil {
 		t.Fatalf("fixture body: %v", err)
 	}
-	a.applyTaskDetail(id, a.detail.seq, &task, nil)
+	a.applyTaskDetail(id, a.panels.detail.seq, &task, nil)
 	frame(a, tt)
 
 	// The prompt reads as the sentence it was, not as the JSON that carried it.
@@ -81,20 +81,20 @@ func TestTaskDetailRetiresAStaleReply(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
 	a.openTaskDetail(9)
-	first := a.detail.seq
+	first := a.panels.detail.seq
 	a.openTaskDetail(10)
-	second := a.detail.seq
+	second := a.panels.detail.seq
 
 	stale := &api.TaskDetail{ID: 9, Title: "old"}
 	a.applyTaskDetail(9, first, stale, nil)
-	if a.detail.task != nil {
-		t.Fatalf("a reply for task 9 landed on task 10: %q", a.detail.task.Title)
+	if a.panels.detail.task != nil {
+		t.Fatalf("a reply for task 9 landed on task 10: %q", a.panels.detail.task.Title)
 	}
 
 	fresh := &api.TaskDetail{ID: 10, Title: "new"}
 	a.applyTaskDetail(10, second, fresh, nil)
-	if a.detail.task == nil || a.detail.task.Title != "new" {
-		t.Fatalf("the current task's reply was dropped: %+v", a.detail.task)
+	if a.panels.detail.task == nil || a.panels.detail.task.Title != "new" {
+		t.Fatalf("the current task's reply was dropped: %+v", a.panels.detail.task)
 	}
 }
 
@@ -137,13 +137,13 @@ func TestStopTaskAsksTheBridge(t *testing.T) {
 	defer server.Close()
 	a.api = api.New(server.URL, "")
 	a.openTaskDetail(9)
-	a.applyTaskDetail(9, a.detail.seq, &api.TaskDetail{ID: 9, Status: "running", Title: "Follow up"}, nil)
+	a.applyTaskDetail(9, a.panels.detail.seq, &api.TaskDetail{ID: 9, Status: "running", Title: "Follow up"}, nil)
 	if !a.canStop() {
 		t.Fatal("a running task offered no stop")
 	}
 	a.stopTask(9, false)
 	time.Sleep(100 * time.Millisecond)
-	a.applyTaskStop(9, a.detail.seq, false, nil)
+	a.applyTaskStop(9, a.panels.detail.seq, false, nil)
 
 	var stopped bool
 	mu.Lock()
@@ -157,7 +157,7 @@ func TestStopTaskAsksTheBridge(t *testing.T) {
 	if !stopped {
 		t.Fatalf("stop never reached the bridge: %+v", logged)
 	}
-	if !a.detail.task.AbortRequested {
+	if !a.panels.detail.task.AbortRequested {
 		t.Fatal("the dialog still reads as if the task were running")
 	}
 	if a.canStop() {
@@ -171,7 +171,7 @@ func TestUsageGridReadsTheDays(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
 	tt := ui.NewTester(a.View, 1180, 820)
-	today := startOfDay(a.now)
+	today := startOfDay(a.workspace.now)
 	days := []api.UsageDay{
 		{Date: today.AddDate(0, 0, -2).Format("2006-01-02"), Cost: 0.5, Tokens: 120000},
 		{Date: today.AddDate(0, 0, -1).Format("2006-01-02"), Cost: 3.5, Tokens: 4000000},
@@ -198,14 +198,14 @@ func TestUsageGridReadsTheDays(t *testing.T) {
 func TestUsagePanelDropsAClosedReply(t *testing.T) {
 	a := fixtureApp(t, false)
 	a.toggleUsage()
-	open := a.usage.seq
+	open := a.panels.usage.seq
 	a.toggleUsage()
-	if a.modal == modalUsage {
+	if a.panels.modal == modalUsage {
 		t.Fatal("the second toggle did not close the calendar")
 	}
 	a.applyUsage(open, []api.UsageDay{{Date: "2026-11-01", Cost: 9}}, nil)
-	if a.usage.days != nil {
-		t.Fatalf("a closed calendar kept %+v", a.usage.days)
+	if a.panels.usage.days != nil {
+		t.Fatalf("a closed calendar kept %+v", a.panels.usage.days)
 	}
 }
 
@@ -217,7 +217,7 @@ func TestAStoppedTaskSaysWhatSurvives(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
 	a.openTaskDetail(9)
-	a.applyTaskDetail(9, a.detail.seq, &api.TaskDetail{ID: 9, Status: "aborted", Title: "Review the diff"}, nil)
+	a.applyTaskDetail(9, a.panels.detail.seq, &api.TaskDetail{ID: 9, Status: "aborted", Title: "Review the diff"}, nil)
 
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
@@ -238,8 +238,8 @@ func detailWithLog(t *testing.T, a *App, tt *ui.Tester, task api.TaskDetail, sta
 	// frame after this is the one under test.
 	frame(a, tt)
 	frame(a, tt)
-	a.applyTaskDetail(task.ID, a.detail.seq, &task, nil)
-	a.applyTaskLog(task.ID, a.detail.seq, stages, nil)
+	a.applyTaskDetail(task.ID, a.panels.detail.seq, &task, nil)
+	a.applyTaskLog(task.ID, a.panels.detail.seq, stages, nil)
 }
 
 // TestAStageOpensOntoItsSteps: the child list used to say "跑了 · 2 步" and leave
@@ -416,7 +416,7 @@ func TestLongTaskInputIsAllThere(t *testing.T) {
 	// And the body it sits in has somewhere to go: MaxY is what the wheel has to
 	// travel, and a dialog whose overflow is zero cannot show its own last line.
 	tt.Advance(400 * time.Millisecond)
-	if a.detail.scroll.MaxY() <= 0 {
+	if a.panels.detail.scroll.MaxY() <= 0 {
 		t.Fatal("the dialog has no room to scroll, so its tail is unreachable")
 	}
 }
@@ -446,13 +446,13 @@ func TestRescheduleReplacesTheRoutine(t *testing.T) {
 		t.Fatalf("the change button was not clickable: %v", err)
 	}
 	frame(a, tt)
-	if !a.detail.editing {
+	if !a.panels.detail.editing {
 		t.Fatal("clicking the button did not open the picker")
 	}
 	// The picker opens on what is running: daily, 09:00 — not on an empty form
 	// the reader has to type the old schedule into before changing one field.
-	if a.detail.freq != 0 || a.detail.at.Hour() != 9 || a.detail.at.Minute() != 0 {
-		t.Fatalf("the picker opened on freq=%d at=%s", a.detail.freq, a.detail.at.Format("15:04"))
+	if a.panels.detail.freq != 0 || a.panels.detail.at.Hour() != 9 || a.panels.detail.at.Minute() != 0 {
+		t.Fatalf("the picker opened on freq=%d at=%s", a.panels.detail.freq, a.panels.detail.at.Format("15:04"))
 	}
 
 	posted := make(chan map[string]any, 1)
@@ -469,8 +469,8 @@ func TestRescheduleReplacesTheRoutine(t *testing.T) {
 	t.Cleanup(server.Close)
 	a.api = api.New(server.URL, "")
 
-	a.detail.freq = 2
-	a.detail.at = time.Date(a.detail.at.Year(), a.detail.at.Month(), a.detail.at.Day(), 8, 30, 0, 0, a.detail.at.Location())
+	a.panels.detail.freq = 2
+	a.panels.detail.at = time.Date(a.panels.detail.at.Year(), a.panels.detail.at.Month(), a.panels.detail.at.Day(), 8, 30, 0, 0, a.panels.detail.at.Location())
 	frame(a, tt)
 	if err := tt.Click("保存"); err != nil {
 		t.Fatalf("the save button was not clickable: %v", err)
@@ -487,11 +487,11 @@ func TestRescheduleReplacesTheRoutine(t *testing.T) {
 		t.Fatal("the save never reached the bridge")
 	}
 
-	a.applyTaskReschedule(7, a.detail.seq, 12, nil)
-	if !(a.modal == modalTaskDetail) || a.detail.id != 12 {
-		t.Fatalf("the dialog stayed on %d", a.detail.id)
+	a.applyTaskReschedule(7, a.panels.detail.seq, 12, nil)
+	if !(a.panels.modal == modalTaskDetail) || a.panels.detail.id != 12 {
+		t.Fatalf("the dialog stayed on %d", a.panels.detail.id)
 	}
-	if a.detail.editing {
+	if a.panels.detail.editing {
 		t.Fatal("the field stayed open after the swap")
 	}
 }
@@ -510,7 +510,7 @@ func TestRescheduleIsOnlyForASleepingRoutine(t *testing.T) {
 		{"pi.generation", "sleeping", false},
 	}
 	for _, c := range cases {
-		a.detail = taskDetailPanel{id: 1, task: &api.TaskDetail{Kind: c.kind, Status: c.status}}
+		a.panels.detail = taskDetailPanel{id: 1, task: &api.TaskDetail{Kind: c.kind, Status: c.status}}
 		a.openModal(modalTaskDetail)
 		if got := a.canReschedule(); got != c.want {
 			t.Errorf("%s/%s: canReschedule = %v", c.kind, c.status, got)
@@ -590,16 +590,16 @@ func TestThePickerIsClickedNotTyped(t *testing.T) {
 		t.Fatalf("weekdays was not clickable: %v", err)
 	}
 	frame(a, tt)
-	if a.detail.freq != 1 || a.scheduleLine() != "weekdays 09:00" {
-		t.Fatalf("weekdays gave freq=%d line=%q", a.detail.freq, a.scheduleLine())
+	if a.panels.detail.freq != 1 || a.scheduleLine() != "weekdays 09:00" {
+		t.Fatalf("weekdays gave freq=%d line=%q", a.panels.detail.freq, a.scheduleLine())
 	}
 
 	if err := tt.Click("每隔"); err != nil {
 		t.Fatalf("every was not clickable: %v", err)
 	}
 	frame(a, tt)
-	if a.detail.freq != 3 || a.scheduleLine() != "every 6h" {
-		t.Fatalf("every gave freq=%d line=%q", a.detail.freq, a.scheduleLine())
+	if a.panels.detail.freq != 3 || a.scheduleLine() != "every 6h" {
+		t.Fatalf("every gave freq=%d line=%q", a.panels.detail.freq, a.scheduleLine())
 	}
 }
 
@@ -635,7 +635,7 @@ func TestASleepingTaskCanBeClosed(t *testing.T) {
 	a.api = api.New(server.URL, "")
 	tt := ui.NewTester(a.View, 1180, 820)
 	a.openTaskDetail(9)
-	a.applyTaskDetail(9, a.detail.seq, &api.TaskDetail{ID: 9, Kind: "app.routine", Status: "sleeping", Title: "记忆整理"}, nil)
+	a.applyTaskDetail(9, a.panels.detail.seq, &api.TaskDetail{ID: 9, Kind: "app.routine", Status: "sleeping", Title: "记忆整理"}, nil)
 	frame(a, tt)
 
 	if !tt.HasText("关闭任务") {
@@ -671,12 +671,12 @@ func TestASleepingTaskCanBeClosed(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	// The answer and the re-read land on later frames; pump until they do.
-	for i := 0; i < 100 && !(a.detail.task != nil && a.detail.task.AbortRequested); i++ {
+	for i := 0; i < 100 && !(a.panels.detail.task != nil && a.panels.detail.task.AbortRequested); i++ {
 		frame(a, tt)
 		time.Sleep(5 * time.Millisecond)
 	}
-	if a.detail.task == nil || !a.detail.task.AbortRequested || a.canClose() {
-		t.Fatalf("the dialog still offers a close after one: %+v", a.detail.task)
+	if a.panels.detail.task == nil || !a.panels.detail.task.AbortRequested || a.canClose() {
+		t.Fatalf("the dialog still offers a close after one: %+v", a.panels.detail.task)
 	}
 	if !tt.HasText("收起") {
 		t.Fatalf("the dialog lost its dismiss button; drew %v", tt.Texts())
@@ -703,8 +703,8 @@ func TestTheRowMenuClosesASleepingTask(t *testing.T) {
 	defer server.Close()
 
 	a := railApp(t, server.URL)
-	a.workspace = wsTasks
-	a.tasks = []protocol.Task{{ID: 12, Title: "记忆整理", State: "sleeping", Kind: "app.routine"}}
+	a.workspace.workspace = wsTasks
+	a.workspace.tasks = []protocol.Task{{ID: 12, Title: "记忆整理", State: "sleeping", Kind: "app.routine"}}
 	a.invalidate()
 
 	tt := ui.NewTester(a.View, 1180, 820)
@@ -725,7 +725,7 @@ func TestTheRowMenuClosesASleepingTask(t *testing.T) {
 	}
 	frame(a, tt)
 	frame(a, tt)
-	if a.modal == modalTaskDetail {
+	if a.panels.modal == modalTaskDetail {
 		t.Fatal("the row's ⋯ opened the dialog: the menu is not the row")
 	}
 

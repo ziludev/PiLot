@@ -16,7 +16,7 @@ import (
 func openFolds(a *App, conv int) {
 	for _, row := range a.threadRows(conv) {
 		if row.kind == rowSteps {
-			a.vm.folds[row.id] = true
+			a.workspace.vm.folds[row.id] = true
 		}
 	}
 }
@@ -106,7 +106,7 @@ func TestToolOutputCopiesWithoutTheAnswer(t *testing.T) {
 	a.thread(11).upsert(entryJSON(t, 622, "pi.tool-result", now,
 		`[{"role":"toolResult","content":[{"type":"text","text":`+string(quoted)+`}],"timestamp":__ts}]`))
 	openFolds(a, 11)
-	a.vm.groups = map[string]bool{}
+	a.workspace.vm.groups = map[string]bool{}
 
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
@@ -164,7 +164,7 @@ func TestStepsGroupByConsecutiveTool(t *testing.T) {
 			`{"type":"toolCall","name":"bash","arguments":{"command":"echo 2"}}`+
 			`],"timestamp":__ts}]`))
 	openFolds(a, 11)
-	a.vm.groups = map[string]bool{}
+	a.workspace.vm.groups = map[string]bool{}
 
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
@@ -261,7 +261,7 @@ func TestTheNewestRunOpensByItself(t *testing.T) {
 
 	// A fold the reader makes is theirs: the newest run folded by hand stays
 	// folded, even though it is the newest.
-	a.vm.folds[newest.id] = false
+	a.workspace.vm.folds[newest.id] = false
 	frame(a, tt)
 	if tt.HasText("echo newest") {
 		t.Fatalf("the run reopened after the reader folded it; drew %v", tt.Texts())

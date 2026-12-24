@@ -79,7 +79,7 @@ var memTabKeys = [3]string{"memGlobal", "memWork", "memChat"}
 // copy from last time would be a small lie.
 func (a *App) toggleMemory() {
 	a.openChatWorkspace()
-	if a.inspectorOpen && a.inspectorTab == inspectorMemory {
+	if a.panels.inspectorOpen && a.panels.inspectorTab == inspectorMemory {
 		a.closeInspector()
 		return
 	}
@@ -90,20 +90,20 @@ func (a *App) toggleMemory() {
 // one conversation, so the request carries the id and the reply is dropped if
 // the user moved on before it landed.
 func (a *App) loadMemory() {
-	if a.mem.loading && a.mem.chatID == a.active {
+	if a.panels.mem.loading && a.panels.mem.chatID == a.workspace.active {
 		return
 	}
 	if a.api == nil {
-		a.mem.loading = false
+		a.panels.mem.loading = false
 		return
 	}
-	conv := a.active
-	a.mem.chatID = conv
-	a.mem.loading = true
-	a.mem.gen++
-	gen := a.mem.gen
+	conv := a.workspace.active
+	a.panels.mem.chatID = conv
+	a.panels.mem.loading = true
+	a.panels.mem.gen++
+	gen := a.panels.mem.gen
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, 10*time.Second)
 		defer cancel()
 		memory, err := a.api.Memory(ctx, conv)
 		a.post(memoryEvent{convID: conv, seq: gen, memory: memory, err: err})
@@ -111,18 +111,18 @@ func (a *App) loadMemory() {
 }
 
 func (a *App) applyMemory(convID, gen int, memory *protocol.Memory, err error) {
-	if gen != a.mem.gen {
+	if gen != a.panels.mem.gen {
 		return
 	}
-	a.mem.loading = false
+	a.panels.mem.loading = false
 	if err != nil {
-		a.mem.failed = err.Error()
+		a.panels.mem.failed = err.Error()
 		return
 	}
-	a.mem.failed = ""
-	a.mem.notes[0], a.mem.notes[1] = memory.Global, memory.Work
-	if convID == a.active && convID == a.mem.chatID {
-		a.mem.notes[2] = memory.Chat
+	a.panels.mem.failed = ""
+	a.panels.mem.notes[0], a.panels.mem.notes[1] = memory.Global, memory.Work
+	if convID == a.workspace.active && convID == a.panels.mem.chatID {
+		a.panels.mem.notes[2] = memory.Chat
 	}
 }
 
@@ -130,14 +130,14 @@ func (a *App) applyMemory(convID, gen int, memory *protocol.Memory, err error) {
 // model call, so the drawer says it is working and the reply is allowed to
 // arrive with its own failure in it.
 func (a *App) curateMemory() {
-	if a.mem.curating {
+	if a.panels.mem.curating {
 		return
 	}
-	a.mem.curating = true
-	a.mem.saved = ""
-	a.mem.err = ""
+	a.panels.mem.curating = true
+	a.panels.mem.saved = ""
+	a.panels.mem.err = ""
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 3*time.Minute)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, 3*time.Minute)
 		defer cancel()
 		curation, err := a.api.CurateMemory(ctx, memHours)
 		a.post(curateEvent{curation: curation, err: err})
@@ -148,41 +148,41 @@ func (a *App) curateMemory() {
 // filter, and unchecking the few that are wrong beats ticking the many that are
 // right.
 func (a *App) applyCuration(curation *protocol.Curation, err error) {
-	a.mem.curating = false
-	a.mem.suggesting = true
-	a.mem.sugg, a.mem.picked = nil, nil
-	a.mem.err = ""
+	a.panels.mem.curating = false
+	a.panels.mem.suggesting = true
+	a.panels.mem.sugg, a.panels.mem.picked = nil, nil
+	a.panels.mem.err = ""
 	if err != nil {
-		a.mem.err = err.Error()
+		a.panels.mem.err = err.Error()
 		return
 	}
-	a.mem.sugg = curation.Suggestions
-	a.mem.picked = make([]bool, len(curation.Suggestions))
-	for i := range a.mem.picked {
-		a.mem.picked[i] = true
+	a.panels.mem.sugg = curation.Suggestions
+	a.panels.mem.picked = make([]bool, len(curation.Suggestions))
+	for i := range a.panels.mem.picked {
+		a.panels.mem.picked[i] = true
 	}
-	a.mem.scanned, a.mem.tokens = curation.Scanned, curation.Tokens
+	a.panels.mem.scanned, a.panels.mem.tokens = curation.Scanned, curation.Tokens
 	if curation.Error != "" {
-		a.mem.err = curation.Error
+		a.panels.mem.err = curation.Error
 	}
 }
 
 // saveMemory writes the lines still ticked, then rereads the notes so the drawer
 // shows them where they landed.
 func (a *App) saveMemory() {
-	if a.mem.saving {
+	if a.panels.mem.saving {
 		return
 	}
 	kept := a.keptLines()
 	if len(kept) == 0 {
-		a.mem.suggesting = false
-		a.mem.sugg, a.mem.picked = nil, nil
+		a.panels.mem.suggesting = false
+		a.panels.mem.sugg, a.panels.mem.picked = nil, nil
 		return
 	}
-	a.mem.saving = true
-	a.mem.err = ""
+	a.panels.mem.saving = true
+	a.panels.mem.err = ""
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, 15*time.Second)
 		defer cancel()
 		applied, err := a.api.ApplyMemory(ctx, kept)
 		a.post(memorySavedEvent{applied: applied, err: err})
@@ -193,8 +193,8 @@ func (a *App) saveMemory() {
 // proposed them.
 func (a *App) keptLines() []protocol.MemorySuggestion {
 	var kept []protocol.MemorySuggestion
-	for i, line := range a.mem.sugg {
-		if i < len(a.mem.picked) && a.mem.picked[i] {
+	for i, line := range a.panels.mem.sugg {
+		if i < len(a.panels.mem.picked) && a.panels.mem.picked[i] {
 			kept = append(kept, line)
 		}
 	}
@@ -202,25 +202,25 @@ func (a *App) keptLines() []protocol.MemorySuggestion {
 }
 
 func (a *App) applyMemorySaved(applied *protocol.MemoryApplied, err error) {
-	a.mem.saving = false
+	a.panels.mem.saving = false
 	if err != nil {
-		a.mem.err = err.Error()
+		a.panels.mem.err = err.Error()
 		return
 	}
-	a.mem.suggesting = false
-	a.mem.sugg, a.mem.picked = nil, nil
-	a.mem.saved = i18n.TF("memSaved", map[string]any{"n": applied.Added})
+	a.panels.mem.suggesting = false
+	a.panels.mem.sugg, a.panels.mem.picked = nil, nil
+	a.panels.mem.saved = i18n.TF("memSaved", map[string]any{"n": applied.Added})
 	a.loadMemory()
 }
 
 // closeSuggestions goes back to the notes without writing anything.
 func (a *App) closeSuggestions() {
-	if a.mem.saving {
+	if a.panels.mem.saving {
 		return
 	}
-	a.mem.suggesting = false
-	a.mem.sugg, a.mem.picked = nil, nil
-	a.mem.err = ""
+	a.panels.mem.suggesting = false
+	a.panels.mem.sugg, a.panels.mem.picked = nil, nil
+	a.panels.mem.err = ""
 }
 
 // memoryScopes maps the drawer's tab index to the bridge's scope name.
@@ -228,20 +228,20 @@ var memoryScopes = [3]string{"global", "work", "chat"}
 
 // addMemory posts the active tab's quick-add field.
 func (a *App) addMemory() {
-	tab := a.mem.tab
-	text := strings.TrimSpace(a.memoryInputs[tab])
-	if text == "" || a.memoryBusy {
+	tab := a.panels.mem.tab
+	text := strings.TrimSpace(a.panels.memoryInputs[tab])
+	if text == "" || a.panels.memoryBusy {
 		return
 	}
-	a.memoryBusy = true
-	a.mem.err = ""
-	conv := a.active
+	a.panels.memoryBusy = true
+	a.panels.mem.err = ""
+	conv := a.workspace.active
 	scope := memoryScopes[tab]
 	if scope != "chat" {
 		conv = 0
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, 10*time.Second)
 		defer cancel()
 		err := a.api.AddMemory(ctx, scope, conv, text)
 		a.post(memoryWriteEvent{convID: conv, tab: tab, text: text, err: err})
@@ -250,19 +250,19 @@ func (a *App) addMemory() {
 
 // deleteMemory removes one note from the active tab's scope.
 func (a *App) deleteMemory(tab, row int) {
-	if a.memoryBusy || tab < 0 || tab > 2 || row < 0 || row >= len(a.mem.notes[tab]) {
+	if a.panels.memoryBusy || tab < 0 || tab > 2 || row < 0 || row >= len(a.panels.mem.notes[tab]) {
 		return
 	}
-	text := a.mem.notes[tab][row].Text
-	a.memoryBusy = true
-	a.mem.err = ""
-	conv := a.active
+	text := a.panels.mem.notes[tab][row].Text
+	a.panels.memoryBusy = true
+	a.panels.mem.err = ""
+	conv := a.workspace.active
 	scope := memoryScopes[tab]
 	if scope != "chat" {
 		conv = 0
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, 10*time.Second)
 		defer cancel()
 		err := a.api.DeleteMemory(ctx, scope, conv, text)
 		a.post(memoryWriteEvent{convID: conv, tab: tab, text: text, deleting: true, err: err})
@@ -270,30 +270,30 @@ func (a *App) deleteMemory(tab, row int) {
 }
 
 func (a *App) applyMemoryWrite(e memoryWriteEvent) {
-	a.memoryBusy = false
+	a.panels.memoryBusy = false
 	if e.err != nil {
-		a.mem.err = e.err.Error()
+		a.panels.mem.err = e.err.Error()
 		return
 	}
-	a.mem.err = ""
+	a.panels.mem.err = ""
 	if e.deleting {
-		a.mem.saved = i18n.T("memDeleted")
+		a.panels.mem.saved = i18n.T("memDeleted")
 	} else {
-		if e.tab >= 0 && e.tab < len(a.memoryInputs) {
-			a.memoryInputs[e.tab] = ""
+		if e.tab >= 0 && e.tab < len(a.panels.memoryInputs) {
+			a.panels.memoryInputs[e.tab] = ""
 		}
-		a.mem.saved = i18n.T("memAdded")
+		a.panels.mem.saved = i18n.T("memAdded")
 	}
 	a.loadMemory()
 }
 
 // memoryAddRow is the quick-add field above the notes of the active scope.
 func (a *App) memoryAddRow(t theme.Tokens) {
-	tab := a.mem.tab
+	tab := a.panels.mem.tab
 	ui.Row().Style(s.Width(s.Fill), s.Padding(0, 12, 8, 12), s.Gap(4), s.Align(s.Center)).Children(func() {
 		field := ui.Row().Style(s.Grow(1), s.Height(26), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Background(t.Field), s.BorderWidth(1), s.BorderColor(t.LineSoft), s.Align(s.Center))
 		field.Children(func() {
-			input := ui.TextInput(a.bindStr(&a.memoryInputs[tab])).Placeholder(i18n.T("memAddPlaceholder"))
+			input := ui.TextInput(a.bindStr(&a.panels.memoryInputs[tab])).Placeholder(i18n.T("memAddPlaceholder"))
 			input.Style(s.Width(s.Fill), s.Height(20), s.FontSize(theme.TextSmall))
 			input.OnTextKey(func(k ui.TextKey) bool {
 				if k.Key == ui.KeyEnter && k.Mods == 0 {
@@ -314,7 +314,7 @@ func (a *App) memoryAddRow(t theme.Tokens) {
 // memoryView is the inspector's Memory tab.
 func (a *App) memoryView(t theme.Tokens) {
 	ui.Column().Key("memory-view").Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.Clip)).Children(func() {
-		if a.mem.suggesting {
+		if a.panels.mem.suggesting {
 			a.memoryHeader(t)
 			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
 			a.memoryProposal(t)
@@ -331,7 +331,7 @@ func (a *App) memoryHeader(t theme.Tokens) {
 	ui.Row().Style(s.Width(s.Fill), s.Height(32), s.Padding(0, 12), s.Align(s.Center), s.Gap(8)).Children(func() {
 		ui.Text(i18n.T("memSuggest")).Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1))
 		ui.Spacer()
-		if a.mem.loading {
+		if a.panels.mem.loading {
 			ui.Icon(icons.Clock).Style(s.Width(10), s.Height(10)).Style(s.TextColor(t.MutedFg))
 		}
 	})
@@ -343,7 +343,7 @@ func (a *App) memoryTabs(t theme.Tokens) {
 	ui.Row().Style(s.Width(s.Fill), s.Padding(0, 12, 8, 12), s.Gap(4)).Children(func() {
 		for index, key := range memTabKeys {
 			at := index
-			on := a.mem.tab == index
+			on := a.panels.mem.tab == index
 			tab := ui.ButtonBase().Style(s.Grow(1), s.Height(24), s.Radius(theme.RadiusChip), s.Cursor(s.CursorPointer))
 			if on {
 				tab.Style(s.Background(t.Background))
@@ -356,20 +356,20 @@ func (a *App) memoryTabs(t theme.Tokens) {
 				ui.Text(i18n.T(key)).Style(s.FontSize(theme.TextSmall), s.FontWeight(500), s.TextColor(color), s.MaxLines(1), s.Width(s.Fill), s.TextAlign(s.Center))
 			})
 			tab.OnClick(func() {
-				a.mem.tab = at
+				a.panels.mem.tab = at
 			})
 		}
 	})
 }
 
 func (a *App) memoryNotes(t theme.Tokens) {
-	if a.mem.failed != "" {
+	if a.panels.mem.failed != "" {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(12, 12)).Children(func() {
-			ui.Text(a.mem.failed).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Destructive), s.MaxLines(4))
+			ui.Text(a.panels.mem.failed).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Destructive), s.MaxLines(4))
 		})
 		return
 	}
-	notes := a.mem.notes[a.mem.tab]
+	notes := a.panels.mem.notes[a.panels.mem.tab]
 	if len(notes) == 0 {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(12, 12)).Children(func() {
 			ui.Text(i18n.T("memEmpty")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.MutedFg), s.MaxLines(3))
@@ -393,7 +393,7 @@ func (a *App) memoryNote(t theme.Tokens, note protocol.Note, row int) {
 				a.memoryReceipt(t, note.Source)
 			})
 		})
-		tab := a.mem.tab
+		tab := a.panels.mem.tab
 		del := ui.ButtonBase().Key("mem-delete:"+itoa(tab)+":"+itoa(row)).Style(s.Width(18), s.Height(18), s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("memDelete"))
 		del.Children(func() {
 			ui.Icon(icons.X).Style(s.Width(10), s.Height(10)).Style(s.TextColor(t.MutedFg))
@@ -409,7 +409,7 @@ func (a *App) memoryNote(t theme.Tokens, note protocol.Note, row int) {
 // than receipts says nothing rather than inventing one.
 func (a *App) memoryReceipt(t theme.Tokens, source string) {
 	label, conv := memSource(source)
-	if label == "" || (conv != 0 && conv == a.active) {
+	if label == "" || (conv != 0 && conv == a.workspace.active) {
 		return
 	}
 	openable := conv != 0 && a.surfaceOf(conv) != nil
@@ -450,18 +450,18 @@ func memSource(source string) (string, int) {
 // scope it would land in, because where a line goes decides whether it comes
 // back into every conversation.
 func (a *App) memoryProposal(t theme.Tokens) {
-	if len(a.mem.sugg) == 0 {
+	if len(a.panels.mem.sugg) == 0 {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(12, 12), s.Gap(8)).Children(func() {
 			text := i18n.T("memNothing")
-			if a.mem.err != "" {
-				text = i18n.TF("memFailed", map[string]any{"err": oneLine(a.mem.err)})
+			if a.panels.mem.err != "" {
+				text = i18n.TF("memFailed", map[string]any{"err": oneLine(a.panels.mem.err)})
 			}
 			ui.Text(text).Style(s.FontSize(theme.TextSmall), s.TextColor(t.MutedFg), s.MaxLines(4))
 		})
 		return
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Padding(0, 12), s.Grow(1)).Children(func() {
-		ui.List(withIndex(a.mem.sugg), func(r indexed[protocol.MemorySuggestion]) int { return r.I }, func(r indexed[protocol.MemorySuggestion], _ ui.ListRow) {
+		ui.List(withIndex(a.panels.mem.sugg), func(r indexed[protocol.MemorySuggestion]) int { return r.I }, func(r indexed[protocol.MemorySuggestion], _ ui.ListRow) {
 			row := r.I
 			a.memoryPick(t, row)
 		}).Style(s.Grow(1), s.Width(s.Fill))
@@ -469,20 +469,20 @@ func (a *App) memoryProposal(t theme.Tokens) {
 }
 
 func (a *App) memoryPick(t theme.Tokens, row int) {
-	line := a.mem.sugg[row]
+	line := a.panels.mem.sugg[row]
 	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Padding(8, 0), s.Align(s.Start)).Children(func() {
 		box := ui.ButtonBase().Style(s.Width(15), s.Height(15), s.Radius(theme.RadiusChip), s.BorderWidth(1), s.BorderColor(t.Border), s.Cursor(s.CursorPointer))
-		if row < len(a.mem.picked) && a.mem.picked[row] {
+		if row < len(a.panels.mem.picked) && a.panels.mem.picked[row] {
 			box.Style(s.Background(t.Primary))
 		}
 		box.Children(func() {
-			if row < len(a.mem.picked) && a.mem.picked[row] {
+			if row < len(a.panels.mem.picked) && a.panels.mem.picked[row] {
 				ui.Text("✓").Style(s.FontSize(theme.TextMicro), s.TextColor(t.PrimaryFg))
 			}
 		})
 		box.OnClick(func() {
-			if row < len(a.mem.picked) {
-				a.mem.picked[row] = !a.mem.picked[row]
+			if row < len(a.panels.mem.picked) {
+				a.panels.mem.picked[row] = !a.panels.mem.picked[row]
 			}
 		})
 		ui.Column().Style(s.Grow(1), s.Gap(4)).Children(func() {
@@ -500,25 +500,25 @@ func (a *App) memoryFooter(t theme.Tokens) {
 			ui.Text(note).Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg), s.MaxLines(2))
 		}
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-			if a.mem.suggesting {
+			if a.panels.mem.suggesting {
 				a.memoryButton(t, i18n.T("cancel"), t.Secondary, t.Foreground, func() {
 					a.closeSuggestions()
 				})
 				kept := 0
-				for _, on := range a.mem.picked {
+				for _, on := range a.panels.mem.picked {
 					if on {
 						kept++
 					}
 				}
 				label := i18n.TF("memKeep", map[string]any{"n": kept})
-				if a.mem.saving {
+				if a.panels.mem.saving {
 					label = i18n.T("memSaving")
 				}
 				a.memoryButton(t, label, t.Primary, t.PrimaryFg, func() { a.saveMemory() })
 				return
 			}
 			label := i18n.TF("memCurate", map[string]any{"h": memHours})
-			if a.mem.curating {
+			if a.panels.mem.curating {
 				label = i18n.T("memCurating")
 			}
 			a.memoryButton(t, label, t.Secondary, t.Foreground, func() { a.curateMemory() })
@@ -538,16 +538,16 @@ func (a *App) memoryButton(t theme.Tokens, label string, bg, fg s.Color, onClick
 // what just landed in the notes.
 func (a *App) memoryStatus() string {
 	switch {
-	case a.mem.curating:
+	case a.panels.mem.curating:
 		return i18n.T("memCurating")
-	case a.mem.saved != "":
-		return a.mem.saved
-	case !a.mem.suggesting && a.mem.err != "":
-		return i18n.TF("memSaveFailed", map[string]any{"err": oneLine(a.mem.err)})
-	case a.mem.suggesting && a.mem.err != "":
-		return i18n.TF("memSaveFailed", map[string]any{"err": oneLine(a.mem.err)})
-	case a.mem.suggesting && a.mem.scanned > 0:
-		return i18n.TF("memScanned", map[string]any{"n": a.mem.scanned, "t": a.mem.tokens})
+	case a.panels.mem.saved != "":
+		return a.panels.mem.saved
+	case !a.panels.mem.suggesting && a.panels.mem.err != "":
+		return i18n.TF("memSaveFailed", map[string]any{"err": oneLine(a.panels.mem.err)})
+	case a.panels.mem.suggesting && a.panels.mem.err != "":
+		return i18n.TF("memSaveFailed", map[string]any{"err": oneLine(a.panels.mem.err)})
+	case a.panels.mem.suggesting && a.panels.mem.scanned > 0:
+		return i18n.TF("memScanned", map[string]any{"n": a.panels.mem.scanned, "t": a.panels.mem.tokens})
 	}
 	return ""
 }

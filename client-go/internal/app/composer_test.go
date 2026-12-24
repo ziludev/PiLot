@@ -53,9 +53,9 @@ func appWithBridge(t *testing.T, r *recorder) *App {
 	t.Cleanup(server.Close)
 	a := newApp(Config{BaseURL: server.URL})
 	a.api = api.New(server.URL, "")
-	a.active = 5
+	a.workspace.active = 5
 	a.setSurfaces([]protocol.Surface{{ConversationID: 5, Kind: "client", Title: "sky"}})
-	a.now = time.Now()
+	a.workspace.now = time.Now()
 	return a
 }
 
@@ -76,28 +76,28 @@ func TestEnterSendsAndShiftEnterDoesNot(t *testing.T) {
 	var log recorder
 	a := appWithBridge(t, &log)
 
-	a.draft = "why is the sky blue"
+	a.composer.draft = "why is the sky blue"
 	if !a.composerKey(ui.TextKey{Key: ui.KeyEnter}) {
 		t.Fatal("Enter was not handled")
 	}
-	if a.draft != "" {
-		t.Fatalf("draft survived the send: %q", a.draft)
+	if a.composer.draft != "" {
+		t.Fatalf("draft survived the send: %q", a.composer.draft)
 	}
 	waitFor(t, func() bool { return len(log.snapshot()) == 1 })
 	sent := log.snapshot()
 	if sent[0].ConversationID != 5 || sent[0].Text != "why is the sky blue" {
 		t.Fatalf("request %+v", sent[0])
 	}
-	if len(a.history) != 1 || a.history[0] != "why is the sky blue" {
-		t.Fatalf("history %v", a.history)
+	if len(a.composer.history) != 1 || a.composer.history[0] != "why is the sky blue" {
+		t.Fatalf("history %v", a.composer.history)
 	}
 
-	a.draft = "a second line"
+	a.composer.draft = "a second line"
 	if a.composerKey(ui.TextKey{Key: ui.KeyEnter, Mods: ui.Shift}) {
 		t.Fatal("Shift+Enter is the text area's newline, not a send")
 	}
-	if a.draft != "a second line" {
-		t.Fatalf("Shift+Enter ate the draft: %q", a.draft)
+	if a.composer.draft != "a second line" {
+		t.Fatalf("Shift+Enter ate the draft: %q", a.composer.draft)
 	}
 	if got := len(log.snapshot()); got != 1 {
 		t.Fatalf("Shift+Enter sent %d requests", got)
@@ -107,7 +107,7 @@ func TestEnterSendsAndShiftEnterDoesNot(t *testing.T) {
 func TestEmptyEnterSendsNothing(t *testing.T) {
 	var log recorder
 	a := appWithBridge(t, &log)
-	a.draft = "   "
+	a.composer.draft = "   "
 	a.composerKey(ui.TextKey{Key: ui.KeyEnter})
 	time.Sleep(50 * time.Millisecond)
 	if sent := log.snapshot(); len(sent) != 0 {
@@ -118,17 +118,17 @@ func TestEmptyEnterSendsNothing(t *testing.T) {
 func TestHistoryWalk(t *testing.T) {
 	var log recorder
 	a := appWithBridge(t, &log)
-	a.history = []string{"first", "second"}
-	a.histIndex = len(a.history)
+	a.composer.history = []string{"first", "second"}
+	a.composer.histIndex = len(a.composer.history)
 
-	if !a.composerKey(ui.TextKey{Key: ui.KeyUp}) || a.draft != "second" {
-		t.Fatalf("first Up gave %q", a.draft)
+	if !a.composerKey(ui.TextKey{Key: ui.KeyUp}) || a.composer.draft != "second" {
+		t.Fatalf("first Up gave %q", a.composer.draft)
 	}
-	if !a.composerKey(ui.TextKey{Key: ui.KeyUp}) || a.draft != "first" {
-		t.Fatalf("second Up gave %q", a.draft)
+	if !a.composerKey(ui.TextKey{Key: ui.KeyUp}) || a.composer.draft != "first" {
+		t.Fatalf("second Up gave %q", a.composer.draft)
 	}
-	if !a.composerKey(ui.TextKey{Key: ui.KeyDown}) || a.draft != "second" {
-		t.Fatalf("Down gave %q", a.draft)
+	if !a.composerKey(ui.TextKey{Key: ui.KeyDown}) || a.composer.draft != "second" {
+		t.Fatalf("Down gave %q", a.composer.draft)
 	}
 	if a.composerKey(ui.TextKey{Key: ui.KeyDown, Mods: ui.Shift}) {
 		t.Fatal("Shift+Down belongs to the text area")
@@ -157,11 +157,11 @@ func TestApprovalCardReplacesComposer(t *testing.T) {
 	a := newApp(Config{BaseURL: server.URL})
 	a.api = api.New(server.URL, "")
 	a.setSurfaces([]protocol.Surface{{ConversationID: 5, Kind: "client", Title: "sky"}})
-	a.active = 5
-	a.pending = []protocol.PendingApproval{{
+	a.workspace.active = 5
+	a.workspace.pending = []protocol.PendingApproval{{
 		CallID: "call-1", Tool: "bash", Summary: "rm -rf ./build", Reason: "destructive command",
 	}}
-	a.draft = "half-written message"
+	a.composer.draft = "half-written message"
 
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
@@ -191,12 +191,12 @@ func TestApprovalCardReplacesComposer(t *testing.T) {
 func TestComposerPlaceholderVersusHint(t *testing.T) {
 	i18n.Set(i18n.EN)
 	a := fixtureApp(t, false)
-	a.draft = ""
-	a.draftImage = nil
+	a.composer.draft = ""
+	a.composer.draftImage = nil
 	if cue := a.composerCue(); cue != "" {
 		t.Fatalf("an empty composer draws a cue on top of its placeholder: %q", cue)
 	}
-	a.draft = "a draft"
+	a.composer.draft = "a draft"
 	if cue := a.composerCue(); !strings.Contains(cue, "Enter to send") {
 		t.Fatalf("a draft has no Enter hint: %q", cue)
 	}
@@ -204,7 +204,7 @@ func TestComposerPlaceholderVersusHint(t *testing.T) {
 
 func TestRunningFromLiveDoc(t *testing.T) {
 	a := newApp(Config{})
-	a.active = 3
+	a.workspace.active = 3
 	th := a.thread(3)
 	if a.running() {
 		t.Fatal("a chat with no live doc is running?")
@@ -251,7 +251,7 @@ func TestStepsExpand(t *testing.T) {
 	if !strings.HasPrefix(steps.id, foldKey(11, 41)) {
 		t.Fatalf("fold key %q is not (conversation, turn)", steps.id)
 	}
-	a.vm.folds[steps.id] = true
+	a.workspace.vm.folds[steps.id] = true
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
 	if !tt.HasText("bash") {
@@ -286,8 +286,8 @@ func TestApprovalCardOffersSessionGrant(t *testing.T) {
 	a := newApp(Config{BaseURL: server.URL})
 	a.api = api.New(server.URL, "")
 	a.setSurfaces([]protocol.Surface{{ConversationID: 5, Kind: "client", Title: "sky"}})
-	a.active = 5
-	a.pending = []protocol.PendingApproval{{
+	a.workspace.active = 5
+	a.workspace.pending = []protocol.PendingApproval{{
 		CallID: "call-1", Tool: "bash", Summary: "rm -rf ./build", GrantKey: "bash:rm",
 	}}
 
@@ -304,7 +304,7 @@ func TestApprovalCardOffersSessionGrant(t *testing.T) {
 	}
 	mu.Unlock()
 
-	a.pending = []protocol.PendingApproval{{CallID: "call-2", Tool: "bash", Summary: "ls"}}
+	a.workspace.pending = []protocol.PendingApproval{{CallID: "call-2", Tool: "bash", Summary: "ls"}}
 	tt2 := ui.NewTester(a.View, 1180, 820)
 	tt2.Frame()
 	if tt2.HasText("Allow this kind") || tt2.HasText("Allow all in this chat") {
@@ -334,8 +334,8 @@ func TestApprovalCardOffersBlanketGrant(t *testing.T) {
 	a := newApp(Config{BaseURL: server.URL})
 	a.api = api.New(server.URL, "")
 	a.setSurfaces([]protocol.Surface{{ConversationID: 5, Kind: "client", Title: "sky"}})
-	a.active = 5
-	a.pending = []protocol.PendingApproval{{
+	a.workspace.active = 5
+	a.workspace.pending = []protocol.PendingApproval{{
 		CallID: "call-3", Tool: "edit", Summary: "/tmp/x.md", GrantKey: "write-outside",
 	}}
 
@@ -356,7 +356,7 @@ func TestApprovalCardOffersBlanketGrant(t *testing.T) {
 func TestComposerShowsChatSpend(t *testing.T) {
 	i18n.Set(i18n.EN)
 	a := fixtureApp(t, false)
-	a.active = 5
+	a.workspace.active = 5
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
 	if tt.HasText("tok") {
@@ -375,14 +375,14 @@ func TestComposerShowsChatSpend(t *testing.T) {
 // this the attachment appeared while the keys still went wherever they were.
 func TestAttachedImageTakesTheComposerCursor(t *testing.T) {
 	a := newApp(Config{})
-	a.focusComposer = false
+	a.composer.focusComposer = false
 
 	a.addImages([]imageRef{{mime: "image/png", data: thumbnailPNG(t)}})
 
-	if len(a.draftImage) != 1 {
-		t.Fatalf("draft holds %d pictures, want 1", len(a.draftImage))
+	if len(a.composer.draftImage) != 1 {
+		t.Fatalf("draft holds %d pictures, want 1", len(a.composer.draftImage))
 	}
-	if !a.focusComposer {
+	if !a.composer.focusComposer {
 		t.Fatal("the pasted picture did not claim the composer's cursor")
 	}
 }

@@ -22,14 +22,14 @@ import (
 func TestComposerAreaPriority(t *testing.T) {
 	i18n.Set(i18n.EN)
 	a := newApp(Config{})
-	a.active = 5
-	a.now = time.Now()
+	a.workspace.active = 5
+	a.workspace.now = time.Now()
 	a.setSurfaces([]protocol.Surface{{ConversationID: 5, Kind: "client", Title: "sky"}})
 	th := a.thread(5)
-	page := protocol.PendingPage{Token: "tok-1", Title: "Login", Hint: "Enter the code", Kind: "code", URL: "http://127.0.0.1/p/tok-1", At: a.now.UnixMilli()}
+	page := protocol.PendingPage{Token: "tok-1", Title: "Login", Hint: "Enter the code", Kind: "code", URL: "http://127.0.0.1/p/tok-1", At: a.workspace.now.UnixMilli()}
 	th.pendingPages = []protocol.PendingPage{page}
-	th.pendingClarify = &protocol.PendingClarify{Question: "Which env?", Options: []string{"prod", "staging"}, At: a.now.UnixMilli()}
-	a.pending = []protocol.PendingApproval{{CallID: "call-1", Tool: "bash", Summary: "rm -rf build"}}
+	th.pendingClarify = &protocol.PendingClarify{Question: "Which env?", Options: []string{"prod", "staging"}, At: a.workspace.now.UnixMilli()}
+	a.workspace.pending = []protocol.PendingApproval{{CallID: "call-1", Tool: "bash", Summary: "rm -rf build"}}
 
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
@@ -40,7 +40,7 @@ func TestComposerAreaPriority(t *testing.T) {
 		t.Fatalf("another composer state drew under the approval: %v", tt.Texts())
 	}
 
-	a.pending = nil
+	a.workspace.pending = nil
 	a.invalidate()
 	frame(a, tt)
 	if !tt.HasText("Secure input needed: Login") || !tt.HasText("Enter securely in browser") {
@@ -74,7 +74,7 @@ func TestClarifyOptionSubmitsAsMessage(t *testing.T) {
 	i18n.Set(i18n.EN)
 	var log recorder
 	a := appWithBridge(t, &log)
-	a.draft = "draft stays"
+	a.composer.draft = "draft stays"
 	th := a.thread(5)
 	th.pendingClarify = &protocol.PendingClarify{Question: "Which env?", Options: []string{"Option A", "Option B"}, At: time.Now().UnixMilli()}
 
@@ -88,8 +88,8 @@ func TestClarifyOptionSubmitsAsMessage(t *testing.T) {
 	if sent.Text != "Option A" || sent.ConversationID != 5 {
 		t.Fatalf("option submitted %+v", sent)
 	}
-	if a.draft != "draft stays" {
-		t.Fatalf("draft changed by option click: %q", a.draft)
+	if a.composer.draft != "draft stays" {
+		t.Fatalf("draft changed by option click: %q", a.composer.draft)
 	}
 }
 
@@ -114,17 +114,17 @@ func TestPendingPageRendersAndSubmitsSecret(t *testing.T) {
 
 	a := newApp(Config{BaseURL: server.URL})
 	a.api = api.New(server.URL, "")
-	a.active = 5
-	a.now = time.Now()
+	a.workspace.active = 5
+	a.workspace.now = time.Now()
 	a.setSurfaces([]protocol.Surface{{ConversationID: 5, Kind: "client", Title: "sky"}})
 	page := protocol.PendingPage{
 		Token: "tok-secret", Title: "Login", Hint: "Enter the code", Kind: "code",
-		URL: server.URL + "/p/tok-secret", At: a.now.UnixMilli(),
+		URL: server.URL + "/p/tok-secret", At: a.workspace.now.UnixMilli(),
 	}
 	th := a.thread(5)
 	th.pendingPages = []protocol.PendingPage{page}
-	a.secretInput = "s3cr3t-code"
-	a.draft = "keep me"
+	a.composer.secretInput = "s3cr3t-code"
+	a.composer.draft = "keep me"
 
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
@@ -148,11 +148,11 @@ func TestPendingPageRendersAndSubmitsSecret(t *testing.T) {
 		t.Fatalf("secret posted to %q with %q", gotPath, gotValue)
 	}
 	mu.Unlock()
-	if a.secretInput != "" {
-		t.Fatalf("secret stayed in window state: %q", a.secretInput)
+	if a.composer.secretInput != "" {
+		t.Fatalf("secret stayed in window state: %q", a.composer.secretInput)
 	}
-	if a.draft != "keep me" {
-		t.Fatalf("secret submit touched the draft: %q", a.draft)
+	if a.composer.draft != "keep me" {
+		t.Fatalf("secret submit touched the draft: %q", a.composer.draft)
 	}
 }
 
@@ -180,13 +180,13 @@ func TestInterruptToolRequestAndStatus(t *testing.T) {
 
 	a := newApp(Config{BaseURL: server.URL})
 	a.api = api.New(server.URL, "")
-	a.active = 5
-	a.now = time.Now()
+	a.workspace.active = 5
+	a.workspace.now = time.Now()
 	a.setSurfaces([]protocol.Surface{{ConversationID: 5, Kind: "client", Title: "sky"}})
 	th := a.thread(5)
 	th.live.Run = json.RawMessage(`{"taskId":1}`)
-	a.tasks = []protocol.Task{{ID: 1, StartedAt: a.now.UnixMilli()}}
-	a.activeTools = []protocol.ActiveTool{{CallID: "call-9", Tool: "bash", ElapsedMs: 6000, LastLine: "sleep 9"}}
+	a.workspace.tasks = []protocol.Task{{ID: 1, StartedAt: a.workspace.now.UnixMilli()}}
+	a.workspace.activeTools = []protocol.ActiveTool{{CallID: "call-9", Tool: "bash", ElapsedMs: 6000, LastLine: "sleep 9"}}
 
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
@@ -205,9 +205,9 @@ func TestInterruptToolRequestAndStatus(t *testing.T) {
 	})
 	waitFor(t, func() bool {
 		a.drain()
-		return !a.busy["call-9"]
+		return !a.composer.busy["call-9"]
 	})
-	if a.notice != "Interrupt requested" || !a.noticeOK {
-		t.Fatalf("notice after interrupt = %q ok=%v", a.notice, a.noticeOK)
+	if a.composer.notice != "Interrupt requested" || !a.composer.noticeOK {
+		t.Fatalf("notice after interrupt = %q ok=%v", a.composer.notice, a.composer.noticeOK)
 	}
 }

@@ -19,7 +19,7 @@ import (
 // current step; unfolding shows every item, the handoff note and the page-turn
 // control.
 func (a *App) ledgerBar(t theme.Tokens) {
-	th := a.threads[a.active]
+	th := a.workspace.threads[a.workspace.active]
 	if th == nil || (th.ledger == nil && th.handoff == nil) {
 		return
 	}
@@ -28,7 +28,7 @@ func (a *App) ledgerBar(t theme.Tokens) {
 			Key("ledger-bar")
 		header.Children(func() {
 			ui.Row().Style(style.Width(style.Fill), style.Height(30), style.Align(style.Center), style.Gap(8)).Children(func() {
-				if a.ledgerOpen {
+				if a.workspace.ledgerOpen {
 					ui.Icon(icons.ChevronDown).Style(style.Width(12), style.Height(12)).Style(style.TextColor(t.Ink3))
 				} else {
 					ui.Icon(icons.ChevronRight).Style(style.Width(12), style.Height(12)).Style(style.TextColor(t.Ink3))
@@ -42,10 +42,10 @@ func (a *App) ledgerBar(t theme.Tokens) {
 			})
 		})
 		header.OnClick(func() {
-			a.ledgerOpen = !a.ledgerOpen
+			a.workspace.ledgerOpen = !a.workspace.ledgerOpen
 			a.invalidate()
 		})
-		if a.ledgerOpen {
+		if a.workspace.ledgerOpen {
 			a.ledgerPanel(t, th)
 		} else {
 			ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(t.Line))
@@ -133,7 +133,7 @@ func (a *App) handoffBlock(t theme.Tokens, handoff *protocol.Handoff) {
 		Key("handoff-toggle")
 	header.Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
-			if a.handoffOpen {
+			if a.workspace.handoffOpen {
 				ui.Icon(icons.ChevronDown).Style(style.Width(12), style.Height(12)).Style(style.TextColor(t.Ink3))
 			} else {
 				ui.Icon(icons.ChevronRight).Style(style.Width(12), style.Height(12)).Style(style.TextColor(t.Ink3))
@@ -142,10 +142,10 @@ func (a *App) handoffBlock(t theme.Tokens, handoff *protocol.Handoff) {
 		})
 	})
 	header.OnClick(func() {
-		a.handoffOpen = !a.handoffOpen
+		a.workspace.handoffOpen = !a.workspace.handoffOpen
 		a.invalidate()
 	})
-	if a.handoffOpen {
+	if a.workspace.handoffOpen {
 		ui.Column().Style(style.Width(style.Fill), style.Padding(8), style.Radius(theme.RadiusControl), style.Background(t.Inset), style.BorderWidth(1), style.BorderColor(t.LineSoft)).Children(func() {
 			ui.Text(handoff.Text).Style(style.FontSize(theme.TextSmall), style.TextColor(t.Ink2), style.MaxLines(10))
 		})
@@ -153,44 +153,44 @@ func (a *App) handoffBlock(t theme.Tokens, handoff *protocol.Handoff) {
 }
 
 func (a *App) resetRow(t theme.Tokens) {
-	if !a.resetOpen {
+	if !a.workspace.resetOpen {
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
 			a.cardButton(t, i18n.T("ledgerReset"), false, "", func() {
-				a.resetOpen = true
-				a.resetNote = ""
+				a.workspace.resetOpen = true
+				a.workspace.resetNote = ""
 				a.invalidate()
 			})
 		})
 		return
 	}
 	ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
-		input := ui.TextInput(a.bindStr(&a.resetNote)).Placeholder(i18n.T("handoffPlaceholder"))
+		input := ui.TextInput(a.bindStr(&a.workspace.resetNote)).Placeholder(i18n.T("handoffPlaceholder"))
 		input.Style(style.Grow(1), style.Height(30), style.FontSize(theme.TextBody), style.Padding(0, 8), style.Radius(theme.RadiusControl), style.Background(t.Field), style.BorderWidth(1), style.BorderColor(t.LineSoft))
 		input.OnSubmit(a.performReset)
-		key := "reset:" + itoa(a.active)
+		key := "reset:" + itoa(a.workspace.active)
 		a.cardButton(t, i18n.T("ledgerResetConfirm"), true, key, a.performReset)
 		a.cardButton(t, i18n.T("ledgerCancel"), false, "", func() {
-			a.resetOpen = false
-			a.resetNote = ""
+			a.workspace.resetOpen = false
+			a.workspace.resetNote = ""
 			a.invalidate()
 		})
 	})
 }
 
 func (a *App) performReset() {
-	if a.active == 0 || a.api == nil {
+	if a.workspace.active == 0 || a.api == nil {
 		return
 	}
-	key := "reset:" + itoa(a.active)
-	if a.busy[key] {
+	key := "reset:" + itoa(a.workspace.active)
+	if a.composer.busy[key] {
 		return
 	}
-	convID := a.active
-	note := strings.TrimSpace(a.resetNote)
-	a.busy[key] = true
+	convID := a.workspace.active
+	note := strings.TrimSpace(a.workspace.resetNote)
+	a.composer.busy[key] = true
 	a.invalidate()
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, 15*time.Second)
 		defer cancel()
 		err := a.api.Reset(ctx, convID, note)
 		a.post(resetEvent{key: key, convID: convID, err: err})
@@ -204,18 +204,18 @@ type resetEvent struct {
 }
 
 func (e resetEvent) apply(a *App) {
-	delete(a.busy, e.key)
+	delete(a.composer.busy, e.key)
 	if e.err != nil {
-		a.notice = i18n.T("ledgerResetFailed") + " · " + e.err.Error()
-		a.noticeOK = false
+		a.composer.notice = i18n.T("ledgerResetFailed") + " · " + e.err.Error()
+		a.composer.noticeOK = false
 		a.invalidate()
 		return
 	}
-	a.resetOpen = false
-	a.resetNote = ""
-	a.notice = i18n.T("ledgerResetDone")
-	a.noticeOK = true
-	if e.convID == a.active {
+	a.workspace.resetOpen = false
+	a.workspace.resetNote = ""
+	a.composer.notice = i18n.T("ledgerResetDone")
+	a.composer.noticeOK = true
+	if e.convID == a.workspace.active {
 		a.loadThread(e.convID)
 	}
 	a.invalidate()

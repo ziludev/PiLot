@@ -28,8 +28,8 @@ func fixtureApp(t *testing.T, pending bool) *App {
 	t.Helper()
 	a := newApp(Config{})
 	now := time.Now()
-	a.now = now
-	a.online = true
+	a.workspace.now = now
+	a.sync.online = true
 
 	// Two chats spoke today and are drawn open; the rest are filed under what
 	// they are, folded, one heading each.
@@ -41,15 +41,15 @@ func fixtureApp(t *testing.T, pending bool) *App {
 		{SurfaceID: "oc_6", ConversationID: 6, Kind: "feishu", ChatType: "p2p", Title: "alex"},
 		{SurfaceID: "client:9", ConversationID: 9, Kind: "other", Title: "Sandbox scratch", ProjectID: "workspace"},
 	})
-	a.vm.tails[11] = now.Add(-3 * time.Minute)
-	a.vm.tails[12] = now.Add(-2 * time.Hour)
-	a.vm.tails[8] = now.Add(-3 * 24 * time.Hour)
-	a.vm.tails[7] = now.Add(-4 * 24 * time.Hour)
-	a.vm.tails[6] = now.Add(-5 * 24 * time.Hour)
-	a.vm.tails[9] = now.Add(-26 * time.Hour)
-	a.vm.unread[12] = true
+	a.workspace.vm.tails[11] = now.Add(-3 * time.Minute)
+	a.workspace.vm.tails[12] = now.Add(-2 * time.Hour)
+	a.workspace.vm.tails[8] = now.Add(-3 * 24 * time.Hour)
+	a.workspace.vm.tails[7] = now.Add(-4 * 24 * time.Hour)
+	a.workspace.vm.tails[6] = now.Add(-5 * 24 * time.Hour)
+	a.workspace.vm.tails[9] = now.Add(-26 * time.Hour)
+	a.workspace.vm.unread[12] = true
 
-	a.tasks = []protocol.Task{
+	a.workspace.tasks = []protocol.Task{
 		{ID: 1084, Title: "Follow up on the review thread", State: "working", Until: now.Add(20 * time.Minute).UnixMilli(), Spend: &protocol.TaskSpend{Cost: 0.031, Tokens: 12043}},
 		{ID: 1091, Title: "Wait for the nightly build", State: "waiting", Until: now.Add(4 * time.Hour).UnixMilli()},
 		{ID: 1102, Title: "Digest the deploy notes", State: "sleeping", Until: now.Add(26 * time.Hour).UnixMilli()},
@@ -74,12 +74,12 @@ func fixtureApp(t *testing.T, pending bool) *App {
 		th.rev[entry.ID] = fingerprint(entry)
 	}
 	th.version++
-	a.active = 11
-	a.vm.unread[11] = false
-	a.focusComposer = false
+	a.workspace.active = 11
+	a.workspace.vm.unread[11] = false
+	a.composer.focusComposer = false
 
 	if pending {
-		a.pending = []protocol.PendingApproval{{
+		a.workspace.pending = []protocol.PendingApproval{{
 			CallID:  "call-7",
 			Tool:    "bash",
 			Summary: "rm -rf ./build && go build ./...",
@@ -105,15 +105,15 @@ func TestSnapshotWindow(t *testing.T) {
 	} {
 		a := fixtureApp(t, c.pending)
 		if c.pending {
-			a.tasks[0].State = "working"
+			a.workspace.tasks[0].State = "working"
 		} else {
 			// The composer's own layers: a draft, a queued message, an attachment.
-			a.draft = "and what about sunsets on Mars?"
-			a.thread(a.active).inbox = []protocol.InboxItem{
+			a.composer.draft = "and what about sunsets on Mars?"
+			a.thread(a.workspace.active).inbox = []protocol.InboxItem{
 				{ID: 1, Mode: "followUp", Content: []byte(`"and what about sunsets on Mars?"`)},
 				{ID: 2, Mode: "steer", Content: []byte(`"check the build too"`)},
 			}
-			a.draftImage = []imageRef{{mime: "image/png", data: thumbnailPNG(t)}}
+			a.composer.draftImage = []imageRef{{mime: "image/png", data: thumbnailPNG(t)}}
 		}
 		tt := ui.NewTester(a.View, 1180, 820)
 		tt.SetDark(c.dark)
@@ -251,9 +251,9 @@ func TestSnapshotLoading(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
 	now := time.Now()
-	a.tasks = append(a.tasks, protocol.Task{ID: 9002, State: "working", StartedAt: now.Add(-14 * time.Second).UnixMilli()})
+	a.workspace.tasks = append(a.workspace.tasks, protocol.Task{ID: 9002, State: "working", StartedAt: now.Add(-14 * time.Second).UnixMilli()})
 	a.thread(11).live.Run = json.RawMessage(`{"taskId":9002}`)
-	a.draft = ""
+	a.composer.draft = ""
 
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
@@ -272,8 +272,8 @@ func TestSnapshotRunning(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
 	now := time.Now()
-	a.queued = map[int]int{9: 2, 11: 2}
-	a.tasks = append(a.tasks, protocol.Task{ID: 9001, State: "working", StartedAt: now.Add(-92 * time.Second).UnixMilli()})
+	a.sync.queued = map[int]int{9: 2, 11: 2}
+	a.workspace.tasks = append(a.workspace.tasks, protocol.Task{ID: 9001, State: "working", StartedAt: now.Add(-92 * time.Second).UnixMilli()})
 	a.thread(11).live.Run = json.RawMessage(`{"taskId":9001}`)
 	a.thread(11).live.Generation = json.RawMessage(`{"message":{"content":[{"type":"text","text":"Reading the build config first, then I will run the tests."}]}}`)
 	a.thread(11).live.Tools = []json.RawMessage{json.RawMessage(`{"callId":"c1","name":"bash","status":"running"}`)}
@@ -281,10 +281,10 @@ func TestSnapshotRunning(t *testing.T) {
 		{ID: 1, Mode: "followUp", Content: []byte(`"and what about sunsets on Mars?"`)},
 		{ID: 2, Mode: "steer", Content: []byte(`"check the build too"`)},
 	}
-	a.draft = ""
-	a.inspectorOpen = true
-	a.inspectorTab = inspectorRun
-	a.activeTools = []protocol.ActiveTool{{CallID: "c1", Tool: "bash", ElapsedMs: 6000, LastLine: "go test ./..."}}
+	a.composer.draft = ""
+	a.panels.inspectorOpen = true
+	a.panels.inspectorTab = inspectorRun
+	a.workspace.activeTools = []protocol.ActiveTool{{CallID: "c1", Tool: "bash", ElapsedMs: 6000, LastLine: "go test ./..."}}
 
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
@@ -318,9 +318,9 @@ func TestSnapshotRailSearch(t *testing.T) {
 	})
 	a.setSurfaces(surfaces)
 
-	a.filter = "sky"
-	a.search.query = lowerTrim(a.filter)
-	a.search.hits = []protocol.SearchHit{
+	a.workspace.filter = "sky"
+	a.panels.search.query = lowerTrim(a.workspace.filter)
+	a.panels.search.hits = []protocol.SearchHit{
 		{ConversationID: 11, EntryID: 44, Snippet: "deploy at six"},
 	}
 
@@ -356,7 +356,7 @@ func TestSnapshotToolOutput(t *testing.T) {
 		`[{"role":"assistant","content":[{"type":"toolCall","name":"bash","arguments":{"command":"npx vitest run src/queue.test.ts"}}],"timestamp":__ts}]`))
 	for _, row := range a.threadRows(11) {
 		if row.kind == rowSteps {
-			a.vm.folds[row.id] = true
+			a.workspace.vm.folds[row.id] = true
 		}
 	}
 
@@ -389,8 +389,8 @@ func TestSnapshotModelPanel(t *testing.T) {
 	a.setModelRef(&protocol.ModelRef{Provider: "anthropic", ModelID: "claude-sonnet-4.5"})
 	a.setThinking("high")
 	a.openModal(modalModelPick)
-	a.pick.fetched = true
-	a.pick.catalog = []protocol.ModelEntry{
+	a.panels.pick.fetched = true
+	a.panels.pick.catalog = []protocol.ModelEntry{
 		{Provider: "anthropic", ProviderName: "Anthropic", ID: "claude-sonnet-4.5", Name: "Claude Sonnet 4.5",
 			ContextWindow: 200000, Cost: protocol.ModelCost{Input: 3, Output: 15}, ThinkingLevels: []string{"off", "low", "high"}},
 		{Provider: "anthropic", ProviderName: "Anthropic", ID: "claude-haiku-4.5", Name: "Claude Haiku 4.5",
@@ -427,8 +427,8 @@ func TestSnapshotModelPanelWide(t *testing.T) {
 	a.setModelRef(&protocol.ModelRef{Provider: "magpie", ModelID: "glm-5.3"})
 	a.setThinking("high")
 	a.openModal(modalModelPick)
-	a.pick.fetched = true
-	a.pick.catalog = []protocol.ModelEntry{
+	a.panels.pick.fetched = true
+	a.panels.pick.catalog = []protocol.ModelEntry{
 		mk("deepseek-v4.1-flash", "DeepSeek-V4.1-Flash", 1048000, 0.15, 0.42),
 		mk("cheap", "难题给强模型，简单的给便宜模型", 1040000, 0.15, 0.42),
 		mk("deepseek-v4-pro", "DeepSeek V4 Pro", 1048000, 0, 0),
@@ -452,7 +452,7 @@ func TestSnapshotPalette(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
 	a.openPalette()
-	a.palette.query = "deploy"
+	a.panels.palette.query = "deploy"
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
 	if !tt.HasText("↑↓ 选择 · ⏎ 打开 · esc 关闭") {
@@ -466,7 +466,7 @@ func TestSnapshotPalette(t *testing.T) {
 func TestSnapshotUsage(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
-	today := startOfDay(a.now)
+	today := startOfDay(a.workspace.now)
 	var days []api.UsageDay
 	for back := 20; back >= 0; back-- {
 		day := today.AddDate(0, 0, -back)
@@ -501,22 +501,22 @@ func TestSnapshotUsage(t *testing.T) {
 func TestSnapshotTasks(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
-	now := a.now
-	a.workspace = wsTasks
-	a.tasks = []protocol.Task{
+	now := a.workspace.now
+	a.workspace.workspace = wsTasks
+	a.workspace.tasks = []protocol.Task{
 		{ID: 84338, Kind: "app.routine", Title: "从过去 24 小时的真实痕迹里找出流程哪里不对", State: "waiting", Until: now.Add(4 * time.Hour).UnixMilli()},
 		{ID: 100316, Kind: "pi.generation", ConversationID: 11, State: "working", Until: now.Add(20 * time.Minute).UnixMilli(), Spend: &protocol.TaskSpend{Cost: 0.031, Tokens: 12043}},
-		{ID: 100324, Kind: "app.usage-sampler", State: "sleeping", Until: now.Add(26 * time.Hour).UnixMilli()},
+		{ID: 100324, Kind: "app.panels.usage-sampler", State: "sleeping", Until: now.Add(26 * time.Hour).UnixMilli()},
 	}
 	flow := flowFixture(now)
 	flow.TaskID = 100316
 	flow.ConversationID = 11
 	flow.Title = "Ship the live flow"
-	a.missionTaskID = 100316
-	a.missionTab = missionTabFlow
-	a.flow.taskID = 100316
-	a.flow.flow = flow
-	a.flow.conv = 11
+	a.workspace.missionTaskID = 100316
+	a.workspace.missionTab = missionTabFlow
+	a.panels.flow.taskID = 100316
+	a.panels.flow.flow = flow
+	a.panels.flow.conv = 11
 
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
@@ -574,14 +574,14 @@ func TestSnapshotCodeBlock(t *testing.T) {
 func TestSnapshotTasksNarrowRail(t *testing.T) {
 	i18n.Set(i18n.EN)
 	a := fixtureApp(t, false)
-	now := a.now
-	a.workspace = wsTasks
-	a.railW = railMin
-	a.taskFilter = "sleeping"
-	a.tasks = []protocol.Task{
+	now := a.workspace.now
+	a.workspace.workspace = wsTasks
+	a.ui.railW = railMin
+	a.workspace.taskFilter = "sleeping"
+	a.workspace.tasks = []protocol.Task{
 		{ID: 1, Kind: "pi.generation", ConversationID: 11, State: "working", Until: now.Add(20 * time.Minute).UnixMilli()},
 		{ID: 2, Kind: "app.routine", Title: "waiting on a human", State: "waiting"},
-		{ID: 3, Kind: "app.usage-sampler", State: "sleeping", Until: now.Add(26 * time.Hour).UnixMilli()},
+		{ID: 3, Kind: "app.panels.usage-sampler", State: "sleeping", Until: now.Add(26 * time.Hour).UnixMilli()},
 	}
 
 	tt := ui.NewTester(a.View, 900, 560)

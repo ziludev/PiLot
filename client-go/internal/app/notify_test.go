@@ -163,7 +163,7 @@ func TestSnapshotRingsForAFinishedTurn(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
 	var got []alert
-	a.banner = func(al alert) { got = append(got, al) }
+	a.sync.banner = func(al alert) { got = append(got, al) }
 	state := &protocol.State{Surfaces: []protocol.Surface{
 		{SurfaceID: "oc_12", ConversationID: 12, Title: "Deploy checklist"},
 		{SurfaceID: "client:9", ConversationID: 9, Title: "Sandbox scratch"},

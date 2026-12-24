@@ -65,7 +65,7 @@ func (a *App) reconcileLoop() {
 	defer ticker.Stop()
 	for {
 		select {
-		case <-a.ctx.Done():
+		case <-a.sync.ctx.Done():
 			return
 		case <-ticker.C:
 			a.requestRefresh()
@@ -81,11 +81,11 @@ func (a *App) elapsedLoop() {
 	defer ticker.Stop()
 	for {
 		select {
-		case <-a.ctx.Done():
+		case <-a.sync.ctx.Done():
 			return
 		case <-ticker.C:
 			// Only the frame goroutine writes these flags, so these loads are race-free.
-			if a.isRunning.Load() || a.flowActive.Load() {
+			if a.sync.isRunning.Load() || a.sync.flowActive.Load() {
 				a.invalidateBackground()
 			}
 		}
@@ -94,12 +94,12 @@ func (a *App) elapsedLoop() {
 
 // requestRefresh reads the snapshot in parallel, one round at a time.
 func (a *App) requestRefresh() {
-	if !a.refreshBusy.CompareAndSwap(false, true) {
+	if !a.sync.refreshBusy.CompareAndSwap(false, true) {
 		return
 	}
 	go func() {
-		defer a.refreshBusy.Store(false)
-		ctx, cancel := context.WithTimeout(a.ctx, 8*time.Second)
+		defer a.sync.refreshBusy.Store(false)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, 8*time.Second)
 		defer cancel()
 		result := &snapshotResult{}
 		var wg sync.WaitGroup
@@ -173,7 +173,7 @@ func (a *App) tailLoop() {
 	defer ticker.Stop()
 	for {
 		select {
-		case <-a.ctx.Done():
+		case <-a.sync.ctx.Done():
 			return
 		case <-ticker.C:
 			// The prober reads the view-model, so it is asked for on the frame
@@ -186,7 +186,7 @@ func (a *App) tailLoop() {
 // probeTails reads the newest entry of every chat without a known time yet, or
 // of all of them, one request every 150ms.
 func (a *App) probeTails() {
-	if !a.tailBusy.CompareAndSwap(false, true) {
+	if !a.sync.tailBusy.CompareAndSwap(false, true) {
 		return
 	}
 	// Snapshot on the frame goroutine before starting the worker: reading these maps
@@ -199,7 +199,7 @@ func (a *App) probeTails() {
 		}
 	}
 	go func() {
-		defer a.tailBusy.Store(false)
+		defer a.sync.tailBusy.Store(false)
 		// A window that has never run holds no times at all, and the rail sorts
 		// by them: probing one chat every 150ms means a hundred chats take a
 		// quarter of a minute to settle, with rows hopping under the cursor the
@@ -211,7 +211,7 @@ func (a *App) probeTails() {
 			go func() {
 				defer wg.Done()
 				for s := range work {
-					ctx, cancel := context.WithTimeout(a.ctx, 4*time.Second)
+					ctx, cancel := context.WithTimeout(a.sync.ctx, 4*time.Second)
 					page, err := a.api.ConversationTail(ctx, s.ConversationID)
 					cancel()
 					if err == nil {
@@ -222,7 +222,7 @@ func (a *App) probeTails() {
 		}
 		for _, s := range pending {
 			select {
-			case <-a.ctx.Done():
+			case <-a.sync.ctx.Done():
 			case work <- s:
 			}
 		}
@@ -241,7 +241,7 @@ type tailMap map[int]struct{}
 func (a *App) tailTimes() tailMap {
 	out := tailMap{}
 	for _, s := range a.surfaceSnapshot() {
-		if at, ok := a.vm.tails[s.ConversationID]; ok && !at.IsZero() {
+		if at, ok := a.workspace.vm.tails[s.ConversationID]; ok && !at.IsZero() {
 			out[s.ConversationID] = struct{}{}
 		}
 	}
@@ -264,7 +264,7 @@ func (a *App) loadThread(convID int) {
 	th.pageQueued = false
 	th.pageAt = time.Now()
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, 10*time.Second)
 		defer cancel()
 		conversation, err := a.api.Conversation(ctx, convID)
 		result := &pageResult{convID: convID, err: err}
@@ -308,7 +308,7 @@ func (a *App) refreshThread(convID int) {
 			th.pageTimer = true
 			go func() {
 				select {
-				case <-a.ctx.Done():
+				case <-a.sync.ctx.Done():
 					return
 				case <-time.After(wait):
 				}
@@ -322,17 +322,17 @@ func (a *App) refreshThread(convID int) {
 
 // watch keeps the active chat live until it is replaced or the app closes.
 func (a *App) watch(convID int) {
-	if a.watchCancel != nil {
-		a.watchCancel()
-		a.watchCancel = nil
+	if a.sync.watchCancel != nil {
+		a.sync.watchCancel()
+		a.sync.watchCancel = nil
 	}
-	a.watchConv = convID
-	a.wsLive = false
+	a.sync.watchConv = convID
+	a.sync.wsLive = false
 	if convID == 0 {
 		return
 	}
-	ctx, cancel := context.WithCancel(a.ctx)
-	a.watchCancel = cancel
+	ctx, cancel := context.WithCancel(a.sync.ctx)
+	a.sync.watchCancel = cancel
 	frames := a.api.WatchStatus(ctx, convID, func() { a.post(watchDownEvent{convID: convID}) })
 	go func() {
 		for frame := range frames {
@@ -346,51 +346,51 @@ func (a *App) watch(convID int) {
 
 func (a *App) applySnapshot(result *snapshotResult) {
 	if result.ok {
-		a.online = true
+		a.sync.online = true
 		a.setSurfaces(result.state.Surfaces)
-		a.stamp++
+		a.sync.stamp++
 	} else {
-		a.online = false
+		a.sync.online = false
 	}
 	if result.tasksOK {
-		a.tasks = result.tasks
-		a.stamp++
-		if a.workspace == wsTasks {
+		a.workspace.tasks = result.tasks
+		a.sync.stamp++
+		if a.workspace.workspace == wsTasks {
 			a.ensureMissionSelection()
 		}
 	}
 	if result.pendingOK {
-		a.pending = result.pending
-		a.stamp++
+		a.workspace.pending = result.pending
+		a.sync.stamp++
 	}
 	if result.toolsOK {
-		a.activeTools = result.activeTools
-		a.stamp++
+		a.workspace.activeTools = result.activeTools
+		a.sync.stamp++
 	}
 	if result.outboxOK {
-		a.outbox = result.outbox
-		if a.outbox == nil || len(a.outbox.Dead) == 0 {
-			a.outboxOpen = false
+		a.sync.outbox = result.outbox
+		if a.sync.outbox == nil || len(a.sync.outbox.Dead) == 0 {
+			a.sync.outboxOpen = false
 		}
-		a.stamp++
+		a.sync.stamp++
 	}
 	if result.queued != nil {
-		a.queued = result.queued
-		a.stamp++
+		a.sync.queued = result.queued
+		a.sync.stamp++
 	}
 	if result.running != nil {
-		a.runningConvs = result.running
-		a.stamp++
+		a.sync.runningConvs = result.running
+		a.sync.stamp++
 	}
 
 	// Banners read the whole snapshot, so they come after every part of it is
 	// in: a chat whose turn ended is only knowable against both the task list
 	// and the surfaces that name it.
-	for _, al := range a.notes.observe(a.surfaceSnapshot(), a.tasks, a.pending, a.watchingChat) {
-		if !a.delivery.spend(al, a.delivery.at()) {
+	for _, al := range a.sync.notes.observe(a.surfaceSnapshot(), a.workspace.tasks, a.workspace.pending, a.watchingChat) {
+		if !a.sync.delivery.spend(al, a.sync.delivery.at()) {
 			continue
 		}
-		a.banner(al)
+		a.sync.banner(al)
 	}
 
 	if result.ok {
@@ -398,15 +398,15 @@ func (a *App) applySnapshot(result *snapshotResult) {
 		// a minute for its times.
 		a.probeTails()
 	}
-	if a.active == 0 && a.online {
+	if a.workspace.active == 0 && a.sync.online {
 		if surfaces := a.surfaceSnapshot(); len(surfaces) > 0 {
 			a.selectConversation(surfaces[0].ConversationID)
 		}
 	}
-	if a.active != 0 && !a.wsLive {
+	if a.workspace.active != 0 && !a.sync.wsLive {
 		// The socket is not carrying this chat, so the five-second tick is the
 		// only source of new entries and it reloads the page.
-		a.loadThread(a.active)
+		a.loadThread(a.workspace.active)
 	}
 }
 
@@ -417,7 +417,7 @@ func (a *App) applyPage(result *pageResult) {
 		th.pageQueued = false
 		a.loadThread(result.convID)
 	}
-	if result.convID != a.active {
+	if result.convID != a.workspace.active {
 		return
 	}
 	if result.err != nil {
@@ -439,13 +439,13 @@ func (a *App) applyPage(result *pageResult) {
 	// A one-time page's value belongs to that page only: keep it in memory and
 	// drop it as soon as the page is gone or replaced.
 	if len(th.pendingPages) > 0 {
-		if th.pendingPages[0].Token != a.secretToken {
-			a.secretInput = ""
-			a.secretToken = th.pendingPages[0].Token
+		if th.pendingPages[0].Token != a.composer.secretToken {
+			a.composer.secretInput = ""
+			a.composer.secretToken = th.pendingPages[0].Token
 		}
-	} else if a.secretToken != "" {
-		a.secretInput = ""
-		a.secretToken = ""
+	} else if a.composer.secretToken != "" {
+		a.composer.secretInput = ""
+		a.composer.secretToken = ""
 	}
 	// Merge rather than replace: a reload after reconnect must not drop older pages
 	// the reader already loaded.
@@ -468,12 +468,12 @@ func (a *App) applyPage(result *pageResult) {
 // replaces the list: the bridge's window is shorter than the page, so a
 // wholesale swap would walk the transcript back.
 func (a *App) applyFrame(result *frameResult) {
-	if result.convID != a.active {
+	if result.convID != a.workspace.active {
 		return
 	}
-	wasLive := a.wsLive
+	wasLive := a.sync.wsLive
 	th := a.thread(result.convID)
-	a.wsLive = true
+	a.sync.wsLive = true
 	if !wasLive {
 		// Reconnected: the socket window only carries the tail; reload the page to fill
 		// entries missed while the socket was down.
@@ -518,16 +518,16 @@ func (a *App) applyTail(result *tailResult) {
 	if result.at.IsZero() {
 		return
 	}
-	prev := a.vm.tails[result.convID]
-	if !prev.IsZero() && result.at.After(prev) && result.convID != a.active {
+	prev := a.workspace.vm.tails[result.convID]
+	if !prev.IsZero() && result.at.After(prev) && result.convID != a.workspace.active {
 		// Activity grew in a chat the user is not looking at. The probe is the
 		// only witness, so this flag is a heuristic and does not survive a
 		// restart — P0 takes that.
-		a.vm.unread[result.convID] = true
+		a.workspace.vm.unread[result.convID] = true
 	}
 	if prev.IsZero() || result.at.After(prev) {
-		a.vm.tails[result.convID] = result.at
-		a.stamp++
+		a.workspace.vm.tails[result.convID] = result.at
+		a.sync.stamp++
 	}
 }
 
@@ -588,7 +588,7 @@ func (a *App) loadOlder(convID int) {
 // reader is still at the bottom. It draws nothing and waits for nobody; its
 // only job is that walking up does not pause.
 func (a *App) prefetchOlder(convID int) {
-	th := a.threads[convID]
+	th := a.workspace.threads[convID]
 	if th == nil || th.prefetched >= prefetchPages || !th.hasMore || th.loadingOlder {
 		return
 	}
@@ -597,7 +597,7 @@ func (a *App) prefetchOlder(convID int) {
 }
 
 func (a *App) readOlder(convID int, prefetch bool) {
-	th := a.threads[convID]
+	th := a.workspace.threads[convID]
 	if th == nil || !th.hasMore || th.loadingOlder || len(th.entries) == 0 {
 		return
 	}
@@ -613,7 +613,7 @@ func (a *App) readOlder(convID int, prefetch bool) {
 		a.invalidate()
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, 20*time.Second)
 		defer cancel()
 		page, err := a.api.ConversationBefore(ctx, convID, oldest)
 		result := &olderResult{convID: convID, err: err, prefetch: prefetch}
@@ -632,7 +632,7 @@ func (a *App) applyOlder(result *olderResult) {
 	if result == nil {
 		return
 	}
-	th := a.threads[result.convID]
+	th := a.workspace.threads[result.convID]
 	if th == nil {
 		return
 	}
@@ -642,8 +642,8 @@ func (a *App) applyOlder(result *olderResult) {
 		// A prefetch that fails is not news: the reader has not asked for that
 		// page yet, and walking up will try again.
 		if !result.prefetch {
-			a.notice = i18n.T("loadOlderFailed") + " · " + result.err.Error()
-			a.noticeOK = false
+			a.composer.notice = i18n.T("loadOlderFailed") + " · " + result.err.Error()
+			a.composer.noticeOK = false
 		}
 		a.invalidate()
 		return

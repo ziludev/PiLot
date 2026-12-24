@@ -63,10 +63,10 @@ func unmarshalParts(raw []json.RawMessage) ([]textPart, error) {
 
 // inboxItems is the queue in front of the chat on screen.
 func (a *App) inboxItems() []protocol.InboxItem {
-	if a.active == 0 {
+	if a.workspace.active == 0 {
 		return nil
 	}
-	if thread, ok := a.threads[a.active]; ok {
+	if thread, ok := a.workspace.threads[a.workspace.active]; ok {
 		return thread.inbox
 	}
 	return nil

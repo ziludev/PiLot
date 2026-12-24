@@ -44,14 +44,14 @@ const (
 // a leftover query would hide the verb the reader came for.
 func (a *App) openPalette() {
 	a.openModal(modalPalette)
-	a.palette.mode = paletteCommands
-	a.palette.query = ""
-	a.palette.index = 0
+	a.panels.palette.mode = paletteCommands
+	a.panels.palette.query = ""
+	a.panels.palette.index = 0
 	a.invalidate()
 }
 
 func (a *App) closePalette() {
-	if !(a.modal == modalPalette) {
+	if !(a.panels.modal == modalPalette) {
 		return
 	}
 	a.closeModal(modalPalette)
@@ -79,7 +79,7 @@ type paletteRow struct {
 // they answer the query. With no query the verbs keep their order and the most
 // recent chats follow, which is what an empty palette should be.
 func (a *App) paletteRows() []paletteRow {
-	query := strings.TrimSpace(a.palette.query)
+	query := strings.TrimSpace(a.panels.palette.query)
 	rows := make([]paletteRow, 0, 24)
 	add := func(row paletteRow) {
 		score, ok := paletteMatch(query, strings.TrimSpace(row.label+" "+row.alias+" "+row.detail))
@@ -180,14 +180,14 @@ func paletteMatch(query, text string) (int, bool) {
 // each draw rather than stored, and the field keeps the focus while it is open.
 func (a *App) paletteDialog(t theme.Tokens) {
 	rows := a.paletteRows()
-	if !(a.modal == modalPalette) {
+	if !(a.panels.modal == modalPalette) {
 		return
 	}
-	if a.palette.index >= len(rows) {
-		a.palette.index = len(rows) - 1
+	if a.panels.palette.index >= len(rows) {
+		a.panels.palette.index = len(rows) - 1
 	}
-	if a.palette.index < 0 {
-		a.palette.index = 0
+	if a.panels.palette.index < 0 {
+		a.panels.palette.index = 0
 	}
 
 	// run closes the palette first: the verb may open another dialog, and the
@@ -204,7 +204,7 @@ func (a *App) paletteDialog(t theme.Tokens) {
 		if len(rows) == 0 {
 			return
 		}
-		a.palette.index = (a.palette.index + delta + len(rows)) % len(rows)
+		a.panels.palette.index = (a.panels.palette.index + delta + len(rows)) % len(rows)
 		a.invalidate()
 	}
 
@@ -216,7 +216,7 @@ func (a *App) paletteDialog(t theme.Tokens) {
 				// with the icon that says what the box does.
 				ui.Row().Style(style.Width(style.Fill), style.Height(36), style.Radius(theme.RadiusControl), style.Padding(0, 12), style.Gap(8), style.Background(t.Field), style.BorderWidth(1), style.BorderColor(t.LineSoft), style.Align(style.Center)).Children(func() {
 					ui.Icon(icons.Search).Style(style.Width(13), style.Height(13)).Style(style.TextColor(t.Ink3))
-					field := ui.TextInput(a.bindStr(&a.palette.query)).
+					field := ui.TextInput(a.bindStr(&a.panels.palette.query)).
 						Placeholder(placeholder)
 					field.Style(style.Height(24), style.Grow(1), style.FontSize(theme.TextBody), style.TextColor(t.Ink))
 					field.AutoFocus()
@@ -229,7 +229,7 @@ func (a *App) paletteDialog(t theme.Tokens) {
 							step(-1)
 							return true
 						case ui.KeyEnter:
-							run(a.palette.index)
+							run(a.panels.palette.index)
 							return true
 						case ui.KeyEscape:
 							a.closePalette()
@@ -246,7 +246,7 @@ func (a *App) paletteDialog(t theme.Tokens) {
 					return
 				}
 				for i, row := range rows {
-					chosen := i == a.palette.index
+					chosen := i == a.panels.palette.index
 					rowKey := row.slug
 					if rowKey == "" {
 						rowKey = row.label

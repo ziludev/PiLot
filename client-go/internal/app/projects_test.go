@@ -82,7 +82,7 @@ func projectsFixture(t *testing.T) (*App, *projectBridge) {
 	a.api = api.New(server.URL, "")
 	a.openModal(modalProjects)
 	a.loadProjects()
-	settle(t, a, func() bool { return a.projects.loaded })
+	settle(t, a, func() bool { return a.panels.projects.loaded })
 	return a, bridge
 }
 
@@ -96,7 +96,7 @@ func settle(t *testing.T, a *App, cond func() bool) {
 			return
 		}
 		select {
-		case ev := <-a.inbox:
+		case ev := <-a.sync.inbox:
 			switch ev.(type) {
 			case projectsEvent, projectAddEvent, projectRemoveEvent:
 				ev.apply(a)
@@ -132,17 +132,17 @@ func TestAddingAPathKeepsTheRefusal(t *testing.T) {
 	bridge.addCode = http.StatusBadRequest
 	bridge.add = `{"status":"not-a-repo","path":"/Users/alex/nope"}`
 	bridge.mu.Unlock()
-	a.projects.path = "/Users/alex/nope"
+	a.panels.projects.path = "/Users/alex/nope"
 	a.addProject()
-	settle(t, a, func() bool { return !a.projects.adding && a.projects.result != "" })
+	settle(t, a, func() bool { return !a.panels.projects.adding && a.panels.projects.result != "" })
 
-	if !a.projects.bad {
-		t.Fatalf("a refusal came back as success: %q", a.projects.result)
+	if !a.panels.projects.bad {
+		t.Fatalf("a refusal came back as success: %q", a.panels.projects.result)
 	}
-	if !strings.Contains(a.projects.result, "/Users/alex/nope") {
-		t.Fatalf("the refusal does not say which path: %q", a.projects.result)
+	if !strings.Contains(a.panels.projects.result, "/Users/alex/nope") {
+		t.Fatalf("the refusal does not say which path: %q", a.panels.projects.result)
 	}
-	if a.projects.path != "/Users/alex/nope" {
+	if a.panels.projects.path != "/Users/alex/nope" {
 		t.Fatal("the refused path was cleared from the field; it has to stay so it can be fixed")
 	}
 	if _, body := bridge.asked(); !strings.Contains(body, "/Users/alex/nope") {
@@ -158,18 +158,18 @@ func TestAddedProjectClearsTheFieldAndReloads(t *testing.T) {
 	bridge.add = `{"status":"added","project":{"id":"p2","name":"flicker","path":"/Users/alex/code/flicker"}}`
 	bridge.list = `{"projects":[{"id":"p2","name":"flicker","path":"/Users/alex/code/flicker"}]}`
 	bridge.mu.Unlock()
-	a.projects.path = "/Users/alex/code/flicker"
+	a.panels.projects.path = "/Users/alex/code/flicker"
 	a.addProject()
-	settle(t, a, func() bool { return !a.projects.adding && len(a.projects.items) == 1 })
+	settle(t, a, func() bool { return !a.panels.projects.adding && len(a.panels.projects.items) == 1 })
 
-	if a.projects.bad {
-		t.Fatalf("adding was reported as a failure: %q", a.projects.result)
+	if a.panels.projects.bad {
+		t.Fatalf("adding was reported as a failure: %q", a.panels.projects.result)
 	}
-	if a.projects.path != "" {
-		t.Fatalf("the field still holds %q", a.projects.path)
+	if a.panels.projects.path != "" {
+		t.Fatalf("the field still holds %q", a.panels.projects.path)
 	}
-	if a.projects.items[0].Name != "flicker" {
-		t.Fatalf("the list was not re-read: %+v", a.projects.items)
+	if a.panels.projects.items[0].Name != "flicker" {
+		t.Fatalf("the list was not re-read: %+v", a.panels.projects.items)
 	}
 }
 
@@ -181,14 +181,14 @@ func TestForgettingSaysWhereTheChatsWent(t *testing.T) {
 	bridge.remove = `{"status":"removed","movedChats":2}`
 	bridge.mu.Unlock()
 	a.removeProject(protocol.Project{ID: "p1", Name: "dora-service"})
-	settle(t, a, func() bool { return a.projects.result != "" })
+	settle(t, a, func() bool { return a.panels.projects.result != "" })
 
-	if a.projects.bad {
-		t.Fatalf("removing was reported as a failure: %q", a.projects.result)
+	if a.panels.projects.bad {
+		t.Fatalf("removing was reported as a failure: %q", a.panels.projects.result)
 	}
 	for _, want := range []string{"dora-service", "2"} {
-		if !strings.Contains(a.projects.result, want) {
-			t.Errorf("%q does not mention %q", a.projects.result, want)
+		if !strings.Contains(a.panels.projects.result, want) {
+			t.Errorf("%q does not mention %q", a.panels.projects.result, want)
 		}
 	}
 }
@@ -231,7 +231,7 @@ func TestClickingAProjectOpensAChatThere(t *testing.T) {
 			if sent.ProjectID != "p1" {
 				t.Fatalf("the chat was started in project %q", sent.ProjectID)
 			}
-			if a.modal == modalProjects {
+			if a.panels.modal == modalProjects {
 				t.Fatal("the projects modal stayed open over the new chat")
 			}
 			return

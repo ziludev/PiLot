@@ -21,22 +21,22 @@ const (
 // ensureMissionSelection picks a task when Mission Control opens or reloads:
 // something running first, then waiting, then the first task in the list.
 func (a *App) ensureMissionSelection() {
-	if len(a.tasks) == 0 {
-		a.missionTaskID = 0
+	if len(a.workspace.tasks) == 0 {
+		a.workspace.missionTaskID = 0
 		a.stopFlowPolling()
 		return
 	}
-	if a.missionTaskID != 0 {
-		for _, task := range a.tasks {
-			if task.ID == a.missionTaskID {
+	if a.workspace.missionTaskID != 0 {
+		for _, task := range a.workspace.tasks {
+			if task.ID == a.workspace.missionTaskID {
 				return
 			}
 		}
 	}
-	pick := a.tasks[0].ID
+	pick := a.workspace.tasks[0].ID
 	for _, want := range []string{"working", "running", "queued", "waiting", "pending"} {
 		found := false
-		for _, task := range a.tasks {
+		for _, task := range a.workspace.tasks {
 			if task.State == want {
 				pick = task.ID
 				found = true
@@ -47,7 +47,7 @@ func (a *App) ensureMissionSelection() {
 			break
 		}
 	}
-	a.missionTaskID = pick
+	a.workspace.missionTaskID = pick
 	a.selectMissionTask(pick)
 }
 
@@ -57,26 +57,26 @@ func (a *App) selectMissionTask(id int) {
 	if id == 0 {
 		return
 	}
-	if a.missionTaskID == id && a.flow.taskID == id && a.flow.flow != nil {
+	if a.workspace.missionTaskID == id && a.panels.flow.taskID == id && a.panels.flow.flow != nil {
 		return
 	}
-	a.missionTaskID = id
+	a.workspace.missionTaskID = id
 	a.stopFlowPolling()
-	a.flow.seq++
-	a.flow.conv = 0
-	a.flow.taskID = id
-	a.flow.flow = nil
-	a.flow.loading = false
-	a.flow.failed = ""
-	a.flow.selected = ""
-	a.flow.picked = false
-	if a.flow.scroll == nil {
-		a.flow.scroll = ui.NewScrollState()
+	a.panels.flow.seq++
+	a.panels.flow.conv = 0
+	a.panels.flow.taskID = id
+	a.panels.flow.flow = nil
+	a.panels.flow.loading = false
+	a.panels.flow.failed = ""
+	a.panels.flow.selected = ""
+	a.panels.flow.picked = false
+	if a.panels.flow.scroll == nil {
+		a.panels.flow.scroll = ui.NewScrollState()
 	}
-	seq := a.flow.seq
+	seq := a.panels.flow.seq
 	a.loadFlow(seq)
 	a.startFlowPolling(seq)
-	a.detail = taskDetailPanel{id: id, busy: true, scroll: ui.NewScrollState()}
+	a.panels.detail = taskDetailPanel{id: id, busy: true, scroll: ui.NewScrollState()}
 	a.loadTaskDetail(id)
 	a.invalidate()
 }
@@ -97,7 +97,7 @@ func (a *App) missionList(t theme.Tokens) {
 		ui.Box().Style(style.Width(style.Fill), style.Height(titleBar)).DragWindow()
 		ui.Row().Style(style.Width(style.Fill), style.Height(36), style.Padding(0, 12), style.Align(style.Center), style.Gap(8)).DragWindow().Children(func() {
 			ui.Text(i18n.T("tasks")).Style(style.FontSize(theme.TextRow), style.FontWeight(600), style.TextColor(t.Ink), style.MaxLines(1), style.Grow(1))
-			ui.Text(itoa(len(a.tasks))).Style(style.FontSize(theme.TextSmall), style.TextColor(t.Ink3))
+			ui.Text(itoa(len(a.workspace.tasks))).Style(style.FontSize(theme.TextSmall), style.TextColor(t.Ink3))
 		})
 		ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(t.LineSoft))
 		ui.Column().Style(style.Width(style.Fill), style.Padding(8, 8, 8, 8), style.Gap(8)).Children(func() {
@@ -106,7 +106,7 @@ func (a *App) missionList(t theme.Tokens) {
 		tasks := a.missionTasks()
 		if len(tasks) == 0 {
 			label := i18n.T("noTasks")
-			if a.filter != "" || a.taskFilter != "" {
+			if a.workspace.filter != "" || a.workspace.taskFilter != "" {
 				label = i18n.T("noMatches")
 			}
 			ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.Padding(16, 12), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
@@ -131,9 +131,9 @@ func (a *App) missionList(t theme.Tokens) {
 // rail: in-flight first, then blocked, then sleeping, soonest first.
 func (a *App) missionTasks() []protocol.Task {
 	order := map[string]int{"working": 0, "running": 0, "queued": 0, "waiting": 1, "pending": 1, "sleeping": 2}
-	out := make([]protocol.Task, 0, len(a.tasks))
-	for _, task := range a.tasks {
-		if a.taskFilter != "" && taskState(task) != a.taskFilter {
+	out := make([]protocol.Task, 0, len(a.workspace.tasks))
+	for _, task := range a.workspace.tasks {
+		if a.workspace.taskFilter != "" && taskState(task) != a.workspace.taskFilter {
 			continue
 		}
 		out = append(out, task)
@@ -161,7 +161,7 @@ func (a *App) missionFilterRow(t theme.Tokens) {
 	ui.Row().Style(style.Width(style.Fill), style.Height(32), style.Padding(4), style.Gap(4), style.Radius(theme.RadiusControl), style.Background(t.Hover)).Children(func() {
 		for _, segment := range segments {
 			segment := segment
-			active := a.taskFilter == segment.state
+			active := a.workspace.taskFilter == segment.state
 			btn := ui.ButtonBase().Key("mission-filter-"+map[bool]string{true: segment.state, false: "all"}[segment.state != ""]).
 				Style(style.Grow(1), style.Height(24), style.Radius(theme.RadiusChip), style.Justify(style.Center), style.Align(style.Center), style.Cursor(style.CursorPointer))
 			if active {
@@ -176,7 +176,7 @@ func (a *App) missionFilterRow(t theme.Tokens) {
 				ui.Text(segment.label).Style(style.FontSize(theme.TextMicro), style.FontWeight(style.Weight(weight)), style.TextColor(color), style.MaxLines(1))
 			})
 			btn.OnClick(func() {
-				a.taskFilter = segment.state
+				a.workspace.taskFilter = segment.state
 				a.invalidate()
 			})
 		}
@@ -184,7 +184,7 @@ func (a *App) missionFilterRow(t theme.Tokens) {
 }
 
 func (a *App) missionTaskRow(t theme.Tokens, task protocol.Task) {
-	selected := task.ID == a.missionTaskID
+	selected := task.ID == a.workspace.missionTaskID
 	tone := taskTone(t, task.State)
 	row := ui.Row().Key("mission-task:"+itoa(task.ID)).
 		Style(style.Width(style.Fill), style.Gap(8), style.Padding(8, 12), style.Radius(theme.RadiusControl), style.Position(style.Relative), style.Overflow(style.Clip), style.Cursor(style.CursorPointer)).
@@ -220,7 +220,7 @@ func (a *App) missionTaskMeta(task protocol.Task) string {
 	case task.State == "sleeping" && task.Until > 0:
 		parts = append(parts, i18n.T("taskNext")+" "+clockTime(unixTime(task.Until)))
 	case task.StartedAt > 0:
-		now := a.now
+		now := a.workspace.now
 		if now.IsZero() {
 			now = time.Now()
 		}
@@ -245,7 +245,7 @@ func (a *App) missionElapsed(task protocol.Task) time.Duration {
 	if task.StartedAt <= 0 {
 		return 0
 	}
-	now := a.now
+	now := a.workspace.now
 	if now.IsZero() {
 		now = time.Now()
 	}
@@ -274,9 +274,9 @@ func (a *App) missionActionButton(t theme.Tokens, label, key string, primary boo
 }
 
 func (a *App) missionSelectedTask() *protocol.Task {
-	for i := range a.tasks {
-		if a.tasks[i].ID == a.missionTaskID {
-			return &a.tasks[i]
+	for i := range a.workspace.tasks {
+		if a.workspace.tasks[i].ID == a.workspace.missionTaskID {
+			return &a.workspace.tasks[i]
 		}
 	}
 	return nil
@@ -284,7 +284,7 @@ func (a *App) missionSelectedTask() *protocol.Task {
 
 func (a *App) missionDetail(t theme.Tokens) {
 	ui.Column().Key("mission-detail-column").Style(style.Grow(1), style.Height(style.Fill), style.Background(t.Surface)).Children(func() {
-		if a.missionTaskID == 0 {
+		if a.workspace.missionTaskID == 0 {
 			ui.Column().Style(style.Width(style.Fill), style.Grow(1), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 				ui.Text(i18n.T("missionEmpty")).Style(style.FontSize(theme.TextSmall), style.TextColor(t.Ink3))
 			})
@@ -292,7 +292,7 @@ func (a *App) missionDetail(t theme.Tokens) {
 		}
 		a.missionHeader(t)
 		ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(t.LineSoft))
-		if a.missionTab == missionTabDetail {
+		if a.workspace.missionTab == missionTabDetail {
 			a.missionDetailBody(t)
 		} else {
 			a.flowBody(t)
@@ -314,14 +314,14 @@ func (a *App) missionHeader(t theme.Tokens) {
 		statusLabel = taskStateLabel(state)
 		statusColor = taskTone(t, state).color
 	}
-	if a.detail.task != nil && a.detail.id == a.missionTaskID {
-		if a.detail.task.Title != "" {
-			title = a.detail.task.Title
+	if a.panels.detail.task != nil && a.panels.detail.id == a.workspace.missionTaskID {
+		if a.panels.detail.task.Title != "" {
+			title = a.panels.detail.task.Title
 		}
-		if a.detail.task.ConversationID != 0 {
-			convID = a.detail.task.ConversationID
+		if a.panels.detail.task.ConversationID != 0 {
+			convID = a.panels.detail.task.ConversationID
 		}
-		statusLabel, statusColor = taskStatusLabel(t, a.detail.task)
+		statusLabel, statusColor = taskStatusLabel(t, a.panels.detail.task)
 	}
 	ui.Row().Style(style.Width(style.Fill), style.Height(48), style.Padding(0, 16), style.Gap(8), style.Align(style.Center), style.Background(t.Surface)).DragWindow().Children(func() {
 		// Let only the title shrink/truncate so the right-hand segmented toggle and action buttons never collide.
@@ -342,7 +342,7 @@ func (a *App) missionHeader(t theme.Tokens) {
 				key   string
 			}{{missionTabFlow, i18n.T("missionTabFlow"), "mission-tab-flow"}, {missionTabDetail, i18n.T("missionTabDetail"), "mission-tab-detail"}} {
 				tab := tab
-				active := a.missionTab == tab.id
+				active := a.workspace.missionTab == tab.id
 				btn := ui.ButtonBase().Key(tab.key).Style(style.Height(24), style.Padding(0, 8), style.Radius(theme.RadiusChip), style.Shrink(0), style.Justify(style.Center), style.Align(style.Center), style.Cursor(style.CursorPointer))
 				if active {
 					btn = btn.Style(style.Background(t.Surface))
@@ -373,8 +373,8 @@ func (a *App) missionHeader(t theme.Tokens) {
 }
 
 func (a *App) missionHeaderElapsed(task *protocol.Task) time.Duration {
-	if a.flow.taskID == a.missionTaskID && a.flow.flow != nil {
-		if elapsed := a.flowElapsed(a.flow.flow); elapsed > 0 {
+	if a.panels.flow.taskID == a.workspace.missionTaskID && a.panels.flow.flow != nil {
+		if elapsed := a.flowElapsed(a.panels.flow.flow); elapsed > 0 {
 			return elapsed
 		}
 	}
@@ -385,27 +385,27 @@ func (a *App) missionHeaderElapsed(task *protocol.Task) time.Duration {
 }
 
 func (a *App) switchMissionTab(tab int) {
-	if a.missionTab == tab {
+	if a.workspace.missionTab == tab {
 		return
 	}
-	a.missionTab = tab
-	if a.missionTaskID > 0 && a.detail.id != a.missionTaskID {
-		a.detail = taskDetailPanel{id: a.missionTaskID, busy: true, scroll: ui.NewScrollState()}
-		a.loadTaskDetail(a.missionTaskID)
+	a.workspace.missionTab = tab
+	if a.workspace.missionTaskID > 0 && a.panels.detail.id != a.workspace.missionTaskID {
+		a.panels.detail = taskDetailPanel{id: a.workspace.missionTaskID, busy: true, scroll: ui.NewScrollState()}
+		a.loadTaskDetail(a.workspace.missionTaskID)
 	}
 	a.invalidate()
 }
 
 func (a *App) missionDetailBody(t theme.Tokens) {
-	ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1)).TrackScroll(a.detail.scroll).Children(func() {
+	ui.ScrollView().Style(style.Width(style.Fill), style.Grow(1)).TrackScroll(a.panels.detail.scroll).Children(func() {
 		ui.Column().Style(style.Width(style.Fill), style.Padding(16, 16), style.Gap(12)).Children(func() {
-			if a.detail.busy && a.detail.task == nil {
+			if a.panels.detail.busy && a.panels.detail.task == nil {
 				ui.Text(i18n.T("loading")).Style(style.FontSize(theme.TextSmall), style.TextColor(t.Ink3))
 			}
-			if a.detail.failed != "" {
-				ui.Text(a.detail.failed).Style(style.FontSize(theme.TextSmall), style.TextColor(t.Destructive), style.MaxLines(4))
+			if a.panels.detail.failed != "" {
+				ui.Text(a.panels.detail.failed).Style(style.FontSize(theme.TextSmall), style.TextColor(t.Destructive), style.MaxLines(4))
 			}
-			if task := a.detail.task; task != nil {
+			if task := a.panels.detail.task; task != nil {
 				a.taskFacts(t, task)
 				a.taskAsked(t, task)
 				a.taskActiveTools(t, task)

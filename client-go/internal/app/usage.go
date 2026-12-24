@@ -44,7 +44,7 @@ type usagePanel struct {
 // toggleUsage opens the calendar, or closes it; opening reads the numbers.
 func (a *App) toggleUsage() {
 	a.toggleModal(modalUsage)
-	if a.modal == modalUsage {
+	if a.panels.modal == modalUsage {
 		a.loadUsage()
 	}
 	a.invalidate()
@@ -56,10 +56,10 @@ func (a *App) loadUsage() {
 	if a.api == nil {
 		return
 	}
-	a.usage.busy = true
-	seq := a.usage.seq
+	a.panels.usage.busy = true
+	seq := a.panels.usage.seq
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, 15*time.Second)
 		defer cancel()
 		days, err := a.api.UsageCalendar(ctx, usageDays)
 		a.post(usageEvent{seq: seq, usage: days, err: err})
@@ -68,37 +68,37 @@ func (a *App) loadUsage() {
 
 // applyUsage fills the calendar, unless the panel moved on.
 func (a *App) applyUsage(seq int, days []api.UsageDay, err error) {
-	if seq != a.usage.seq || !(a.modal == modalUsage || (a.workspace == wsMemory && a.opsTab == opsUsage)) {
+	if seq != a.panels.usage.seq || !(a.panels.modal == modalUsage || (a.workspace.workspace == wsMemory && a.panels.opsTab == opsUsage)) {
 		return
 	}
-	a.usage.busy = false
+	a.panels.usage.busy = false
 	if err != nil {
-		a.usage.failed = err.Error()
+		a.panels.usage.failed = err.Error()
 		a.invalidate()
 		return
 	}
-	a.usage.failed = ""
-	a.usage.days = days
+	a.panels.usage.failed = ""
+	a.panels.usage.days = days
 	a.invalidate()
 }
 
 // usageDialog draws the calendar while it is up.
 func (a *App) usageDialog(t theme.Tokens) {
-	if !(a.modal == modalUsage) {
+	if !(a.panels.modal == modalUsage) {
 		return
 	}
 	ui.Dialog(a.modalSignal(), func(panel ui.Element) {
 		ui.Column().Style(s.Width(460), s.Padding(16), s.Gap(12), s.Radius(theme.RadiusWindow), s.Background(t.Surface), s.BorderWidth(1), s.BorderColor(t.Line), s.Shadow(s.BoxShadow{X: 0, Y: 12, Blur: 40, Spread: 0, Color: s.RGBA(0, 0, 0, 0.22)})).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center)).Children(func() {
 				ui.Text(i18n.T("usage")).Style(s.FontSize(theme.TextTitle), s.FontWeight(600), s.TextColor(t.Ink), s.Grow(1))
-				start, _ := usageWindow(a.now)
-				ui.Text(start.Format("01-02")+" – "+a.now.Format("01-02")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3))
+				start, _ := usageWindow(a.workspace.now)
+				ui.Text(start.Format("01-02")+" – "+a.workspace.now.Format("01-02")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3))
 			})
-			if a.usage.failed != "" {
-				ui.Text(a.usage.failed).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Destructive), s.MaxLines(3))
+			if a.panels.usage.failed != "" {
+				ui.Text(a.panels.usage.failed).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Destructive), s.MaxLines(3))
 			}
-			if a.usage.days == nil {
-				if a.usage.busy {
+			if a.panels.usage.days == nil {
+				if a.panels.usage.busy {
 					ui.Text(i18n.T("loading")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink3))
 				}
 				return
@@ -117,15 +117,15 @@ func (a *App) usageDialog(t theme.Tokens) {
 // usageGrid is the heat map: 7 rows of weeks, oldest week on the left, so a
 // column reads as one week Monday to Sunday.
 func (a *App) usageGrid(t theme.Tokens) {
-	byDate := make(map[string]api.UsageDay, len(a.usage.days))
+	byDate := make(map[string]api.UsageDay, len(a.panels.usage.days))
 	peak := 0.0
-	for _, day := range a.usage.days {
+	for _, day := range a.panels.usage.days {
 		byDate[day.Date] = day
 		if day.Cost > peak {
 			peak = day.Cost
 		}
 	}
-	start, _ := usageWindow(a.now)
+	start, _ := usageWindow(a.workspace.now)
 
 	ui.Row().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 		// Weekday labels: every other row, because seven labels next to 17-point
@@ -196,7 +196,7 @@ func (a *App) usageCell(t theme.Tokens, date time.Time, cost float64, ok bool, p
 // bought, and the day that stands out.
 func (a *App) usageTotals(t theme.Tokens) {
 	total, tokens, best := 0.0, int64(0), api.UsageDay{}
-	for _, day := range a.usage.days {
+	for _, day := range a.panels.usage.days {
 		total += day.Cost
 		tokens += day.Tokens
 		if day.Cost > best.Cost {

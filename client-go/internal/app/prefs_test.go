@@ -111,21 +111,21 @@ func TestDraftSurvivesSwitchingChats(t *testing.T) {
 		{ConversationID: 1, Kind: "client", Title: "one"},
 		{ConversationID: 2, Kind: "client", Title: "two"},
 	})
-	a.active = 1
-	a.draft = "half a question"
+	a.workspace.active = 1
+	a.composer.draft = "half a question"
 	a.selectConversation(2)
-	if a.draft != "" {
-		t.Fatalf("chat two opened with %q", a.draft)
+	if a.composer.draft != "" {
+		t.Fatalf("chat two opened with %q", a.composer.draft)
 	}
 	a.selectConversation(1)
-	if a.draft != "half a question" {
-		t.Fatalf("chat one came back with %q", a.draft)
+	if a.composer.draft != "half a question" {
+		t.Fatalf("chat one came back with %q", a.composer.draft)
 	}
 	if got := readPrefs().Drafts["1"]; got != "half a question" {
 		t.Fatalf("draft was not written to the file: %q", got)
 	}
 	// Answering empties the box and the store: reopening must not restore it.
-	a.draft = ""
+	a.composer.draft = ""
 	a.prefs.setDraft(1, "")
 	savePrefs(a.prefs)
 	if _, ok := readPrefs().Drafts["1"]; ok {

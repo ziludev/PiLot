@@ -253,15 +253,15 @@ func (a *App) NotificationClicked(id string) {
 		return
 	}
 	a.post(selectEvent{convID: conv})
-	if a.win != nil {
-		a.win.Focus()
+	if a.ui.win != nil {
+		a.ui.win.Focus()
 	}
 }
 
 // askConversation finds the chat an approval belongs to, for the banners that
 // outlived the snapshot that announced them.
 func (a *App) askConversation(callID string) int {
-	for _, waiting := range a.pending {
+	for _, waiting := range a.workspace.pending {
 		if waiting.CallID != callID {
 			continue
 		}
@@ -278,8 +278,8 @@ func (a *App) askConversation(callID string) int {
 // and the window is the app they are looking at. A banner about a turn that ends
 // while its own transcript is on screen would only interrupt the reading.
 func (a *App) watchingChat(conv int) bool {
-	if conv != a.active {
+	if conv != a.workspace.active {
 		return false
 	}
-	return a.win != nil && a.win.IsFocused()
+	return a.ui.win != nil && a.ui.win.IsFocused()
 }

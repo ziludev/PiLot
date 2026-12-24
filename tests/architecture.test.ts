@@ -134,17 +134,12 @@ test("runtime-ref.ts is imported only by the listed modules", () => {
 });
 
 /**
- * Go file-size ratchet mirroring the TypeScript one. The four oversized tables/views carry an
- * explicit ceiling measured today; they may only shrink until Phase 4 splits them.
+ * Go file-size ratchet mirroring the TypeScript one: every non-test Go file stays at
+ * MAX_GO_FILE_LINES, with no per-file exceptions.
  */
 const REPO = fileURLToPath(new URL("../", import.meta.url));
 const MAX_GO_FILE_LINES = 800;
-const GO_LINE_CEILINGS: Record<string, number> = {
-  "client-go/internal/app/taskdetail.go": 1081,
-  "client-go/internal/app/transcript.go": 1061,
-  "client-go/internal/app/flow.go": 1004,
-  "client-go/internal/app/rows.go": 944,
-};
+const GO_LINE_CEILINGS: Record<string, number> = {};
 
 function goFiles(dir: string, prefix: string): string[] {
   return readdirSync(join(REPO, dir), { withFileTypes: true }).flatMap((entry) => {

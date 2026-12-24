@@ -70,17 +70,17 @@ func flowApp(t *testing.T, flow *protocol.TaskFlow, extra func(w http.ResponseWr
 	t.Cleanup(server.Close)
 	a := newApp(Config{BaseURL: server.URL})
 	a.api = api.New(server.URL, "")
-	a.active = 5
-	a.now = time.Now()
+	a.workspace.active = 5
+	a.workspace.now = time.Now()
 	a.setSurfaces([]protocol.Surface{
 		{ConversationID: 5, Kind: "client", Title: "sky"},
 		{ConversationID: 6, Kind: "client", Title: "tests"},
 	})
 	if flow != nil && !flowTerminalStatus(flow.Status) {
 		a.thread(5).live.Run = json.RawMessage(fmt.Sprintf(`{"taskId":%d}`, flow.TaskID))
-		a.tasks = []protocol.Task{{ID: flow.TaskID, State: "working", StartedAt: time.Now().Add(-6 * time.Second).UnixMilli()}}
+		a.workspace.tasks = []protocol.Task{{ID: flow.TaskID, State: "working", StartedAt: time.Now().Add(-6 * time.Second).UnixMilli()}}
 	}
-	t.Cleanup(a.cancel)
+	t.Cleanup(a.sync.cancel)
 	return a
 }
 
@@ -93,7 +93,7 @@ func openFlowAndWait(t *testing.T, a *App) *ui.Tester {
 	}
 	waitFor(t, func() bool {
 		a.drain()
-		return a.flow.open && a.flow.flow != nil
+		return a.panels.flow.open && a.panels.flow.flow != nil
 	})
 	frame(a, tt)
 	return tt
@@ -106,10 +106,10 @@ func TestFlowHeaderOpenAndLayeredRender(t *testing.T) {
 	now := time.Now()
 	flow := flowFixture(now)
 	a := flowApp(t, flow, nil)
-	a.now = now
+	a.workspace.now = now
 	th := a.thread(5)
 	th.live.Run = json.RawMessage(`{"taskId":40}`)
-	a.tasks = []protocol.Task{{ID: 40, State: "working", StartedAt: now.Add(-6 * time.Second).UnixMilli()}}
+	a.workspace.tasks = []protocol.Task{{ID: 40, State: "working", StartedAt: now.Add(-6 * time.Second).UnixMilli()}}
 
 	tt := openFlowAndWait(t, a)
 	for _, want := range []string{
@@ -133,7 +133,7 @@ func TestFlowTelemetryAndVectorCanvas(t *testing.T) {
 	i18n.Set(i18n.EN)
 	now := time.Now()
 	a := flowApp(t, flowFixture(now), nil)
-	a.now = now
+	a.workspace.now = now
 	tt := openFlowAndWait(t, a)
 	for _, want := range []string{
 		"7 nodes", "1 tool calls", "R 1 / W 2", "Now · shell-cmd · /tmp/work",
@@ -150,7 +150,7 @@ func TestFlowTelemetryAndVectorCanvas(t *testing.T) {
 func TestTaskDetailOpensFlow(t *testing.T) {
 	i18n.Set(i18n.EN)
 	a := flowApp(t, flowFixture(time.Now()), nil)
-	a.detail = taskDetailPanel{id: 40, task: &api.TaskDetail{ID: 40, Title: "Ship the live flow", Status: "running"}, scroll: ui.NewScrollState()}
+	a.panels.detail = taskDetailPanel{id: 40, task: &api.TaskDetail{ID: 40, Title: "Ship the live flow", Status: "running"}, scroll: ui.NewScrollState()}
 	a.openModal(modalTaskDetail)
 
 	tt := ui.NewTester(a.View, 1180, 820)
@@ -158,16 +158,16 @@ func TestTaskDetailOpensFlow(t *testing.T) {
 	if err := tt.Click("Live flow"); err != nil {
 		t.Fatalf("task detail flow button was not clickable: %v", err)
 	}
-	if a.modal != modalNone {
-		t.Fatalf("task dialog stayed open: %v", a.modal)
+	if a.panels.modal != modalNone {
+		t.Fatalf("task dialog stayed open: %v", a.panels.modal)
 	}
 	waitFor(t, func() bool {
 		a.drain()
-		return a.flow.open && a.flow.flow != nil
+		return a.panels.flow.open && a.panels.flow.flow != nil
 	})
 	frame(a, tt)
-	if a.flow.taskID != 40 || !tt.HasText("Ship the live flow") {
-		t.Fatalf("flow did not open for task 40: id=%d texts=%v", a.flow.taskID, tt.Texts())
+	if a.panels.flow.taskID != 40 || !tt.HasText("Ship the live flow") {
+		t.Fatalf("flow did not open for task 40: id=%d texts=%v", a.panels.flow.taskID, tt.Texts())
 	}
 }
 
@@ -209,7 +209,7 @@ func TestFlowToolInterrupt(t *testing.T) {
 	})
 	waitFor(t, func() bool {
 		a.drain()
-		return a.notice == i18n.T("interruptDone")
+		return a.composer.notice == i18n.T("interruptDone")
 	})
 }
 
@@ -233,7 +233,7 @@ func TestFlowGateApproval(t *testing.T) {
 		}
 		return false
 	})
-	a.pending = []protocol.PendingApproval{{CallID: "call-gate", Tool: "bash", Summary: "rm -rf build"}}
+	a.workspace.pending = []protocol.PendingApproval{{CallID: "call-gate", Tool: "bash", Summary: "rm -rf build"}}
 	tt := openFlowAndWait(t, a)
 	if err := tt.Click("Approve rm"); err != nil {
 		t.Fatalf("gate node not clickable: %v", err)
@@ -268,7 +268,7 @@ func TestFlowExitOnSwitchAndBack(t *testing.T) {
 		t.Fatalf("view chat not clickable: %v", err)
 	}
 	frame(a, tt)
-	if a.flow.open {
+	if a.panels.flow.open {
 		t.Fatal("View chat left the flow open")
 	}
 
@@ -278,7 +278,7 @@ func TestFlowExitOnSwitchAndBack(t *testing.T) {
 	}
 	waitFor(t, func() bool {
 		a.drain()
-		return a.flow.open && a.flow.flow != nil
+		return a.panels.flow.open && a.panels.flow.flow != nil
 	})
 	frame(a, tt)
 	if err := tt.Click("Run tests"); err != nil {
@@ -289,22 +289,22 @@ func TestFlowExitOnSwitchAndBack(t *testing.T) {
 		t.Fatalf("open chat action not clickable: %v", err)
 	}
 	frame(a, tt)
-	if a.flow.open || a.active != 6 {
-		t.Fatalf("node conversation jump left flow=%v active=%d", a.flow.open, a.active)
+	if a.panels.flow.open || a.workspace.active != 6 {
+		t.Fatalf("node conversation jump left flow=%v active=%d", a.panels.flow.open, a.workspace.active)
 	}
 
 	// Opening a flow from an agent chat and going back to the main chat exits it.
-	a.agentReturn = 5
-	a.agentLabel = "worker"
-	a.active = 6
+	a.workspace.agentReturn = 5
+	a.workspace.agentLabel = "worker"
+	a.workspace.active = 6
 	a.openFlow()
 	waitFor(t, func() bool {
 		a.drain()
-		return a.flow.flow != nil
+		return a.panels.flow.flow != nil
 	})
 	a.backToMain()
-	if a.flow.open || a.active != 5 {
-		t.Fatalf("backToMain left flow=%v active=%d", a.flow.open, a.active)
+	if a.panels.flow.open || a.workspace.active != 5 {
+		t.Fatalf("backToMain left flow=%v active=%d", a.panels.flow.open, a.workspace.active)
 	}
 }
 

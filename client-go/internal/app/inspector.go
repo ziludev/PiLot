@@ -25,23 +25,23 @@ const inspectorWidth = 340
 // right-hand panel exists in chat: opening the inspector closes the projects
 // drawer and vice versa.
 func (a *App) openInspector(tab inspectorTabKind) {
-	a.inspectorOpen = true
-	a.inspectorTab = tab
-	a.drawer = drawerNone
+	a.panels.inspectorOpen = true
+	a.panels.inspectorTab = tab
+	a.panels.drawer = drawerNone
 	a.refreshInspectorTab(tab)
 	a.invalidate()
 }
 
 func (a *App) closeInspector() {
-	if !a.inspectorOpen {
+	if !a.panels.inspectorOpen {
 		return
 	}
-	a.inspectorOpen = false
+	a.panels.inspectorOpen = false
 	a.invalidate()
 }
 
 func (a *App) toggleInspector() {
-	if a.inspectorOpen {
+	if a.panels.inspectorOpen {
 		a.closeInspector()
 		return
 	}
@@ -49,14 +49,14 @@ func (a *App) toggleInspector() {
 }
 
 func (a *App) setInspectorTab(tab inspectorTabKind) {
-	if !a.inspectorOpen {
+	if !a.panels.inspectorOpen {
 		a.openInspector(tab)
 		return
 	}
-	if a.inspectorTab == tab {
+	if a.panels.inspectorTab == tab {
 		return
 	}
-	a.inspectorTab = tab
+	a.panels.inspectorTab = tab
 	a.refreshInspectorTab(tab)
 	a.invalidate()
 }
@@ -64,25 +64,25 @@ func (a *App) setInspectorTab(tab inspectorTabKind) {
 func (a *App) refreshInspectorTab(tab inspectorTabKind) {
 	switch tab {
 	case inspectorRun:
-		if a.active != 0 {
+		if a.workspace.active != 0 {
 			a.refreshChanges()
 		}
 	case inspectorChanges:
 		a.refreshChanges()
 	case inspectorMemory:
-		a.mem.saved = ""
+		a.panels.mem.saved = ""
 		a.loadMemory()
 	}
 }
 
 func (a *App) inspectorView(t theme.Tokens) {
-	if !a.inspectorOpen {
+	if !a.panels.inspectorOpen {
 		return
 	}
 	ui.Column().Key("inspector").Style(s.Width(inspectorWidth), s.Shrink(1), s.MinWidth(300), s.Height(s.Fill), s.Radius(theme.RadiusWindow), s.BorderWidth(1), s.BorderColor(t.Line), s.Background(t.Surface), s.Overflow(s.Clip)).Children(func() {
 		a.inspectorTabBar(t)
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
-		switch a.inspectorTab {
+		switch a.panels.inspectorTab {
 		case inspectorChanges:
 			a.changesView(t)
 		case inspectorMemory:
@@ -108,7 +108,7 @@ func (a *App) inspectorTabBar(t theme.Tokens) {
 		ui.Row().Style(s.Height(32), s.Padding(4), s.Gap(4), s.Radius(theme.RadiusControl), s.Background(t.Hover), s.Align(s.Center), s.Shrink(0)).Children(func() {
 			for _, entry := range tabs {
 				entry := entry
-				on := a.inspectorTab == entry.tab
+				on := a.panels.inspectorTab == entry.tab
 				btn := ui.ButtonBase().Key(entry.key).Style(s.Height(24), s.Padding(0, 8), s.Radius(theme.RadiusChip), s.Shrink(0), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
 				if on {
 					btn = btn.Style(s.Background(t.Surface))
@@ -133,20 +133,20 @@ func (a *App) inspectorTabBar(t theme.Tokens) {
 }
 
 func (a *App) changesCount() int {
-	if a.active == 0 || a.changes.conv != a.active {
+	if a.workspace.active == 0 || a.panels.changes.conv != a.workspace.active {
 		return 0
 	}
-	return len(a.changes.files)
+	return len(a.panels.changes.files)
 }
 
 func (a *App) inspectorRunView(t theme.Tokens) {
-	th := a.threads[a.active]
+	th := a.workspace.threads[a.workspace.active]
 	ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1)).Children(func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(0, 0, 12, 0), s.Gap(8)).Children(func() {
 			if th != nil {
 				a.ledgerPanel(t, th)
 			}
-			if len(a.activeTools) > 0 {
+			if len(a.workspace.activeTools) > 0 {
 				ui.Column().Key("inspector-tools").Style(s.Width(s.Fill), s.Padding(8, 16), s.Gap(4)).Children(func() {
 					ui.Text(i18n.T("activeTool")).Style(s.FontSize(theme.TextMicro), s.FontWeight(600), s.TextColor(t.Ink2), s.MaxLines(1))
 					a.activeToolRows(t)
@@ -176,16 +176,16 @@ func (a *App) inspectorRunView(t theme.Tokens) {
 
 func (a *App) jumpToMissionForActiveChat() {
 	taskID := 0
-	for _, task := range a.tasks {
-		if task.ConversationID == a.active {
+	for _, task := range a.workspace.tasks {
+		if task.ConversationID == a.workspace.active {
 			taskID = task.ID
 			break
 		}
 	}
 	if taskID != 0 {
-		a.missionTaskID = taskID
+		a.workspace.missionTaskID = taskID
 	}
-	a.missionTab = missionTabFlow
+	a.workspace.missionTab = missionTabFlow
 	a.setWorkspace(wsTasks)
 	if taskID != 0 {
 		a.selectMissionTask(taskID)

@@ -27,7 +27,7 @@ func (a *App) messageActions(t theme.Tokens, row threadRow, fromUser bool) {
 	// Hidden with opacity rather than skipped, so the row keeps its height: the
 	// pointer crossing a message must not move the thread under it.
 	ui.Dynamic(func() {
-		hovered := a.hoverMsg.Get() == row.id
+		hovered := a.ui.hoverMsg.Get() == row.id
 		bar := ui.Row().Style(s.Width(s.Fill), s.Height(24), s.Gap(4), s.Align(s.Center))
 		if fromUser {
 			bar = bar.Style(s.Justify(s.End))
@@ -79,7 +79,7 @@ func (a *App) copyText(text string) {
 	c.WriteClipboard(text)
 	// The bar says so where the eye already is: a toast is a window layer the
 	// transcript covers, and the reader is looking at the message they copied.
-	a.notice, a.noticeOK = i18n.T("copied"), true
+	a.composer.notice, a.composer.noticeOK = i18n.T("copied"), true
 	a.invalidate()
 }
 
@@ -88,8 +88,8 @@ func (a *App) editMessage(row threadRow) {
 	if row.text == "" && len(row.images) == 0 {
 		return
 	}
-	a.draft = row.text
-	a.draftImage = append([]imageRef(nil), row.images...)
-	a.focusComposer = true
+	a.composer.draft = row.text
+	a.composer.draftImage = append([]imageRef(nil), row.images...)
+	a.composer.focusComposer = true
 	a.invalidate()
 }

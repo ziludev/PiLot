@@ -32,7 +32,7 @@ func (a *App) opsWorkspaceView(t theme.Tokens) {
 	ui.Column().Key("ops-workspace").Style(s.Grow(1), s.Height(s.Fill), s.Radius(theme.RadiusWindow), s.BorderWidth(1), s.BorderColor(t.Line), s.Background(t.Surface), s.Overflow(s.Clip)).Children(func() {
 		a.opsHeader(t)
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
-		switch a.opsTab {
+		switch a.panels.opsTab {
 		case opsUsage:
 			a.opsUsageView(t)
 		case opsOutbox:
@@ -58,12 +58,12 @@ func (a *App) opsHeader(t theme.Tokens) {
 				label = fmt.Sprintf("%s (%d)", label, dead)
 			}
 			btn := ui.ButtonBase().Key("ops-tab-"+item.key).Style(s.Height(26), s.Padding(0, 12), s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
-			if a.opsTab == item.tab {
+			if a.panels.opsTab == item.tab {
 				btn = btn.Style(s.Background(t.Secondary))
 			}
 			btn.Children(func() {
 				color := t.Ink2
-				if a.opsTab == item.tab {
+				if a.panels.opsTab == item.tab {
 					color = t.Ink
 				}
 				ui.Text(label).Style(s.FontSize(theme.TextSmall), s.FontWeight(500), s.TextColor(color), s.MaxLines(1))
@@ -75,13 +75,13 @@ func (a *App) opsHeader(t theme.Tokens) {
 }
 
 func (a *App) setOpsTab(tab opsTabKind) {
-	a.opsTab = tab
+	a.panels.opsTab = tab
 	a.loadOpsTab()
 	a.invalidate()
 }
 
 func (a *App) loadOpsTab() {
-	switch a.opsTab {
+	switch a.panels.opsTab {
 	case opsUsage:
 		a.loadUsage()
 	case opsOutbox:
@@ -93,7 +93,7 @@ func (a *App) loadOpsTab() {
 
 func (a *App) opsMemoryView(t theme.Tokens) {
 	ui.Column().Key("ops-memory").Style(s.Grow(1), s.Width(s.Fill), s.Padding(12, 16, 0, 16), s.Gap(0), s.Overflow(s.Clip)).Children(func() {
-		if a.mem.suggesting {
+		if a.panels.mem.suggesting {
 			a.memoryHeader(t)
 			ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
 			a.memoryProposal(t)
@@ -111,14 +111,14 @@ func (a *App) opsUsageView(t theme.Tokens) {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).Children(func() {
 			ui.Text(i18n.T("usage")).Style(s.FontSize(theme.TextTitle), s.FontWeight(500), s.TextColor(t.Ink), s.MaxLines(1))
 			ui.Spacer()
-			start, _ := usageWindow(a.now)
-			ui.Text(start.Format("01-02")+" – "+a.now.Format("01-02")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3))
+			start, _ := usageWindow(a.workspace.now)
+			ui.Text(start.Format("01-02")+" – "+a.workspace.now.Format("01-02")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3))
 		})
-		if a.usage.failed != "" {
-			ui.Text(a.usage.failed).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Destructive), s.MaxLines(3))
+		if a.panels.usage.failed != "" {
+			ui.Text(a.panels.usage.failed).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Destructive), s.MaxLines(3))
 		}
-		if a.usage.days == nil {
-			if a.usage.busy {
+		if a.panels.usage.days == nil {
+			if a.panels.usage.busy {
 				ui.Text(i18n.T("loading")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink3))
 			}
 			return
@@ -148,26 +148,26 @@ func (a *App) opsOutboxView(t theme.Tokens) {
 			})
 			drop.OnClick(a.dropOutbox)
 		})
-		if a.outbox == nil {
+		if a.sync.outbox == nil {
 			ui.Text(i18n.T("loading")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink3))
 			return
 		}
-		if len(a.outbox.Pending) == 0 && len(a.outbox.Dead) == 0 {
+		if len(a.sync.outbox.Pending) == 0 && len(a.sync.outbox.Dead) == 0 {
 			ui.Text(i18n.T("outboxEmpty")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Ink3))
 			return
 		}
 		ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1)).Children(func() {
 			ui.Column().Key("ops-outbox-list").Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-				if len(a.outbox.Pending) > 0 {
+				if len(a.sync.outbox.Pending) > 0 {
 					ui.Text(i18n.T("queued")).Style(s.FontSize(theme.TextMicro), s.FontWeight(600), s.TextColor(t.Ink3), s.MaxLines(1))
-					for _, item := range a.outbox.Pending {
+					for _, item := range a.sync.outbox.Pending {
 						entry := item
 						a.outboxCard(t, entry, false)
 					}
 				}
-				if len(a.outbox.Dead) > 0 {
-					ui.Text(i18n.TF("outboxFailedCount", map[string]any{"n": len(a.outbox.Dead)})).Style(s.FontSize(theme.TextMicro), s.FontWeight(600), s.TextColor(t.Warning), s.MaxLines(1))
-					for _, item := range a.outbox.Dead {
+				if len(a.sync.outbox.Dead) > 0 {
+					ui.Text(i18n.TF("outboxFailedCount", map[string]any{"n": len(a.sync.outbox.Dead)})).Style(s.FontSize(theme.TextMicro), s.FontWeight(600), s.TextColor(t.Warning), s.MaxLines(1))
+					for _, item := range a.sync.outbox.Dead {
 						entry := item
 						a.outboxCard(t, entry, true)
 					}

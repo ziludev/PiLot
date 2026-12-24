@@ -57,7 +57,7 @@ func TestZoomSizeShrinksToFit(t *testing.T) {
 	if w > zoomEdge || h > zoomEdge {
 		t.Fatalf("decoded %dx%d, larger than %d", w, h, zoomEdge)
 	}
-	a.zoom.bitmap = bitmap
+	a.panels.zoom.bitmap = bitmap
 
 	zw, zh := a.zoomSize()
 	if zw > 920 || zh > 640 {
@@ -77,7 +77,7 @@ func TestZoomSizeNeverEnlarges(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	a.zoom.bitmap = bitmap
+	a.panels.zoom.bitmap = bitmap
 
 	zw, zh := a.zoomSize()
 	if zw != 120 || zh != 60 {
@@ -106,17 +106,17 @@ func TestDividerRowSitsAboveWhatArrived(t *testing.T) {
 	a := fixtureApp(t, false)
 	rows := []threadRow{{entry: 3}, {entry: 4}, {entry: 7}, {entry: 8}}
 
-	a.vm.newFrom[12] = 4
+	a.workspace.vm.newFrom[12] = 4
 	if got := a.dividerRow(12, rows); got != 2 {
 		t.Fatalf("divider at %d, want 2", got)
 	}
 	// Everything is newer: a line above the first row separates nothing.
-	a.vm.newFrom[12] = 2
+	a.workspace.vm.newFrom[12] = 2
 	if got := a.dividerRow(12, rows); got != -1 {
 		t.Fatalf("divider at %d, want none", got)
 	}
 	// Nothing arrived, and nothing has been read here yet.
-	a.vm.newFrom[12] = 8
+	a.workspace.vm.newFrom[12] = 8
 	if got := a.dividerRow(12, rows); got != -1 {
 		t.Fatalf("divider at %d, want none", got)
 	}
@@ -130,19 +130,19 @@ func TestDividerRowSitsAboveWhatArrived(t *testing.T) {
 func TestSeenFollowsTheOpenChatOnly(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
-	a.active = 12
+	a.workspace.active = 12
 	a.noteSeen(12, 40)
 	a.noteSeen(13, 90)
-	if a.vm.seen[12] != 40 {
-		t.Fatalf("chat 12 seen = %d", a.vm.seen[12])
+	if a.workspace.vm.seen[12] != 40 {
+		t.Fatalf("chat 12 seen = %d", a.workspace.vm.seen[12])
 	}
-	if a.vm.seen[13] != 0 {
-		t.Fatalf("a chat that was not open counted as read: %d", a.vm.seen[13])
+	if a.workspace.vm.seen[13] != 0 {
+		t.Fatalf("a chat that was not open counted as read: %d", a.workspace.vm.seen[13])
 	}
 	// Frames arriving out of order do not walk the mark backwards.
 	a.noteSeen(12, 30)
-	if a.vm.seen[12] != 40 {
-		t.Fatalf("seen went backwards: %d", a.vm.seen[12])
+	if a.workspace.vm.seen[12] != 40 {
+		t.Fatalf("seen went backwards: %d", a.workspace.vm.seen[12])
 	}
 }
 
@@ -152,8 +152,8 @@ func TestDividerShowsInTheTranscript(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
 	// Read up to the first answer; the sunset question and the error came later.
-	a.vm.seen[11] = 44
-	a.vm.newFrom[11] = 44
+	a.workspace.vm.seen[11] = 44
+	a.workspace.vm.newFrom[11] = 44
 
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
@@ -163,7 +163,7 @@ func TestDividerShowsInTheTranscript(t *testing.T) {
 	writePNG(t, "/tmp/pilot-divider.png", tt.Image())
 
 	// With nothing new the line is gone again.
-	a.vm.newFrom[11] = 48
+	a.workspace.vm.newFrom[11] = 48
 	tt2 := ui.NewTester(a.View, 1180, 820)
 	tt2.Frame()
 	if tt2.HasText("新消息") {
@@ -180,7 +180,7 @@ func TestZoomOverlayDraws(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	a.zoom = zoomState{bitmap: bitmap, caption: "image/png · 42 KB"}
+	a.panels.zoom = zoomState{bitmap: bitmap, caption: "image/png · 42 KB"}
 	a.openModal(modalZoom)
 
 	tt := ui.NewTester(a.View, 1180, 820)
@@ -204,7 +204,7 @@ func TestRememberKeepsTheReadMarkAcrossRestarts(t *testing.T) {
 	t.Cleanup(func() { prefsPath = saved })
 
 	a := fixtureApp(t, false)
-	a.active = 12
+	a.workspace.active = 12
 	a.noteSeen(12, 88)
 	a.remember(12)
 
@@ -217,7 +217,7 @@ func TestRememberKeepsTheReadMarkAcrossRestarts(t *testing.T) {
 	}
 
 	// And it does not walk backwards when an older mark is written later.
-	a.vm.seen[12] = 80
+	a.workspace.vm.seen[12] = 80
 	a.remember(12)
 	if got := readPrefs().Seen["12"]; got != 88 {
 		t.Fatalf("read mark went backwards: %d", got)

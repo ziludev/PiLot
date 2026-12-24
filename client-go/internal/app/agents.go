@@ -23,7 +23,7 @@ func (a *App) agentsChip(t theme.Tokens, agents []protocol.Agent) {
 		}
 	}
 	background := t.Surface
-	if a.agentsOpen {
+	if a.workspace.agentsOpen {
 		background = t.Secondary
 	}
 	chip := ui.ButtonBase().Key("agents-chip").Style(style.Height(24), style.Padding(0, 8), style.Radius(theme.RadiusChip), style.Background(background), style.BorderWidth(1), style.BorderColor(t.Line), style.Justify(style.Center), style.Align(style.Center), style.Cursor(style.CursorPointer), style.Gap(4))
@@ -38,7 +38,7 @@ func (a *App) agentsChip(t theme.Tokens, agents []protocol.Agent) {
 		}
 	})
 	chip.OnClick(func() {
-		a.agentsOpen = !a.agentsOpen
+		a.workspace.agentsOpen = !a.workspace.agentsOpen
 		a.invalidate()
 	})
 }
@@ -46,8 +46,8 @@ func (a *App) agentsChip(t theme.Tokens, agents []protocol.Agent) {
 // agentsPanel lists the collaborators under the header. Clicking a row opens
 // that collaborator's own transcript and the header offers a way back.
 func (a *App) agentsPanel(t theme.Tokens) {
-	th := a.threads[a.active]
-	if !a.agentsOpen || th == nil || len(th.agents) == 0 {
+	th := a.workspace.threads[a.workspace.active]
+	if !a.workspace.agentsOpen || th == nil || len(th.agents) == 0 {
 		return
 	}
 	ui.Column().Key("agents-panel").Style(style.Width(style.Fill), style.Padding(8, 16, 12, 16), style.Gap(4), style.Background(t.Surface), style.BorderWidth(1), style.BorderColor(t.LineSoft)).Children(func() {
@@ -103,27 +103,27 @@ func agentStatusLabel(status string) string {
 // openAgentConversation jumps to a collaborator's chat and remembers where to
 // come back to.
 func (a *App) openAgentConversation(convID int, name string) {
-	if convID == 0 || convID == a.active {
+	if convID == 0 || convID == a.workspace.active {
 		return
 	}
-	if a.agentReturn == 0 {
-		a.agentReturn = a.active
+	if a.workspace.agentReturn == 0 {
+		a.workspace.agentReturn = a.workspace.active
 	}
-	a.agentLabel = name
-	a.agentsOpen = false
-	a.agentJump = true
+	a.workspace.agentLabel = name
+	a.workspace.agentsOpen = false
+	a.workspace.agentJump = true
 	a.selectConversation(convID)
-	a.agentJump = false
+	a.workspace.agentJump = false
 	a.invalidate()
 }
 
 // backToMain returns from a collaborator's transcript to the chat that opened
 // the agents list.
 func (a *App) backToMain() {
-	target := a.agentReturn
-	a.agentLabel = ""
-	if target == 0 || target == a.active {
-		a.agentReturn = 0
+	target := a.workspace.agentReturn
+	a.workspace.agentLabel = ""
+	if target == 0 || target == a.workspace.active {
+		a.workspace.agentReturn = 0
 		return
 	}
 	a.selectConversation(target)

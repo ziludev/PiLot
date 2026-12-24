@@ -14,11 +14,11 @@ import (
 func TestOpsWorkspaceTabsAndBadge(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
-	a.workspace = wsMemory
-	a.opsTab = opsMemory
-	a.mem.chatID = a.active
-	a.mem.notes[0] = []protocol.Note{{At: time.Now().Format(time.RFC3339), Text: "全局记忆"}}
-	a.outbox = &protocol.Outbox{
+	a.workspace.workspace = wsMemory
+	a.panels.opsTab = opsMemory
+	a.panels.mem.chatID = a.workspace.active
+	a.panels.mem.notes[0] = []protocol.Note{{At: time.Now().Format(time.RFC3339), Text: "全局记忆"}}
+	a.sync.outbox = &protocol.Outbox{
 		Pending: []protocol.OutboxEntry{{ID: "p1", Text: "待投递消息"}},
 		Dead:    []protocol.OutboxEntry{{ID: "d1", Text: "失败消息", Reason: "bridge offline", LastError: "timeout"}},
 	}
@@ -34,9 +34,9 @@ func TestOpsWorkspaceTabsAndBadge(t *testing.T) {
 		t.Fatalf("dead outbox count = %d, want 1", len(a.outboxDead()))
 	}
 
-	a.now = time.Now()
+	a.workspace.now = time.Now()
 	a.setOpsTab(opsUsage)
-	a.usage.days = []api.UsageDay{{Date: a.now.Format("2006-01-02"), Cost: 1.25, Tokens: 1200}}
+	a.panels.usage.days = []api.UsageDay{{Date: a.workspace.now.Format("2006-01-02"), Cost: 1.25, Tokens: 1200}}
 	frame(a, tt)
 	for _, want := range []string{"用量日历", "用量与账单", "花费"} {
 		if !tt.HasText(want) {
@@ -57,14 +57,14 @@ func TestProjectsModalReplacesDrawer(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
 	a.api = nil
-	a.projects.loaded = true
-	a.projects.items = []protocol.Project{{ID: "p1", Name: "demo", Path: "/tmp/demo"}}
+	a.panels.projects.loaded = true
+	a.panels.projects.items = []protocol.Project{{ID: "p1", Name: "demo", Path: "/tmp/demo"}}
 
 	a.toggleProjects()
-	if a.modal != modalProjects {
-		t.Fatalf("projects button opened modal %v, drawer %v", a.modal, a.drawer)
+	if a.panels.modal != modalProjects {
+		t.Fatalf("projects button opened modal %v, drawer %v", a.panels.modal, a.panels.drawer)
 	}
-	if a.drawer != drawerNone {
+	if a.panels.drawer != drawerNone {
 		t.Fatal("projects modal also opened a legacy drawer")
 	}
 	tt := ui.NewTester(a.View, 1180, 820)
@@ -79,7 +79,7 @@ func TestProjectsModalReplacesDrawer(t *testing.T) {
 	}
 
 	a.toggleProjects()
-	if a.modal != modalNone {
-		t.Fatalf("second toggle left modal %v open", a.modal)
+	if a.panels.modal != modalNone {
+		t.Fatalf("second toggle left modal %v open", a.panels.modal)
 	}
 }

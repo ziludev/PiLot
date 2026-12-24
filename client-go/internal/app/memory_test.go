@@ -18,15 +18,15 @@ func memoryFixture(t *testing.T) *App {
 	t.Helper()
 	a := fixtureApp(t, false)
 	a.openDrawer(drawerMemory)
-	a.mem.chatID = a.active
-	a.mem.notes[0] = []protocol.Note{
+	a.panels.mem.chatID = a.workspace.active
+	a.panels.mem.notes[0] = []protocol.Note{
 		{At: time.Now().Add(-26 * time.Hour).Format(time.RFC3339), Text: "Alex 说中文，结论先行"},
 		{At: time.Now().Add(-3 * 24 * time.Hour).Format(time.RFC3339), Text: "别编造链接和数字"},
 	}
-	a.mem.notes[1] = []protocol.Note{
+	a.panels.mem.notes[1] = []protocol.Note{
 		{At: time.Now().Add(-2 * time.Hour).Format(time.RFC3339), Text: "代理 7890，阿里云要直连"},
 	}
-	a.mem.notes[2] = []protocol.Note{
+	a.panels.mem.notes[2] = []protocol.Note{
 		{At: time.Now().Add(-5 * time.Minute).Format(time.RFC3339), Text: "折叠归用户，展开归打开会话"},
 	}
 	return a
@@ -55,7 +55,7 @@ func TestMemoryDrawerShowsEachScope(t *testing.T) {
 		t.Fatalf("note age unreadable; drew %v", tt.Texts())
 	}
 
-	a.mem.tab = 1
+	a.panels.mem.tab = 1
 	frame(a, tt)
 	if !tt.HasText("代理 7890，阿里云要直连") {
 		t.Fatalf("work tab missing its note; drew %v", tt.Texts())
@@ -64,7 +64,7 @@ func TestMemoryDrawerShowsEachScope(t *testing.T) {
 		t.Fatal("the global scope stayed on screen after the tab switch")
 	}
 
-	a.mem.tab = 2
+	a.panels.mem.tab = 2
 	frame(a, tt)
 	if !tt.HasText("折叠归用户，展开归打开会话") {
 		t.Fatalf("chat tab missing its note; drew %v", tt.Texts())
@@ -84,7 +84,7 @@ func TestMemoryDrawerSaysWhenItIsEmpty(t *testing.T) {
 		t.Fatalf("empty drawer said nothing; drew %v", tt.Texts())
 	}
 
-	a.mem.suggesting = true
+	a.panels.mem.suggesting = true
 	frame(a, tt)
 	if !tt.HasText("这一轮没有值得写下的东西") {
 		t.Fatalf("empty proposal said nothing; drew %v", tt.Texts())
@@ -116,7 +116,7 @@ func TestMemoryProposalKeepsLinesByDefault(t *testing.T) {
 	}
 
 	// Unchecking the second line is what the row's button does.
-	a.mem.picked[1] = false
+	a.panels.mem.picked[1] = false
 	frame(a, tt)
 	if !tt.HasText("写入 1 条") {
 		t.Fatalf("count did not follow the boxes; drew %v", tt.Texts())
@@ -127,10 +127,10 @@ func TestMemoryProposalKeepsLinesByDefault(t *testing.T) {
 
 	// Nothing ticked means nothing to write: the drawer goes back to the notes
 	// instead of posting an empty list.
-	a.mem.picked[0] = false
+	a.panels.mem.picked[0] = false
 	a.saveMemory()
-	if a.mem.saving || a.mem.suggesting {
-		t.Fatalf("an empty save posted; saving=%v suggesting=%v", a.mem.saving, a.mem.suggesting)
+	if a.panels.mem.saving || a.panels.mem.suggesting {
+		t.Fatalf("an empty save posted; saving=%v suggesting=%v", a.panels.mem.saving, a.panels.mem.suggesting)
 	}
 }
 
@@ -139,10 +139,10 @@ func TestMemoryProposalKeepsLinesByDefault(t *testing.T) {
 func TestMemoryCurationFailureIsShownNotSwallowed(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := memoryFixture(t)
-	a.mem.curating = true
+	a.panels.mem.curating = true
 	a.applyCuration(nil, errFake("model timed out"))
 
-	if a.mem.curating {
+	if a.panels.mem.curating {
 		t.Fatal("a failed pass left the drawer spinning")
 	}
 	tt := ui.NewTester(a.View, 1180, 820)
@@ -163,19 +163,19 @@ func TestMemoryCurationFailureIsShownNotSwallowed(t *testing.T) {
 func TestMemoryReplyForAnOldChatIsDropped(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := memoryFixture(t)
-	a.active = 12
-	a.mem.chatID = 12
+	a.workspace.active = 12
+	a.panels.mem.chatID = 12
 
-	a.applyMemory(11, a.mem.gen, &protocol.Memory{
+	a.applyMemory(11, a.panels.mem.gen, &protocol.Memory{
 		Global: []protocol.Note{{Text: "still fine"}},
 		Chat:   []protocol.Note{{Text: "a sentence from the chat left behind"}},
 	}, nil)
 
-	if len(a.mem.notes[0]) != 1 || a.mem.notes[0][0].Text != "still fine" {
-		t.Fatalf("global notes not taken: %+v", a.mem.notes[0])
+	if len(a.panels.mem.notes[0]) != 1 || a.panels.mem.notes[0][0].Text != "still fine" {
+		t.Fatalf("global notes not taken: %+v", a.panels.mem.notes[0])
 	}
-	if len(a.mem.notes[2]) != 1 || a.mem.notes[2][0].Text != "折叠归用户，展开归打开会话" {
-		t.Fatalf("an old chat's notes overwrote the tab: %+v", a.mem.notes[2])
+	if len(a.panels.mem.notes[2]) != 1 || a.panels.mem.notes[2][0].Text != "折叠归用户，展开归打开会话" {
+		t.Fatalf("an old chat's notes overwrote the tab: %+v", a.panels.mem.notes[2])
 	}
 }
 
@@ -202,7 +202,7 @@ func (e errFake) Error() string { return string(e) }
 func TestMemoryNoteSaysWhereItCameFrom(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := memoryFixture(t)
-	a.mem.notes[0] = append(a.mem.notes[0],
+	a.panels.mem.notes[0] = append(a.panels.mem.notes[0],
 		protocol.Note{At: time.Now().Add(-4 * time.Hour).Format(time.RFC3339), Text: "周五不提测", Source: "chat:8"},
 		protocol.Note{At: time.Now().Add(-30 * time.Minute).Format(time.RFC3339), Text: "分支红线", Source: "curator"},
 		protocol.Note{At: time.Now().Add(-9 * time.Minute).Format(time.RFC3339), Text: "手敲的备忘", Source: "feishu"},
@@ -225,22 +225,22 @@ func TestMemoryNoteSaysWhereItCameFrom(t *testing.T) {
 func TestMemoryReceiptOpensTheChatItCameFrom(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := memoryFixture(t)
-	a.mem.notes[0] = append(a.mem.notes[0],
+	a.panels.mem.notes[0] = append(a.panels.mem.notes[0],
 		protocol.Note{At: time.Now().Add(-4 * time.Hour).Format(time.RFC3339), Text: "周五不提测", Source: "chat:8"})
 
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
-	if a.active == 8 {
+	if a.workspace.active == 8 {
 		t.Fatalf("fixture already on chat 8")
 	}
 	if err := tt.Click("· 来自 会话 #8"); err != nil {
 		t.Fatalf("receipt not clickable: %v", err)
 	}
 	frame(a, tt)
-	if a.active != 8 {
-		t.Fatalf("receipt left the window on chat %d, want 8", a.active)
+	if a.workspace.active != 8 {
+		t.Fatalf("receipt left the window on chat %d, want 8", a.workspace.active)
 	}
-	if a.drawer == drawerMemory {
+	if a.panels.drawer == drawerMemory {
 		t.Fatalf("drawer stayed open over the chat it opened")
 	}
 }
@@ -250,9 +250,9 @@ func TestMemoryReceiptOpensTheChatItCameFrom(t *testing.T) {
 func TestMemoryNoteFromThisChatNeedsNoReceipt(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := memoryFixture(t)
-	a.mem.tab = 2
-	a.mem.notes[2] = []protocol.Note{
-		{At: time.Now().Add(-5 * time.Minute).Format(time.RFC3339), Text: "折叠归用户", Source: "chat:" + strconv.Itoa(a.active)},
+	a.panels.mem.tab = 2
+	a.panels.mem.notes[2] = []protocol.Note{
+		{At: time.Now().Add(-5 * time.Minute).Format(time.RFC3339), Text: "折叠归用户", Source: "chat:" + strconv.Itoa(a.workspace.active)},
 	}
 
 	tt := ui.NewTester(a.View, 1180, 820)

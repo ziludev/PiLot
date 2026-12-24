@@ -66,9 +66,9 @@ func TestThePageBehindIsReadAhead(t *testing.T) {
 	a := newApp(Config{BaseURL: server.URL})
 	a.api = api.New(server.URL, "")
 	a.setSurfaces([]protocol.Surface{{ConversationID: 5, Kind: "client", Title: "long"}})
-	a.active = 5
+	a.workspace.active = 5
 	// Opening a chat follows its end: the prefetch must not wait for a scroll.
-	a.vm.followEnd = true
+	a.workspace.vm.followEnd = true
 	a.loadThread(5)
 
 	th := a.thread(5)

@@ -35,7 +35,7 @@ func TestTranscriptScrollBarSitsAtPaneEdge(t *testing.T) {
 	tt.MoveTo(ui.Point{X: 900, Y: 400})
 	frame(a, tt)
 
-	if _, last := a.vm.threadList.Visible(); last < 20 {
+	if _, last := a.workspace.vm.threadList.Visible(); last < 20 {
 		t.Fatalf("transcript shows %d rows: nothing to scroll, so no bar", last+1)
 	}
 	img := tt.Image()
@@ -106,7 +106,7 @@ func TestLongAnswerFolds(t *testing.T) {
 	// The fixture's active chat is 11; the answer replaces whatever it had.
 	th := a.thread(11)
 	th.entries = []protocol.Entry{entryJSON(t, 900, "pi.assistant",
-		a.now, `[{"role":"assistant","timestamp":__ts,"content":`+string(body)+`}]`)}
+		a.workspace.now, `[{"role":"assistant","timestamp":__ts,"content":`+string(body)+`}]`)}
 	th.loaded = true
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
@@ -131,7 +131,7 @@ func TestSnapshotLongAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	th := a.thread(11)
-	th.entries = []protocol.Entry{entryJSON(t, 900, "pi.assistant", a.now,
+	th.entries = []protocol.Entry{entryJSON(t, 900, "pi.assistant", a.workspace.now,
 		`[{"role":"assistant","timestamp":__ts,"content":`+string(body)+`}]`)}
 	th.loaded = true
 	tt := ui.NewTester(a.View, 1180, 820)
@@ -151,7 +151,7 @@ func TestUserTurnIsMarkdownAndFolds(t *testing.T) {
 		t.Fatal(err)
 	}
 	th := a.thread(11)
-	th.entries = []protocol.Entry{entryJSON(t, 902, "pi.user", a.now,
+	th.entries = []protocol.Entry{entryJSON(t, 902, "pi.user", a.workspace.now,
 		`[{"role":"user","timestamp":__ts,"content":`+string(body)+`}]`)}
 	th.loaded = true
 	tt := ui.NewTester(a.View, 1180, 820)

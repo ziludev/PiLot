@@ -19,23 +19,23 @@ import (
 
 func (a *App) submit() {
 	a.syncBinds()
-	text := strings.TrimSpace(a.draft)
-	images := a.draftImage
-	convID := a.active
+	text := strings.TrimSpace(a.composer.draft)
+	images := a.composer.draftImage
+	convID := a.workspace.active
 	if convID == 0 || (text == "" && len(images) == 0) {
 		return
 	}
 	if text != "" {
-		a.history = append(a.history, text)
-		if len(a.history) > 50 {
-			a.history = a.history[len(a.history)-50:]
+		a.composer.history = append(a.composer.history, text)
+		if len(a.composer.history) > 50 {
+			a.composer.history = a.composer.history[len(a.composer.history)-50:]
 		}
 	}
-	a.histIndex = len(a.history)
+	a.composer.histIndex = len(a.composer.history)
 	// The message left the composer, so the stored draft goes with it: a
 	// restart must not put a sent message back in the box.
-	a.prefs.setDraft(a.active, "")
-	a.draft, a.draftImage = "", nil
+	a.prefs.setDraft(a.workspace.active, "")
+	a.composer.draft, a.composer.draftImage = "", nil
 	a.sendText(convID, text, images)
 }
 
@@ -50,7 +50,7 @@ func (a *App) sendText(convID int, text string, images []imageRef) {
 		RequestID:      fmt.Sprintf("%d-%d", convID, time.Now().UnixNano()),
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 30*time.Second)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, 30*time.Second)
 		defer cancel()
 		if err := a.api.Submit(ctx, request); err != nil {
 			a.post(noticeEvent{notice: i18n.T("sendFailed") + " · " + err.Error()})
@@ -64,12 +64,12 @@ func (a *App) sendText(convID int, text string, images []imageRef) {
 // pressing stop and then watching three more turns go by is the same stop
 // failing, just slower.
 func (a *App) abort() {
-	convID := a.active
+	convID := a.workspace.active
 	if convID == 0 {
 		return
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, 15*time.Second)
 		defer cancel()
 		outcome, err := a.api.Abort(ctx, convID, true)
 		if err != nil {
@@ -104,12 +104,12 @@ func (a *App) decideSessionAll(callID string) {
 }
 
 func (a *App) decideWith(callID string, approved, session, all bool) {
-	if callID == "" || a.busy[callID] {
+	if callID == "" || a.composer.busy[callID] {
 		return
 	}
-	a.busy[callID] = true
+	a.composer.busy[callID] = true
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, 15*time.Second)
 		defer cancel()
 		err := a.api.DecideApproval(ctx, api.ApprovalDecision{CallID: callID, Approved: approved, Session: session, All: all})
 		if err != nil {
@@ -128,7 +128,7 @@ func (a *App) newChat() { a.openNewChat() }
 // built-in sandbox — the same thing the rail's + has always done.
 func (a *App) newChatIn(projectID string) {
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 30*time.Second)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, 30*time.Second)
 		defer cancel()
 		convID, _, err := a.api.NewConversation(ctx, projectID)
 		if err != nil {
@@ -267,8 +267,8 @@ func (a *App) addImages(images []imageRef) {
 	if len(images) == 0 {
 		return
 	}
-	a.draftImage = append(a.draftImage, images...)
-	a.focusComposer = true
+	a.composer.draftImage = append(a.composer.draftImage, images...)
+	a.composer.focusComposer = true
 	a.invalidate()
 }
 
@@ -298,7 +298,7 @@ func (a *App) setLang(lang i18n.Lang) {
 	}
 	i18n.Set(lang)
 	a.prefs.Lang = string(lang)
-	a.stamp++
+	a.sync.stamp++
 	savePrefs(a.prefs)
 	a.invalidate()
 }
@@ -337,9 +337,9 @@ func (a *App) setQuiet(on bool) {
 		return
 	}
 	a.prefs.Quiet = want
-	day, spent := a.delivery.day, a.delivery.spent
-	a.delivery = deliveryFor(a.prefs, a.delivery.now)
-	a.delivery.day, a.delivery.spent = day, spent
+	day, spent := a.sync.delivery.day, a.sync.delivery.spent
+	a.sync.delivery = deliveryFor(a.prefs, a.sync.delivery.now)
+	a.sync.delivery.day, a.sync.delivery.spent = day, spent
 	savePrefs(a.prefs)
 	a.invalidate()
 }
@@ -356,9 +356,9 @@ func (a *App) setCap(on bool) {
 		return
 	}
 	a.prefs.DailyCap = want
-	day, spent := a.delivery.day, a.delivery.spent
-	a.delivery = deliveryFor(a.prefs, a.delivery.now)
-	a.delivery.day, a.delivery.spent = day, spent
+	day, spent := a.sync.delivery.day, a.sync.delivery.spent
+	a.sync.delivery = deliveryFor(a.prefs, a.sync.delivery.now)
+	a.sync.delivery.day, a.sync.delivery.spent = day, spent
 	savePrefs(a.prefs)
 	a.invalidate()
 }
@@ -392,10 +392,10 @@ func (a *App) retryTurn(turn int) {
 	if turn == 0 {
 		return
 	}
-	for _, row := range a.threadRows(a.active) {
+	for _, row := range a.threadRows(a.workspace.active) {
 		if row.kind == rowUser && row.id == "u"+itoa(turn) {
 			if strings.TrimSpace(row.text) != "" || len(row.images) > 0 {
-				a.sendText(a.active, row.text, row.images)
+				a.sendText(a.workspace.active, row.text, row.images)
 			}
 			return
 		}

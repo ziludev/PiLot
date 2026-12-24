@@ -68,7 +68,7 @@ func TestPaletteRowsAnswerWithChatsAndVerbs(t *testing.T) {
 		t.Fatalf("palette shows %d verbs of %d", verbs, len(a.paletteVerbs()))
 	}
 
-	a.palette.query = "sky"
+	a.panels.palette.query = "sky"
 	rows = a.paletteRows()
 	if len(rows) == 0 || rows[0].slug != "chat.11" {
 		t.Fatalf("typing the title did not find the chat: %+v", rows)
@@ -76,7 +76,7 @@ func TestPaletteRowsAnswerWithChatsAndVerbs(t *testing.T) {
 
 	// Two verbs share the word "export" now, so what matters is that the one
 	// being typed for is among the answers, not that it comes first.
-	a.palette.query = "export"
+	a.panels.palette.query = "export"
 	rows = a.paletteRows()
 	found := false
 	for _, row := range rows {
@@ -88,7 +88,7 @@ func TestPaletteRowsAnswerWithChatsAndVerbs(t *testing.T) {
 		t.Fatalf("typing the verb did not find it: %+v", rows)
 	}
 
-	a.palette.query = "qwertyuiop"
+	a.panels.palette.query = "qwertyuiop"
 	if rows = a.paletteRows(); len(rows) != 0 {
 		t.Fatalf("a query nothing matches still offered %d rows", len(rows))
 	}
@@ -104,7 +104,7 @@ func TestPaletteOpensFromTheKeyboard(t *testing.T) {
 
 	tt.Key(ui.Super, ui.KeyK)
 	frame(a, tt)
-	if !(a.modal == modalPalette) {
+	if !(a.panels.modal == modalPalette) {
 		t.Fatal("⌘K did not open the palette")
 	}
 	if !tt.HasText(i18n.T("paletteHint")) {
@@ -119,11 +119,11 @@ func TestPaletteOpensFromTheKeyboard(t *testing.T) {
 
 	tt.Key(0, ui.KeyEnter)
 	frame(a, tt)
-	if a.modal == modalPalette {
+	if a.panels.modal == modalPalette {
 		t.Fatal("⏎ left the palette open")
 	}
-	if a.active != 12 {
-		t.Fatalf("⏎ opened chat %d, want 12", a.active)
+	if a.workspace.active != 12 {
+		t.Fatalf("⏎ opened chat %d, want 12", a.workspace.active)
 	}
 }
 
@@ -140,22 +140,22 @@ func TestPaletteArrowKeysWalkTheRows(t *testing.T) {
 	rows := a.paletteRows()
 	tt.Key(0, ui.KeyDown)
 	frame(a, tt)
-	if a.palette.index != 1 {
-		t.Fatalf("↓ left the highlight on %d", a.palette.index)
+	if a.panels.palette.index != 1 {
+		t.Fatalf("↓ left the highlight on %d", a.panels.palette.index)
 	}
 	tt.Key(0, ui.KeyUp)
 	frame(a, tt)
-	if a.palette.index != 0 {
-		t.Fatalf("↑ left the highlight on %d", a.palette.index)
+	if a.panels.palette.index != 0 {
+		t.Fatalf("↑ left the highlight on %d", a.panels.palette.index)
 	}
 	tt.Key(0, ui.KeyUp)
 	frame(a, tt)
-	if a.palette.index != len(rows)-1 {
-		t.Fatalf("↑ from the top went to %d of %d", a.palette.index, len(rows))
+	if a.panels.palette.index != len(rows)-1 {
+		t.Fatalf("↑ from the top went to %d of %d", a.panels.palette.index, len(rows))
 	}
 	tt.Key(0, ui.KeyEscape)
 	frame(a, tt)
-	if a.modal == modalPalette {
+	if a.panels.modal == modalPalette {
 		t.Fatal("esc left the palette open")
 	}
 }

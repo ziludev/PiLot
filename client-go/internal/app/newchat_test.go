@@ -78,7 +78,7 @@ func TestNewChatDialogCarriesTheBranch(t *testing.T) {
 		t.Fatalf("no project row to click: %v", err)
 	}
 	frame(a, tt)
-	a.newChatPanel.branch = "feat/sky-blue"
+	a.panels.newChatPanel.branch = "feat/sky-blue"
 	frame(a, tt)
 	if err := tt.Click("创建"); err != nil {
 		t.Fatalf("no create button: %v", err)
@@ -94,7 +94,7 @@ func TestNewChatDialogCarriesTheBranch(t *testing.T) {
 	if project != "dora" || branch != "feat/sky-blue" {
 		t.Fatalf("asked for %q on %q, wanted dora on feat/sky-blue", project, branch)
 	}
-	if a.modal == modalNewChat {
+	if a.panels.modal == modalNewChat {
 		t.Fatal("the dialog stayed open after creating")
 	}
 }
@@ -129,7 +129,7 @@ func TestSnapshotNewChat(t *testing.T) {
 	frame(a, tt)
 	a.drain()
 	frame(a, tt)
-	a.newChatPanel.branch = "feat/device-context"
+	a.panels.newChatPanel.branch = "feat/device-context"
 	frame(a, tt)
 	if !tt.HasText("创建") {
 		t.Fatalf("the dialog did not draw; drew %v", tt.Texts())

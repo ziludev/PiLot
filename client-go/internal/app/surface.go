@@ -62,21 +62,21 @@ type surfaceUndo struct {
 // second later. It is called from the frame that drew the box, so typing costs
 // one comparison per keystroke and one request per word.
 func (a *App) watchSearch() {
-	query := strings.TrimSpace(a.filter)
-	if query == a.search.seen {
+	query := strings.TrimSpace(a.workspace.filter)
+	if query == a.panels.search.seen {
 		return
 	}
-	a.search.seen = query
+	a.panels.search.seen = query
 	// Every new text retires the replies still in flight: an answer to the
 	// query before this one must not be drawn under this one.
-	a.search.seq++
-	seq := a.search.seq
+	a.panels.search.seq++
+	seq := a.panels.search.seq
 	if utf8.RuneCountInString(query) < searchMinRunes {
 		// Back under two characters the local filter is all there is; drop the
 		// block rather than leave the last query's hits on screen.
-		if a.search.query != "" || a.search.hits != nil {
-			a.search.query, a.search.hits = "", nil
-			a.stamp++
+		if a.panels.search.query != "" || a.panels.search.hits != nil {
+			a.panels.search.query, a.panels.search.hits = "", nil
+			a.sync.stamp++
 		}
 		return
 	}
@@ -90,17 +90,17 @@ func (a *App) watchSearch() {
 // filter and the block are drawn from the same test, so they cannot disagree.
 func (a *App) searchBlock(filter string) bool {
 	return utf8.RuneCountInString(filter) >= searchMinRunes &&
-		a.search.query == filter && len(a.search.hits) > 0
+		a.panels.search.query == filter && len(a.panels.search.hits) > 0
 }
 
 // startSearch runs one query on a goroutine, as GET /api/search. Failures and
 // timeouts are silent: the rail falls back to the local filter it kept running.
 func (a *App) startSearch(seq int, query string) {
-	if seq != a.search.seq || strings.TrimSpace(a.filter) != query {
+	if seq != a.panels.search.seq || strings.TrimSpace(a.workspace.filter) != query {
 		return
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, searchTimeout)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, searchTimeout)
 		defer cancel()
 		hits, err := a.api.Search(ctx, query)
 		if err != nil {
@@ -112,12 +112,12 @@ func (a *App) startSearch(seq int, query string) {
 
 // applySearch takes a reply only if it answers the query on screen now.
 func (a *App) applySearch(seq int, query string, hits []protocol.SearchHit) {
-	if seq != a.search.seq || strings.TrimSpace(a.filter) != query {
+	if seq != a.panels.search.seq || strings.TrimSpace(a.workspace.filter) != query {
 		return
 	}
-	a.search.query = lowerTrim(query)
-	a.search.hits = hits
-	a.stamp++
+	a.panels.search.query = lowerTrim(query)
+	a.panels.search.hits = hits
+	a.sync.stamp++
 }
 
 // openRename puts the dialog up on the chat the menu belonged to, seeded with
@@ -130,7 +130,7 @@ func (a *App) openRename(convID int) {
 			break
 		}
 	}
-	a.rename = renameState{conv: convID, text: title}
+	a.panels.rename = renameState{conv: convID, text: title}
 	a.openModal(modalRename)
 }
 
@@ -138,7 +138,7 @@ func (a *App) openRename(convID int) {
 // row shows the new name on this frame, then the bridge.
 func (a *App) commitRename() {
 	a.syncBinds()
-	convID, title := a.rename.conv, strings.TrimSpace(a.rename.text)
+	convID, title := a.panels.rename.conv, strings.TrimSpace(a.panels.rename.text)
 	a.closeModal(modalRename)
 	if convID == 0 {
 		return
@@ -156,16 +156,16 @@ func (a *App) setArchived(convID int, archived bool) {
 		// it: bringing it back is a note in this window's file, not a write.
 		a.prefs.keepChat(convID)
 		savePrefs(a.prefs)
-		a.stamp++
+		a.sync.stamp++
 		a.invalidate()
 		return
 	}
 	undo := a.patchSurface(convID, func(s *protocol.Surface) { s.Archived = archived })
-	if archived && convID == a.active {
+	if archived && convID == a.workspace.active {
 		// Filing away the chat on screen would hide it under a closed shelf:
 		// open the shelf, so the move is something the user sees.
 		a.revealChatSection(convID)
-		a.stamp++
+		a.sync.stamp++
 		a.invalidate()
 	}
 	patch := api.SurfaceMeta{ConversationID: convID, Archived: &archived}
@@ -199,7 +199,7 @@ func (a *App) patchSurface(convID int, patch func(*protocol.Surface)) *surfaceUn
 		}
 	}
 	a.setSurfaces(surfaces)
-	a.stamp++
+	a.sync.stamp++
 	a.invalidate()
 	return undo
 }
@@ -207,7 +207,7 @@ func (a *App) patchSurface(convID int, patch func(*protocol.Surface)) *surfaceUn
 // writeSurface tells the bridge what the mirror already says.
 func (a *App) writeSurface(patch api.SurfaceMeta, undo *surfaceUndo) {
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, metaTimeout)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, metaTimeout)
 		defer cancel()
 		if err := a.api.PatchSurface(ctx, patch); err != nil {
 			a.post(metaFailedEvent{undo: undo})
@@ -229,13 +229,13 @@ func (a *App) undoSurface(undo *surfaceUndo) {
 // renameDialog draws the rename dialog while it is up: the title box, and the
 // two answers a dialog has.
 func (a *App) renameDialog(t theme.Tokens) {
-	if !(a.modal == modalRename) {
+	if !(a.panels.modal == modalRename) {
 		return
 	}
 	ui.Dialog(a.modalSignal(), func(panel ui.Element) {
 		ui.Column().Style(style.Width(300), style.Padding(16), style.Gap(12), style.Radius(theme.Radius), style.Background(t.Popover), style.BorderWidth(1), style.BorderColor(t.Border)).Children(func() {
 			ui.Text(i18n.T("rename")).Style(style.FontSize(theme.TextRow), style.FontWeight(600), style.TextColor(t.Foreground))
-			ui.TextInput(a.bindStr(&a.rename.text)).Style(style.FontSize(theme.TextRow), style.Height(30), style.Padding(0, 8), style.Radius(theme.RadiusChip), style.Background(t.SidebarAccent))
+			ui.TextInput(a.bindStr(&a.panels.rename.text)).Style(style.FontSize(theme.TextRow), style.Height(30), style.Padding(0, 8), style.Radius(theme.RadiusChip), style.Background(t.SidebarAccent))
 			ui.Row().Style(style.Width(style.Fill), style.Justify(style.End), style.Gap(8)).Children(func() {
 				a.dialogButton(t, i18n.T("cancel"), false, func() {
 					a.closeModal(modalRename)

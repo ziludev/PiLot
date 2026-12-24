@@ -32,7 +32,7 @@ type projectsPanel struct {
 }
 
 func (a *App) toggleProjects() {
-	if a.modal == modalProjects {
+	if a.panels.modal == modalProjects {
 		a.closeModal(modalProjects)
 		a.invalidate()
 		return
@@ -48,11 +48,11 @@ func (a *App) loadProjects() {
 	if a.api == nil {
 		return
 	}
-	seq := a.projects.seq + 1
-	a.projects.seq = seq
+	seq := a.panels.projects.seq + 1
+	a.panels.projects.seq = seq
 	a.invalidate()
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, 10*time.Second)
 		defer cancel()
 		items, err := a.api.Projects(ctx)
 		a.post(projectsEvent{seq: seq, projects: items, err: err})
@@ -60,17 +60,17 @@ func (a *App) loadProjects() {
 }
 
 func (a *App) applyProjects(seq int, items []protocol.Project, err error) {
-	if seq != a.projects.seq {
+	if seq != a.panels.projects.seq {
 		return
 	}
-	a.projects.loaded = true
+	a.panels.projects.loaded = true
 	if err != nil {
-		a.projects.failed = err.Error()
+		a.panels.projects.failed = err.Error()
 		a.invalidate()
 		return
 	}
-	a.projects.failed = ""
-	a.projects.items = items
+	a.panels.projects.failed = ""
+	a.panels.projects.items = items
 	a.invalidate()
 }
 
@@ -79,15 +79,15 @@ func (a *App) applyProjects(seq int, items []protocol.Project, err error) {
 // different things from the person reading them.
 func (a *App) addProject() {
 	a.syncBinds()
-	path := strings.TrimSpace(a.projects.path)
-	if path == "" || a.projects.adding {
+	path := strings.TrimSpace(a.panels.projects.path)
+	if path == "" || a.panels.projects.adding {
 		return
 	}
-	a.projects.adding = true
-	a.projects.result, a.projects.bad = "", false
+	a.panels.projects.adding = true
+	a.panels.projects.result, a.panels.projects.bad = "", false
 	a.invalidate()
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, 20*time.Second)
 		defer cancel()
 		out, err := a.api.AddProject(ctx, path)
 		text, bad := projectAdded(out, path, err)
@@ -96,10 +96,10 @@ func (a *App) addProject() {
 }
 
 func (a *App) applyProjectAdd(path, text string, bad bool) {
-	a.projects.adding = false
-	a.projects.result, a.projects.bad = text, bad
+	a.panels.projects.adding = false
+	a.panels.projects.result, a.panels.projects.bad = text, bad
 	if !bad {
-		a.projects.path = ""
+		a.panels.projects.path = ""
 		a.loadProjects()
 	}
 	a.invalidate()
@@ -133,14 +133,14 @@ func projectAdded(out protocol.ProjectOpen, path string, err error) (string, boo
 // removeProject forgets a project. The chats in it move to the built-in
 // sandbox, which is worth saying out loud: they do not disappear, they move.
 func (a *App) removeProject(p protocol.Project) {
-	if p.Builtin || a.projects.busyID != "" {
+	if p.Builtin || a.panels.projects.busyID != "" {
 		return
 	}
-	a.projects.busyID = p.ID
-	a.projects.result, a.projects.bad = "", false
+	a.panels.projects.busyID = p.ID
+	a.panels.projects.result, a.panels.projects.bad = "", false
 	a.invalidate()
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, 20*time.Second)
 		defer cancel()
 		out, err := a.api.RemoveProject(ctx, p.ID)
 		text, bad := projectRemoved(p, out, err)
@@ -165,8 +165,8 @@ func projectRemoved(p protocol.Project, out protocol.ProjectRemoved, err error) 
 }
 
 func (a *App) applyProjectRemove(text string, bad bool) {
-	a.projects.busyID = ""
-	a.projects.result, a.projects.bad = text, bad
+	a.panels.projects.busyID = ""
+	a.panels.projects.result, a.panels.projects.bad = text, bad
 	if !bad {
 		a.loadProjects()
 	}
@@ -183,7 +183,7 @@ func (a *App) openProjectChat(p protocol.Project) {
 // projectsDialog is the clean modal that replaces the legacy right-hand
 // projects drawer when the rail's folder button is pressed.
 func (a *App) projectsDialog(t theme.Tokens) {
-	if a.modal != modalProjects {
+	if a.panels.modal != modalProjects {
 		return
 	}
 	ui.Dialog(a.modalSignal(), func(panel ui.Element) {
@@ -215,17 +215,17 @@ func (a *App) projectsDialog(t theme.Tokens) {
 func (a *App) projectList(t theme.Tokens) {
 	ui.Column().Style(s.Width(s.Fill), s.Padding(4, 8), s.Gap(4)).Children(func() {
 		switch {
-		case a.projects.failed != "":
-			ui.Text(a.projects.failed).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Destructive), s.Padding(8, 8), s.MaxLines(4))
+		case a.panels.projects.failed != "":
+			ui.Text(a.panels.projects.failed).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Destructive), s.Padding(8, 8), s.MaxLines(4))
 			return
-		case !a.projects.loaded:
+		case !a.panels.projects.loaded:
 			ui.Text(i18n.T("loading")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg), s.Padding(8, 8))
 			return
-		case len(a.projects.items) == 0:
+		case len(a.panels.projects.items) == 0:
 			ui.Text(i18n.T("projectEmpty")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg), s.Padding(8, 8), s.MaxLines(4))
 			return
 		}
-		for _, p := range a.projects.items {
+		for _, p := range a.panels.projects.items {
 			project := p
 			a.projectRow(t, project)
 		}
@@ -256,7 +256,7 @@ func (a *App) projectRow(t theme.Tokens, p protocol.Project) {
 		if p.Builtin {
 			return
 		}
-		if a.projects.busyID == p.ID {
+		if a.panels.projects.busyID == p.ID {
 			ui.Icon(icons.Clock).Style(s.Width(10), s.Height(10)).Style(s.TextColor(t.MutedFg))
 			return
 		}
@@ -278,19 +278,19 @@ func (a *App) projectsFooter(t theme.Tokens) {
 	ui.Column().Style(s.Width(s.Fill), s.Padding(8, 12, 12, 12), s.Gap(8)).Children(func() {
 		ui.Text(i18n.T("projectAddHint")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg), s.MaxLines(2))
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
-			field := ui.TextInput(a.bindStr(&a.projects.path)).
+			field := ui.TextInput(a.bindStr(&a.panels.projects.path)).
 				Placeholder(i18n.T("projectAddPlaceholder"))
 			field.Style(s.FontSize(theme.TextSmall), s.Height(26), s.Padding(0, 8), s.Radius(theme.RadiusChip), s.Background(t.SidebarAccent))
 
 			field.OnSubmit(func() { a.addProject() })
-			a.writeButtonIn(t, i18n.T("projectAdd"), a.projects.adding, a.addProject)
+			a.writeButtonIn(t, i18n.T("projectAdd"), a.panels.projects.adding, a.addProject)
 		})
-		if a.projects.result != "" {
+		if a.panels.projects.result != "" {
 			color := t.MutedFg
-			if a.projects.bad {
+			if a.panels.projects.bad {
 				color = t.Destructive
 			}
-			ui.Text(a.projects.result).Style(s.FontSize(theme.TextMicro), s.TextColor(color), s.MaxLines(4))
+			ui.Text(a.panels.projects.result).Style(s.FontSize(theme.TextMicro), s.TextColor(color), s.MaxLines(4))
 		}
 	})
 }

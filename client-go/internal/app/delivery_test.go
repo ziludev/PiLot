@@ -128,9 +128,9 @@ func TestTheBudgetDefaultsToFiveAndAcceptsANumber(t *testing.T) {
 func TestASnapshotAtNightDoesNotRing(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
-	a.delivery = gate("", "", 23, 40)
+	a.sync.delivery = gate("", "", 23, 40)
 	var got []alert
-	a.banner = func(al alert) { got = append(got, al) }
+	a.sync.banner = func(al alert) { got = append(got, al) }
 	state := &protocol.State{Surfaces: []protocol.Surface{
 		{SurfaceID: "oc_12", ConversationID: 12, Title: "Deploy checklist"},
 	}}

@@ -76,19 +76,19 @@ func (r *bindRec[T]) syncDown() {
 
 // syncBinds pulls every bound widget's value into the field behind it.
 func (a *App) syncBinds() {
-	for _, v := range a.binds {
+	for _, v := range a.ui.binds {
 		v.(interface{ syncDown() }).syncDown()
 	}
-	if a.modalSig != nil && !a.modalSig.Peek() && a.modal != modalNone {
-		a.modal = modalNone
+	if a.panels.modalSig != nil && !a.panels.modalSig.Peek() && a.panels.modal != modalNone {
+		a.panels.modal = modalNone
 	}
 }
 
 func bindGen[T comparable](a *App, p *T) *ui.Signal[T] {
-	if a.binds == nil {
-		a.binds = map[any]any{}
+	if a.ui.binds == nil {
+		a.ui.binds = map[any]any{}
 	}
-	if v, ok := a.binds[p]; ok {
+	if v, ok := a.ui.binds[p]; ok {
 		r := v.(*bindRec[T])
 		if *p != r.last {
 			r.last = *p
@@ -97,7 +97,7 @@ func bindGen[T comparable](a *App, p *T) *ui.Signal[T] {
 		return r.sig
 	}
 	r := &bindRec[T]{sig: ui.NewSignal(*p), last: *p, p: p}
-	a.binds[p] = r
+	a.ui.binds[p] = r
 	return r.sig
 }
 

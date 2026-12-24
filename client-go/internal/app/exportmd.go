@@ -20,14 +20,14 @@ func (a *App) exportMarkdown() {
 // exportTo is the same verb with the destination named, so a test can watch the
 // file land without writing to the reader's Downloads.
 func (a *App) exportTo(dir string) {
-	th, ok := a.threads[a.active]
+	th, ok := a.workspace.threads[a.workspace.active]
 	if !ok || len(th.entries) == 0 {
 		a.post(noticeEvent{notice: i18n.T("exportNothing")})
 		return
 	}
-	title := a.chatTitle(a.active)
+	title := a.chatTitle(a.workspace.active)
 	now := time.Now()
-	rows, _ := projectEntries(a.active, th.entries)
+	rows, _ := projectEntries(a.workspace.active, th.entries)
 	body := chatMarkdown(title, rows, now)
 	path, err := writeExport(dir, exportName(title, now), body)
 	if err != nil {

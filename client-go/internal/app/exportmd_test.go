@@ -74,11 +74,11 @@ func TestExportNameIsAFileName(t *testing.T) {
 // TestWriteExportLeavesAFile: the path it hands back is the one it wrote.
 func TestWriteExportLeavesAFile(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "Downloads")
-	path, err := writeExport(dir, "a.md", "# hi\n")
+	path, err := writeExport(dir, "a.ui.md", "# hi\n")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if path != filepath.Join(dir, "a.md") {
+	if path != filepath.Join(dir, "a.ui.md") {
 		t.Fatalf("wrote %q", path)
 	}
 	body, err := os.ReadFile(path)
@@ -98,10 +98,10 @@ func TestExportMarkdownPutsTheChatOnDisk(t *testing.T) {
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
 
-	if !a.noticeOK || a.notice == "" {
-		t.Fatalf("no word about the export: ok=%v notice=%q", a.noticeOK, a.notice)
+	if !a.composer.noticeOK || a.composer.notice == "" {
+		t.Fatalf("no word about the export: ok=%v notice=%q", a.composer.noticeOK, a.composer.notice)
 	}
-	if !strings.Contains(a.notice, "PiLot-") {
-		t.Fatalf("notice does not name the file: %q", a.notice)
+	if !strings.Contains(a.composer.notice, "PiLot-") {
+		t.Fatalf("notice does not name the file: %q", a.composer.notice)
 	}
 }

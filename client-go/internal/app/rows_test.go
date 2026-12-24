@@ -105,15 +105,15 @@ func TestRailRowsChats(t *testing.T) {
 	i18n.Set(i18n.EN)
 	a := newApp(Config{})
 	now := time.Date(2026, 11, 19, 15, 0, 0, 0, time.Local)
-	a.now = now
+	a.workspace.now = now
 	a.setSurfaces([]protocol.Surface{
 		{ConversationID: 3, Kind: "feishu", Title: "deploy"},
 		{ConversationID: 2, Kind: "client", Title: "sky"},
 		{ConversationID: 4, Kind: "client", Title: "old", Archived: true},
 	})
-	a.vm.tails[2] = now.Add(-3 * time.Minute)
-	a.vm.tails[3] = now.Add(-2 * time.Hour)
-	a.vm.unread[3] = true
+	a.workspace.vm.tails[2] = now.Add(-3 * time.Minute)
+	a.workspace.vm.tails[3] = now.Add(-2 * time.Hour)
+	a.workspace.vm.unread[3] = true
 
 	rows := a.railRows()
 	// The live chats, then the archived shelf: the archived chat is neither
@@ -134,12 +134,12 @@ func TestRailRowsChats(t *testing.T) {
 		t.Fatalf("unread = %v, %v", rows[0].unread, rows[1].unread)
 	}
 
-	a.filter = "sky"
+	a.workspace.filter = "sky"
 	if rows := a.railRows(); len(rows) != 1 || rows[0].conv.ConversationID != 2 {
 		t.Fatalf("filtered rows = %+v", rows)
 	}
-	a.filter = "nothing"
-	if rows := a.taskRows(lowerTrim(a.filter), a.taskFilter); len(rows) != 1 || rows[0].kind != railHint {
+	a.workspace.filter = "nothing"
+	if rows := a.taskRows(lowerTrim(a.workspace.filter), a.workspace.taskFilter); len(rows) != 1 || rows[0].kind != railHint {
 		t.Fatalf("empty filter rows = %+v", rows)
 	}
 }
@@ -148,13 +148,13 @@ func TestRailRowsTasks(t *testing.T) {
 	i18n.Set(i18n.EN)
 	a := newApp(Config{})
 	until := time.Date(2026, 11, 19, 15, 4, 0, 0, time.Local)
-	a.tasks = []protocol.Task{
+	a.workspace.tasks = []protocol.Task{
 		{ID: 12, Title: "follow up on the review", State: "sleeping", Until: until.UnixMilli()},
 		{ID: 9, Title: "waiting on a human", State: "waiting"},
-		{ID: 11, State: "running", Kind: "app.usage-sampler", ConversationID: 7},
+		{ID: 11, State: "running", Kind: "app.panels.usage-sampler", ConversationID: 7},
 	}
 	a.setSurfaces([]protocol.Surface{{ConversationID: 7, Kind: "direct", Title: "Sky's build"}})
-	rows := a.taskRows(lowerTrim(a.filter), a.taskFilter)
+	rows := a.taskRows(lowerTrim(a.workspace.filter), a.workspace.taskFilter)
 	// working, waiting, sleeping: three groups, each with its own header.
 	var groups []string
 	var tasks []railRow
@@ -179,7 +179,7 @@ func TestRailRowsTasks(t *testing.T) {
 	if got := a.taskTitle(tasks[0].task); got != "Sky's build" {
 		t.Fatalf("task title = %q, want the chat's", got)
 	}
-	if got := taskKindLabel("app.usage-sampler"); got != "Usage sample" {
+	if got := taskKindLabel("app.panels.usage-sampler"); got != "Usage sample" {
 		t.Fatalf("kind label = %q", got)
 	}
 }
@@ -220,7 +220,7 @@ func TestLongTitleKeepsTheTimeOnTheRail(t *testing.T) {
 		Kind:           "feishu",
 		Title:          "[alex 本人] 感觉你理解错我的意思了，我不是要重写那个包的测试，我是想让你先看一眼",
 	}})
-	a.vm.tails[11] = a.now.Add(-3 * time.Minute)
+	a.workspace.vm.tails[11] = a.workspace.now.Add(-3 * time.Minute)
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
 	if !tt.HasText("3m ago") {
@@ -234,7 +234,7 @@ func TestRailRowsSections(t *testing.T) {
 	i18n.Set(i18n.EN)
 	a := newApp(Config{})
 	now := time.Date(2026, 11, 19, 15, 0, 0, 0, time.Local)
-	a.now = now
+	a.workspace.now = now
 	day := 24 * time.Hour
 	a.setSurfaces([]protocol.Surface{
 		{ConversationID: 1, SurfaceID: "oc_1", Kind: "feishu", Title: "alex", ChatType: "p2p"},
@@ -244,11 +244,11 @@ func TestRailRowsSections(t *testing.T) {
 		{ConversationID: 5, Kind: "client", Title: "local"},
 		{ConversationID: 6, SurfaceID: "oc_6", Kind: "feishu", Title: "mystery"},
 	})
-	a.vm.tails[1] = now.Add(-3 * day)
-	a.vm.tails[2] = now.Add(-5 * day)
-	a.vm.tails[3] = now.Add(-6 * day)
-	a.vm.tails[4] = now.Add(-time.Hour)
-	a.vm.tails[6] = now.Add(-5 * day) // a week would file it away
+	a.workspace.vm.tails[1] = now.Add(-3 * day)
+	a.workspace.vm.tails[2] = now.Add(-5 * day)
+	a.workspace.vm.tails[3] = now.Add(-6 * day)
+	a.workspace.vm.tails[4] = now.Add(-time.Hour)
+	a.workspace.vm.tails[6] = now.Add(-5 * day) // a week would file it away
 
 	rows := a.railRows()
 	want := []struct {
@@ -294,7 +294,7 @@ func TestRailRowsSections(t *testing.T) {
 	// Opening a chat unfolds the section holding it, never the other way: the
 	// fold belongs to the user, so a closed section is not reopened by a frame.
 	a.prefs.Sections = map[string]bool{}
-	a.active = 2
+	a.workspace.active = 2
 	if rows = a.railRows(); rows[2].open {
 		t.Fatalf("group heading = %+v, want it still folded until the chat is opened", rows[2])
 	}
@@ -317,13 +317,13 @@ func TestRailRowsSections(t *testing.T) {
 func TestRailArchivedShelf(t *testing.T) {
 	i18n.Set(i18n.EN)
 	a := newApp(Config{})
-	a.now = time.Date(2026, 11, 19, 15, 0, 0, 0, time.Local)
+	a.workspace.now = time.Date(2026, 11, 19, 15, 0, 0, 0, time.Local)
 	a.setSurfaces([]protocol.Surface{
 		{ConversationID: 2, Kind: "client", Title: "sky"},
 		{ConversationID: 4, Kind: "client", Title: "old", Archived: true},
 		{ConversationID: 5, Kind: "client", Title: "older", Archived: true},
 	})
-	a.vm.tails[2] = a.now.Add(-time.Minute)
+	a.workspace.vm.tails[2] = a.workspace.now.Add(-time.Minute)
 
 	// Folded by default: one live chat and the shelf, which says how many it holds.
 	rows := a.railRows()
@@ -347,15 +347,15 @@ func TestRailArchivedShelf(t *testing.T) {
 
 	// A filter opens the shelf: you cannot filter for what stays hidden.
 	a.prefs.Sections = map[string]bool{}
-	a.filter = "old"
+	a.workspace.filter = "old"
 	rows = a.railRows()
 	if len(rows) != 3 || rows[0].kind != railGroup || !rows[0].open {
 		t.Fatalf("filtered rows = %+v, want the matching chats under an open shelf", rows)
 	}
 
 	// Opening a chat that lives on the shelf unfolds the shelf.
-	a.filter = ""
-	a.active = 4
+	a.workspace.filter = ""
+	a.workspace.active = 4
 	a.revealChatSection(4)
 	rows = a.railRows()
 	found := false
@@ -372,26 +372,26 @@ func TestRailArchivedShelf(t *testing.T) {
 func TestRailSearchResults(t *testing.T) {
 	i18n.Set(i18n.EN)
 	a := newApp(Config{})
-	a.now = time.Date(2026, 11, 19, 15, 0, 0, 0, time.Local)
+	a.workspace.now = time.Date(2026, 11, 19, 15, 0, 0, 0, time.Local)
 	a.setSurfaces([]protocol.Surface{
 		{ConversationID: 2, Kind: "client", Title: "sky"},
 		{ConversationID: 4, Kind: "client", Title: "old", Archived: true},
 	})
-	a.vm.tails[2] = a.now.Add(-time.Minute)
-	a.search.query = "deploy"
-	a.search.hits = []protocol.SearchHit{
+	a.workspace.vm.tails[2] = a.workspace.now.Add(-time.Minute)
+	a.panels.search.query = "deploy"
+	a.panels.search.hits = []protocol.SearchHit{
 		{ConversationID: 2, EntryID: 9, Snippet: "line one\nline two"},
 		{ConversationID: 7, EntryID: 3, Snippet: "no surface yet"},
 	}
 
 	// One character is the local filter; the bridge is not involved.
-	a.filter = "z"
+	a.workspace.filter = "z"
 	rows := a.railRows()
 	if rows[0].kind != railHint {
 		t.Fatalf("rows = %+v, want no hit list under one character", rows)
 	}
 
-	a.filter = "deploy"
+	a.workspace.filter = "deploy"
 	rows = a.railRows()
 	if len(rows) != 3 {
 		t.Fatalf("rows = %+v, want the header and the two hits", rows)
@@ -411,19 +411,19 @@ func TestRailSearchResults(t *testing.T) {
 	}
 
 	// A reply for a query the user has typed past is not drawn.
-	a.search.query = "dep"
+	a.panels.search.query = "dep"
 	if rows := a.railRows(); rows[0].kind == railGroup {
 		t.Fatalf("rows = %+v, want the stale hits gone", rows)
 	}
 
 	// The filter moving on is a cache miss, so the block follows the box.
-	a.search.query = "deploy"
-	a.filter = "deploy"
-	a.vm.railCache, a.vm.railStamp, a.vm.railFilter = nil, 0, ""
+	a.panels.search.query = "deploy"
+	a.workspace.filter = "deploy"
+	a.workspace.vm.railCache, a.workspace.vm.railStamp, a.workspace.vm.railFilter = nil, 0, ""
 	if rows := a.railRowsCached(); rows[0].kind != railGroup {
 		t.Fatalf("cached rows = %+v, want the hits", rows)
 	}
-	a.filter = "deploy more"
+	a.workspace.filter = "deploy more"
 	if rows := a.railRowsCached(); rows[0].kind == railGroup {
 		t.Fatalf("cached rows = %+v, want them rebuilt for the new filter", rows)
 	}
@@ -471,16 +471,16 @@ func TestAutoArchiveOldChats(t *testing.T) {
 	tuckedPrefs(t)
 	a := newApp(Config{})
 	now := time.Date(2026, 11, 19, 15, 0, 0, 0, time.Local)
-	a.now = now
+	a.workspace.now = now
 	a.setSurfaces([]protocol.Surface{
 		{ConversationID: 1, Kind: "feishu", Title: "stale", ChatType: "p2p"},
 		{ConversationID: 2, Kind: "feishu", Title: "fresh", ChatType: "p2p"},
 		{ConversationID: 3, Kind: "feishu", Title: "unread", ChatType: "p2p"},
 	})
-	a.vm.tails[1] = now.Add(-8 * 24 * time.Hour)
-	a.vm.tails[2] = now.Add(-2 * time.Hour)
-	a.vm.tails[3] = now.Add(-8 * 24 * time.Hour)
-	a.vm.unread[3] = true
+	a.workspace.vm.tails[1] = now.Add(-8 * 24 * time.Hour)
+	a.workspace.vm.tails[2] = now.Add(-2 * time.Hour)
+	a.workspace.vm.tails[3] = now.Add(-8 * 24 * time.Hour)
+	a.workspace.vm.unread[3] = true
 
 	// The direct section is folded, so count its heading rather than its rows:
 	// what it holds is the two chats nobody filed away.
@@ -591,14 +591,14 @@ func TestOnlyTheFirstRowOfATurnCarriesTheAvatar(t *testing.T) {
 func TestRailRowsTaskFilter(t *testing.T) {
 	i18n.Set(i18n.EN)
 	a := newApp(Config{})
-	a.tasks = []protocol.Task{
+	a.workspace.tasks = []protocol.Task{
 		{ID: 12, Title: "follow up", State: "sleeping", Until: time.Now().UnixMilli()},
 		{ID: 9, Title: "waiting on a human", State: "waiting"},
 		{ID: 11, Title: "running", State: "running"},
 	}
 
-	a.taskFilter = "waiting"
-	rows := a.taskRows(lowerTrim(a.filter), a.taskFilter)
+	a.workspace.taskFilter = "waiting"
+	rows := a.taskRows(lowerTrim(a.workspace.filter), a.workspace.taskFilter)
 	var groups, tasks int
 	for _, row := range rows {
 		if row.kind == railGroup {
@@ -614,15 +614,15 @@ func TestRailRowsTaskFilter(t *testing.T) {
 		t.Fatalf("filtered rows = %+v, want one waiting group and one task", rows)
 	}
 
-	a.taskFilter = ""
-	if got := len(a.taskRows(lowerTrim(a.filter), a.taskFilter)); got != 6 { // three groups, three tasks
+	a.workspace.taskFilter = ""
+	if got := len(a.taskRows(lowerTrim(a.workspace.filter), a.workspace.taskFilter)); got != 6 { // three groups, three tasks
 		t.Fatalf("all rows = %d, want 6", got)
 	}
 
 	// A state with no task of its own says so rather than drawing nothing.
-	a.taskFilter = "sleeping"
-	a.tasks = []protocol.Task{{ID: 9, Title: "waiting", State: "waiting"}}
-	if rows := a.taskRows(lowerTrim(a.filter), a.taskFilter); len(rows) != 1 || rows[0].kind != railHint {
+	a.workspace.taskFilter = "sleeping"
+	a.workspace.tasks = []protocol.Task{{ID: 9, Title: "waiting", State: "waiting"}}
+	if rows := a.taskRows(lowerTrim(a.workspace.filter), a.workspace.taskFilter); len(rows) != 1 || rows[0].kind != railHint {
 		t.Fatalf("empty state rows = %+v", rows)
 	}
 }

@@ -24,19 +24,19 @@ var errNoChat = errors.New("no chat is open")
 
 // worktreePath is where the open chat's files live.
 func (a *App) worktreePath() (string, error) {
-	if a.active == 0 {
+	if a.workspace.active == 0 {
 		return "", errNoChat
 	}
-	if a.changes.conv == a.active {
-		if path := strings.TrimSpace(a.changes.workspace); path != "" {
+	if a.panels.changes.conv == a.workspace.active {
+		if path := strings.TrimSpace(a.panels.changes.workspace); path != "" {
 			return path, nil
 		}
 	}
-	ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
+	ctx, cancel := context.WithTimeout(a.sync.ctx, 15*time.Second)
 	defer cancel()
 	// Changes rather than Git: its workspace field is the same one the drawer
 	// uses, and it is the cheaper of the two reads.
-	changes, err := a.api.Changes(ctx, a.active)
+	changes, err := a.api.Changes(ctx, a.workspace.active)
 	if err != nil {
 		return "", err
 	}

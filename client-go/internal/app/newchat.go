@@ -26,10 +26,10 @@ type newChatState struct {
 // openNewChat shows the dialog with the built-in workspace already chosen.
 func (a *App) openNewChat() {
 	a.openModal(modalNewChat)
-	a.newChatPanel.branch = ""
-	a.newChatPanel.failed = ""
-	a.newChatPanel.busy = false
-	if !a.projects.loaded {
+	a.panels.newChatPanel.branch = ""
+	a.panels.newChatPanel.failed = ""
+	a.panels.newChatPanel.busy = false
+	if !a.panels.projects.loaded {
 		a.loadProjects()
 	}
 	a.invalidate()
@@ -38,16 +38,16 @@ func (a *App) openNewChat() {
 // createNewChat starts the chat the dialog describes, then closes it.
 func (a *App) createNewChat() {
 	a.syncBinds()
-	if a.newChatPanel.busy || a.api == nil {
+	if a.panels.newChatPanel.busy || a.api == nil {
 		return
 	}
-	project := a.newChatPanel.project
-	branch := strings.TrimSpace(a.newChatPanel.branch)
-	a.newChatPanel.busy = true
-	a.newChatPanel.failed = ""
+	project := a.panels.newChatPanel.project
+	branch := strings.TrimSpace(a.panels.newChatPanel.branch)
+	a.panels.newChatPanel.busy = true
+	a.panels.newChatPanel.failed = ""
 	a.invalidate()
 	client := a.api
-	ctx := a.ctx
+	ctx := a.sync.ctx
 	go func() {
 		call, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
@@ -58,14 +58,14 @@ func (a *App) createNewChat() {
 
 // applyNewChat closes the dialog and opens the chat it made.
 func (a *App) applyNewChat(convID int, err error) {
-	a.newChatPanel.busy = false
+	a.panels.newChatPanel.busy = false
 	if err != nil {
-		a.newChatPanel.failed = err.Error()
+		a.panels.newChatPanel.failed = err.Error()
 		a.invalidate()
 		return
 	}
 	a.closeModal(modalNewChat)
-	a.newChatPanel.branch = ""
+	a.panels.newChatPanel.branch = ""
 	a.requestRefresh()
 	a.post(selectEvent{convID: convID})
 	a.invalidate()
@@ -73,7 +73,7 @@ func (a *App) applyNewChat(convID int, err error) {
 
 // newChatDialog draws the dialog: which project, which branch, and the two answers.
 func (a *App) newChatDialog(t theme.Tokens) {
-	if !(a.modal == modalNewChat) {
+	if !(a.panels.modal == modalNewChat) {
 		return
 	}
 	ui.Dialog(a.modalSignal(), func(panel ui.Element) {
@@ -83,23 +83,23 @@ func (a *App) newChatDialog(t theme.Tokens) {
 				ui.Text(i18n.T("newChatProject")).Style(s.FontSize(theme.TextMicro), s.FontWeight(600), s.TextColor(t.Ink3))
 				ui.Column().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
 					a.newChatProjectRow(t, "", i18n.T("newChatSandbox"))
-					for _, project := range a.projects.items {
+					for _, project := range a.panels.projects.items {
 						a.newChatProjectRow(t, project.ID, project.Name)
 					}
 				})
 				ui.Text(i18n.T("newChatBranch")).Style(s.FontSize(theme.TextMicro), s.FontWeight(600), s.TextColor(t.Ink3))
 				ui.Row().Style(s.Width(s.Fill), s.Height(34), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Align(s.Center), s.Background(t.Field), s.BorderWidth(1), s.BorderColor(t.LineSoft)).Children(func() {
-					field := ui.TextInput(a.bindStr(&a.newChatPanel.branch)).
+					field := ui.TextInput(a.bindStr(&a.panels.newChatPanel.branch)).
 						Placeholder(i18n.T("branchNamePlaceholder"))
 					field.Style(s.FontSize(theme.TextRow), s.Height(24), s.Grow(1), s.Font(monoFont))
 					field.OnSubmit(func() { a.createNewChat() })
 				})
 				ui.Text(i18n.T("newChatBranchHint")).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.MaxLines(2))
-				if a.newChatPanel.failed != "" {
-					ui.Text(a.newChatPanel.failed).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Red), s.MaxLines(3))
+				if a.panels.newChatPanel.failed != "" {
+					ui.Text(a.panels.newChatPanel.failed).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Red), s.MaxLines(3))
 				}
 				ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Align(s.Center), s.Gap(8)).Children(func() {
-					if a.newChatPanel.busy {
+					if a.panels.newChatPanel.busy {
 						ui.Spinner().Style(s.Width(12), s.Height(12)).Style(s.TextColor(t.Ink3))
 					}
 					a.dialogButton(t, i18n.T("cancel"), false, func() { a.closeModal(modalNewChat) })
@@ -111,7 +111,7 @@ func (a *App) newChatDialog(t theme.Tokens) {
 
 // newChatProjectRow is one choice of project, with the chosen one filled in.
 func (a *App) newChatProjectRow(t theme.Tokens, id, label string) {
-	on := a.newChatPanel.project == id
+	on := a.panels.newChatPanel.project == id
 	row := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(28), s.Radius(theme.RadiusChip), s.Padding(0, 8), s.Align(s.Center), s.Justify(s.Start), s.Cursor(s.CursorPointer))
 	if on {
 		row = row.Style(s.Background(t.Field))
@@ -119,7 +119,7 @@ func (a *App) newChatProjectRow(t theme.Tokens, id, label string) {
 		row = row.Style(s.Hover(s.Background(t.Hover)))
 	}
 	row.OnClick(func() {
-		a.newChatPanel.project = id
+		a.panels.newChatPanel.project = id
 		a.invalidate()
 	})
 	row.Children(func() {

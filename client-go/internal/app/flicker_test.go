@@ -10,17 +10,17 @@ func TestTailEventOnlyBumpsRailRev(t *testing.T) {
 	a := newApp(Config{})
 	defer a.Close()
 	a.openModal(modalModelPick)
-	composer := a.composerRev.Get()
-	modal := a.modalRev.Get()
-	rail := a.railRev.Get()
-	a.postRail(tailEvent{tail: &tailResult{convID: 3, at: a.now}})
-	if got := a.railRev.Get(); got != rail+1 {
+	composer := a.ui.composerRev.Get()
+	modal := a.ui.modalRev.Get()
+	rail := a.ui.railRev.Get()
+	a.postRail(tailEvent{tail: &tailResult{convID: 3, at: a.workspace.now}})
+	if got := a.ui.railRev.Get(); got != rail+1 {
 		t.Fatalf("railRev = %d, want %d", got, rail+1)
 	}
-	if got := a.composerRev.Get(); got != composer {
+	if got := a.ui.composerRev.Get(); got != composer {
 		t.Fatalf("composerRev changed: %d -> %d", composer, got)
 	}
-	if got := a.modalRev.Get(); got != modal {
+	if got := a.ui.modalRev.Get(); got != modal {
 		t.Fatalf("modalRev changed: %d -> %d", modal, got)
 	}
 }
@@ -31,14 +31,14 @@ func TestBackgroundInvalidationPreservesModal(t *testing.T) {
 	a := newApp(Config{})
 	defer a.Close()
 	a.openModal(modalModelPick)
-	modal := a.modalRev.Get()
-	composer := a.composerRev.Get()
-	rail := a.railRev.Get()
+	modal := a.ui.modalRev.Get()
+	composer := a.ui.composerRev.Get()
+	rail := a.ui.railRev.Get()
 	a.bumpBackground()
-	if got := a.modalRev.Get(); got != modal {
+	if got := a.ui.modalRev.Get(); got != modal {
 		t.Fatalf("modalRev changed on background bump: %d -> %d", modal, got)
 	}
-	if a.composerRev.Get() == composer || a.railRev.Get() == rail {
+	if a.ui.composerRev.Get() == composer || a.ui.railRev.Get() == rail {
 		t.Fatal("background bump should still update non-modal regions")
 	}
 }
@@ -48,9 +48,9 @@ func TestModalStateChangeWakesModalRegion(t *testing.T) {
 	a := newApp(Config{})
 	defer a.Close()
 	a.openModal(modalModelPick)
-	before := a.modalRev.Get()
+	before := a.ui.modalRev.Get()
 	a.applyModels(nil, nil)
-	if a.modalRev.Get() == before {
+	if a.ui.modalRev.Get() == before {
 		t.Fatal("applyModels did not wake modalRev")
 	}
 }

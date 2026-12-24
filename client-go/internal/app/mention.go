@@ -66,38 +66,38 @@ func (m *mentionState) reset() {
 func (a *App) syncMentions() {
 	// A mention is the @ that starts the last word, if any: once a space
 	// follows it the sentence has moved on.
-	draft := a.draft
-	if a.mention.dismissedAtDraft != "" {
-		if draft == a.mention.dismissedAtDraft {
-			a.mention.open = false
+	draft := a.composer.draft
+	if a.composer.mention.dismissedAtDraft != "" {
+		if draft == a.composer.mention.dismissedAtDraft {
+			a.composer.mention.open = false
 			return
 		}
-		a.mention.dismissedAtDraft = ""
+		a.composer.mention.dismissedAtDraft = ""
 	}
 	at := strings.LastIndexByte(draft, '@')
 	if at < 0 || strings.ContainsAny(draft[at:], " \n\t") {
-		a.mention.open = false
+		a.composer.mention.open = false
 		return
 	}
 	query := draft[at+1:]
 	if len(query) > 64 {
-		a.mention.open = false
+		a.composer.mention.open = false
 		return
 	}
-	if a.repoFiles.all == nil && !a.repoFiles.busy {
+	if a.composer.repoFiles.all == nil && !a.composer.repoFiles.busy {
 		a.loadRepoFiles()
 	}
 	hits := a.mentionCandidates(query)
-	a.mention.query = query
+	a.composer.mention.query = query
 	if len(hits) == 0 {
-		a.mention.open = false
-		a.mention.hits = nil
+		a.composer.mention.open = false
+		a.composer.mention.hits = nil
 		return
 	}
-	a.mention.open = true
-	a.mention.hits = hits
-	if a.mention.index >= len(hits) {
-		a.mention.index = 0
+	a.composer.mention.open = true
+	a.composer.mention.hits = hits
+	if a.composer.mention.index >= len(hits) {
+		a.composer.mention.index = 0
 	}
 }
 
@@ -107,7 +107,7 @@ func (a *App) syncMentions() {
 func (a *App) mentionCandidates(query string) []mentionHit {
 	q := strings.ToLower(strings.TrimSpace(query))
 	var prefix, contains []mentionHit
-	for _, path := range a.repoFiles.all {
+	for _, path := range a.composer.repoFiles.all {
 		name := strings.ToLower(path)
 		if q != "" && !strings.Contains(name, q) {
 			continue
@@ -153,31 +153,31 @@ func (a *App) mentionCandidates(query string) []mentionHit {
 // it, Enter takes the row, Escape puts the list away and leaves the text. It
 // reports whether the key was consumed.
 func (a *App) mentionKey(k ui.TextKey) bool {
-	if !a.mention.open {
+	if !a.composer.mention.open {
 		return false
 	}
 	switch k.Key {
 	case ui.KeyUp:
-		a.mention.index--
-		if a.mention.index < 0 {
-			a.mention.index = len(a.mention.hits) - 1
+		a.composer.mention.index--
+		if a.composer.mention.index < 0 {
+			a.composer.mention.index = len(a.composer.mention.hits) - 1
 		}
 		a.invalidate()
 		return true
 	case ui.KeyDown:
-		a.mention.index = (a.mention.index + 1) % len(a.mention.hits)
+		a.composer.mention.index = (a.composer.mention.index + 1) % len(a.composer.mention.hits)
 		a.invalidate()
 		return true
 	case ui.KeyEnter:
 		if k.Mods&ui.Shift != 0 {
 			return false // a newline is still a newline
 		}
-		a.pickMention(a.mention.index)
+		a.pickMention(a.composer.mention.index)
 		return true
 	case ui.KeyEscape:
 		a.syncBinds()
-		a.mention.open = false
-		a.mention.dismissedAtDraft = a.draft
+		a.composer.mention.open = false
+		a.composer.mention.dismissedAtDraft = a.composer.draft
 		a.invalidate()
 		return true
 	}
@@ -187,33 +187,33 @@ func (a *App) mentionKey(k ui.TextKey) bool {
 // pickMention puts the chosen row where the @word was and hands the composer
 // back: the caret belongs after what was just named.
 func (a *App) pickMention(index int) {
-	if index < 0 || index >= len(a.mention.hits) {
+	if index < 0 || index >= len(a.composer.mention.hits) {
 		return
 	}
-	at := strings.LastIndexByte(a.draft, '@')
+	at := strings.LastIndexByte(a.composer.draft, '@')
 	if at < 0 {
-		a.mention.open = false
+		a.composer.mention.open = false
 		return
 	}
-	hit := a.mention.hits[index]
-	a.draft = a.draft[:at] + hit.insert + " "
-	a.mention.open = false
-	a.mention.hits = nil
-	a.mention.index = 0
-	a.prefs.setDraft(a.active, a.draft)
-	a.focusComposer = true
+	hit := a.composer.mention.hits[index]
+	a.composer.draft = a.composer.draft[:at] + hit.insert + " "
+	a.composer.mention.open = false
+	a.composer.mention.hits = nil
+	a.composer.mention.index = 0
+	a.prefs.setDraft(a.workspace.active, a.composer.draft)
+	a.composer.focusComposer = true
 	a.invalidate()
 }
 
 // mentionList draws the candidates just above the input, inside the composer's
 // own card so it reads as part of writing rather than as a modal over it.
 func (a *App) mentionList(t theme.Tokens) {
-	if !a.mention.open || len(a.mention.hits) == 0 {
+	if !a.composer.mention.open || len(a.composer.mention.hits) == 0 {
 		return
 	}
 	ui.Column().Style(s.Width(s.Fill), s.Radius(theme.RadiusControl), s.BorderWidth(1), s.BorderColor(t.Border), s.Background(t.Background), s.Padding(4, 4), s.Gap(4)).Children(func() {
-		for i, hit := range a.mention.hits {
-			hot := i == a.mention.index
+		for i, hit := range a.composer.mention.hits {
+			hot := i == a.composer.mention.index
 			row := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(24), s.Radius(theme.RadiusChip), s.Padding(0, 8), s.Justify(s.Start), s.Align(s.Center), s.Gap(8), s.Cursor(s.CursorPointer))
 			if hot {
 				row = row.Style(s.Background(t.Selection))
@@ -271,15 +271,15 @@ type repoFiles struct {
 // loadRepoFiles asks for the checkout's files on a goroutine: worktreePath may
 // have to read the bridge first, and that read must not hold up the frame.
 func (a *App) loadRepoFiles() {
-	a.repoFiles.busy = true
-	a.repoFiles.seq++
-	seq := a.repoFiles.seq
-	convID := a.active
-	a.repoFiles.convID = convID
-	a.repoFiles.gen++
+	a.composer.repoFiles.busy = true
+	a.composer.repoFiles.seq++
+	seq := a.composer.repoFiles.seq
+	convID := a.workspace.active
+	a.composer.repoFiles.convID = convID
+	a.composer.repoFiles.gen++
 	cached := ""
-	if a.changes.conv == convID {
-		cached = strings.TrimSpace(a.changes.workspace)
+	if a.panels.changes.conv == convID {
+		cached = strings.TrimSpace(a.panels.changes.workspace)
 	}
 	go func() {
 		root, files, err := a.readRepoFilesFor(convID, cached)
@@ -290,31 +290,31 @@ func (a *App) loadRepoFiles() {
 // applyRepoFiles takes the list that came back, unless a newer opening has
 // already asked for another one.
 func (a *App) applyRepoFiles(convID, seq int, root string, files []string, err error) {
-	if convID != a.active || convID != a.repoFiles.convID || seq != a.repoFiles.seq {
+	if convID != a.workspace.active || convID != a.composer.repoFiles.convID || seq != a.composer.repoFiles.seq {
 		return
 	}
-	a.repoFiles.busy = false
+	a.composer.repoFiles.busy = false
 	if err != nil {
-		a.repoFiles.err = err.Error()
-		a.repoFiles.all = nil
+		a.composer.repoFiles.err = err.Error()
+		a.composer.repoFiles.all = nil
 		a.invalidate()
 		return
 	}
-	a.repoFiles.root = root
-	a.repoFiles.all = files
-	a.repoFiles.err = ""
+	a.composer.repoFiles.root = root
+	a.composer.repoFiles.all = files
+	a.composer.repoFiles.err = ""
 	a.invalidate()
 }
 
 // resetRepoFilesForConversation invalidates in-flight reads and clears the old chat's list.
 func (a *App) resetRepoFilesForConversation(convID int) {
-	a.repoFiles.gen++
-	a.repoFiles.seq++
-	a.repoFiles.convID = convID
-	a.repoFiles.root = ""
-	a.repoFiles.all = nil
-	a.repoFiles.busy = false
-	a.repoFiles.err = ""
+	a.composer.repoFiles.gen++
+	a.composer.repoFiles.seq++
+	a.composer.repoFiles.convID = convID
+	a.composer.repoFiles.root = ""
+	a.composer.repoFiles.all = nil
+	a.composer.repoFiles.busy = false
+	a.composer.repoFiles.err = ""
 }
 
 // readRepoFilesFor resolves one conversation's checkout without touching App state from a worker goroutine.
@@ -326,7 +326,7 @@ func (a *App) readRepoFilesFor(convID int, cached string) (string, []string, err
 		files, err := repoFilesAt(cached)
 		return cached, files, err
 	}
-	ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
+	ctx, cancel := context.WithTimeout(a.sync.ctx, 15*time.Second)
 	defer cancel()
 	changes, err := a.api.Changes(ctx, convID)
 	if err != nil {

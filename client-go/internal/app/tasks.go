@@ -28,13 +28,13 @@ var taskGroups = []struct {
 // taskRows projects the task list: one header per non-empty group, then its
 // rows, filtered by the rail's search box.
 func (a *App) taskRows(filter, state string) []railRow {
-	rows := make([]railRow, 0, len(a.tasks)+len(taskGroups))
+	rows := make([]railRow, 0, len(a.workspace.tasks)+len(taskGroups))
 	for _, group := range taskGroups {
 		if state != "" && state != group.state {
 			continue
 		}
 		var tasks []railRow
-		for _, task := range a.tasks {
+		for _, task := range a.workspace.tasks {
 			if taskState(task) != group.state {
 				continue
 			}
@@ -117,7 +117,7 @@ func taskKindLabel(kind string) string {
 		return i18n.T("taskRoutine")
 	case "app.digest":
 		return i18n.T("taskDigest")
-	case "app.usage-sampler":
+	case "app.panels.usage-sampler":
 		return i18n.T("taskSampler")
 	case "app.reminder":
 		return i18n.T("taskReminder")
@@ -165,7 +165,7 @@ func (a *App) railTaskMenu(t theme.Tokens, task protocol.Task) {
 		// As the chat row's: mounted always, drawn for the task at work or under
 		// the pointer.
 		ui.Show(func() bool {
-			return task.State == "working" || task.State == "running" || a.hoverTask.Get() == task.ID
+			return task.State == "working" || task.State == "running" || a.ui.hoverTask.Get() == task.ID
 		}, func() {
 			ui.Text("⋯").Style(style.FontSize(theme.TextSmall), style.FontWeight(600), style.TextColor(t.Ink3))
 		})
@@ -197,7 +197,7 @@ func (a *App) railTaskRow(t theme.Tokens, row railRow) {
 	taskID := row.task.ID
 	item.OnHover(func(in bool) {
 		if in {
-			a.hoverTask.Set(taskID)
+			a.ui.hoverTask.Set(taskID)
 		}
 	})
 	cancellable := taskStoppable(row.task.State) || taskClosable(row.task.State)
@@ -294,14 +294,14 @@ func taskTone(t theme.Tokens, state string) taskToneDef {
 // where they are actionable; the foot only totals.
 func (a *App) taskTableFoot(t theme.Tokens) {
 	working := 0
-	for _, task := range a.tasks {
+	for _, task := range a.workspace.tasks {
 		if task.State == "working" || task.State == "running" {
 			working++
 		}
 	}
 	ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(t.Line))
 	ui.Row().Style(style.Width(style.Fill), style.Height(30), style.Padding(0, 8), style.Gap(8), style.Align(style.Center), style.Background(t.Inset)).Children(func() {
-		ui.Text(i18n.TF("taskSum", map[string]any{"n": len(a.tasks)})).
+		ui.Text(i18n.TF("taskSum", map[string]any{"n": len(a.workspace.tasks)})).
 			Style(style.FontSize(theme.TextSmall), style.FontWeight(500), style.TextColor(t.Ink2), style.Grow(1), style.MaxLines(1))
 		if working > 0 {
 			ui.Text(itoa(working)+" "+i18n.T("groupWorking")).Style(style.FontSize(theme.TextMicro), style.TextColor(t.Brand), style.MaxLines(1))
@@ -333,7 +333,7 @@ func (a *App) taskFilterRow(t theme.Tokens) {
 		{"sleeping", i18n.T("groupSleeping")},
 	}
 	perRow := len(segments)
-	if a.railW <= taskSegNarrow {
+	if a.ui.railW <= taskSegNarrow {
 		perRow = 2
 	}
 	track := ui.Column().Style(style.Width(style.Fill), style.Padding(4), style.Gap(4), style.Radius(theme.RadiusControl), style.Background(t.Hover))
@@ -368,7 +368,7 @@ func (a *App) taskSegmentRow(t theme.Tokens, segments []taskSegment) {
 	ui.Row().Style(style.Width(style.Fill), style.Height(24), style.Gap(4), style.Align(style.Center)).Children(func() {
 		for _, segment := range segments {
 			segment := segment
-			active := a.taskFilter == segment.state
+			active := a.workspace.taskFilter == segment.state
 			btn := ui.ButtonBase().Style(style.Grow(1), style.Height(24), style.Radius(theme.RadiusChip), style.Justify(style.Center), style.Align(style.Center), style.Cursor(style.CursorPointer))
 			if active {
 				btn = btn.Style(style.Background(t.Surface))
@@ -384,7 +384,7 @@ func (a *App) taskSegmentRow(t theme.Tokens, segments []taskSegment) {
 				ui.Text(segment.label).Style(style.FontSize(theme.TextMicro), style.FontWeight(style.Weight(weight)), style.TextColor(color), style.MaxLines(1))
 			})
 			btn.OnClick(func() {
-				a.taskFilter = segment.state
+				a.workspace.taskFilter = segment.state
 				a.invalidate()
 			})
 		}

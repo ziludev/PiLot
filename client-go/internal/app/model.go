@@ -65,12 +65,12 @@ const modelRecents = 5
 // model, the models chosen before, the default's provider — because the
 // catalog's own order starts at whichever aggregator sorts first.
 func (a *App) modelMatches() []protocol.ModelEntry {
-	filter := strings.ToLower(strings.TrimSpace(a.pick.filter))
+	filter := strings.ToLower(strings.TrimSpace(a.panels.pick.filter))
 	if filter == "" {
 		return a.modelOrdered()
 	}
 	var out []protocol.ModelEntry
-	for _, entry := range a.pick.catalog {
+	for _, entry := range a.panels.pick.catalog {
 		hay := strings.ToLower(entry.Name + " " + entry.ID + " " + entry.Provider + " " + entry.ProviderName)
 		if strings.Contains(hay, filter) {
 			out = append(out, entry)
@@ -82,8 +82,8 @@ func (a *App) modelMatches() []protocol.ModelEntry {
 // modelOrdered is the panel with nothing typed: current, recent, the default
 // provider, then the rest of the catalog as the bridge lists it.
 func (a *App) modelOrdered() []protocol.ModelEntry {
-	seen := make(map[string]bool, len(a.pick.catalog))
-	out := make([]protocol.ModelEntry, 0, len(a.pick.catalog))
+	seen := make(map[string]bool, len(a.panels.pick.catalog))
+	out := make([]protocol.ModelEntry, 0, len(a.panels.pick.catalog))
 	add := func(entry protocol.ModelEntry) {
 		key := modelKey(entry)
 		if seen[key] {
@@ -101,18 +101,18 @@ func (a *App) modelOrdered() []protocol.ModelEntry {
 		}
 	}
 	provider := ""
-	if a.defaultModel != nil {
-		provider = a.defaultModel.Provider
+	if a.workspace.defaultModel != nil {
+		provider = a.workspace.defaultModel.Provider
 	}
 	if provider == "" && a.modelRef() != nil {
 		provider = a.modelRef().Provider
 	}
-	for _, entry := range a.pick.catalog {
+	for _, entry := range a.panels.pick.catalog {
 		if entry.Provider == provider {
 			add(entry)
 		}
 	}
-	for _, entry := range a.pick.catalog {
+	for _, entry := range a.panels.pick.catalog {
 		add(entry)
 	}
 	return out
@@ -139,7 +139,7 @@ const pickGroupKey = "recent"
 // question about models and not about who makes them.
 func (a *App) pickRows() []pickRow {
 	matches := a.modelMatches()
-	if strings.TrimSpace(a.pick.filter) != "" {
+	if strings.TrimSpace(a.panels.pick.filter) != "" {
 		rows := make([]pickRow, 0, len(matches))
 		for _, entry := range matches {
 			rows = append(rows, pickRow{key: modelKey(entry), entry: entry})
@@ -190,7 +190,7 @@ func (a *App) pickRows() []pickRow {
 // the panel to check — and folded otherwise; folding one by hand is remembered
 // for as long as the panel is open.
 func (a *App) pickOpen(key string) bool {
-	if closed, ok := a.pick.closed[key]; ok {
+	if closed, ok := a.panels.pick.closed[key]; ok {
 		return !closed
 	}
 	if key == pickGroupKey {
@@ -199,15 +199,15 @@ func (a *App) pickOpen(key string) bool {
 	if a.modelRef() != nil && a.modelRef().Provider == key {
 		return true
 	}
-	return a.defaultModel != nil && a.defaultModel.Provider == key
+	return a.workspace.defaultModel != nil && a.workspace.defaultModel.Provider == key
 }
 
 // togglePick folds a provider's models away, or brings them back.
 func (a *App) togglePick(key string) {
-	if a.pick.closed == nil {
-		a.pick.closed = map[string]bool{}
+	if a.panels.pick.closed == nil {
+		a.panels.pick.closed = map[string]bool{}
 	}
-	a.pick.closed[key] = a.pickOpen(key)
+	a.panels.pick.closed[key] = a.pickOpen(key)
 	a.invalidateModal()
 }
 
@@ -261,9 +261,9 @@ func (a *App) modelEntry(ref *protocol.ModelRef) *protocol.ModelEntry {
 	if ref == nil {
 		return nil
 	}
-	for i, entry := range a.pick.catalog {
+	for i, entry := range a.panels.pick.catalog {
 		if entry.Provider == ref.Provider && entry.ID == ref.ModelID {
-			return &a.pick.catalog[i]
+			return &a.panels.pick.catalog[i]
 		}
 	}
 	return nil
@@ -274,7 +274,7 @@ func (a *App) modelEntry(ref *protocol.ModelRef) *protocol.ModelEntry {
 func (a *App) modelName() string {
 	ref := a.modelRef()
 	if ref == nil {
-		ref = a.defaultModel
+		ref = a.workspace.defaultModel
 	}
 	if entry := a.modelEntry(ref); entry != nil && entry.Name != "" {
 		return entry.Name
@@ -300,28 +300,28 @@ type modelRefusal struct {
 
 // openModelPicker shows the panel and asks for the catalog the first time.
 func (a *App) openModelPicker() {
-	if a.modal == modalModelPick {
+	if a.panels.modal == modalModelPick {
 		a.closeModal(modalModelPick)
 		return
 	}
 	a.openModal(modalModelPick)
-	a.modelRefusal = nil
-	a.pick.focus = true
-	a.pick.filter = ""
-	a.pick.seen = ""
-	a.pick.sel = 0
-	a.pick.closed = map[string]bool{}
+	a.panels.modelRefusal = nil
+	a.panels.pick.focus = true
+	a.panels.pick.filter = ""
+	a.panels.pick.seen = ""
+	a.panels.pick.sel = 0
+	a.panels.pick.closed = map[string]bool{}
 	for i, entry := range a.modelMatches() {
 		if a.modelRef() != nil && entry.Provider == a.modelRef().Provider && entry.ID == a.modelRef().ModelID {
-			a.pick.sel = i
+			a.panels.pick.sel = i
 		}
 	}
-	if a.pick.fetched {
+	if a.panels.pick.fetched {
 		return
 	}
-	a.pick.fetched = true
+	a.panels.pick.fetched = true
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, 10*time.Second)
 		defer cancel()
 		list, err := a.api.Models(ctx)
 		a.post(modelsEvent{models: list, err: err})
@@ -348,7 +348,7 @@ func (a *App) chooseModel(entry protocol.ModelEntry) {
 	a.setModelRef(&protocol.ModelRef{Provider: entry.Provider, ModelID: entry.ID})
 	a.setThinking(level)
 	a.closeModal(modalModelPick)
-	a.pick.filter = ""
+	a.panels.pick.filter = ""
 	a.writeModel(entry, level, false, "chat")
 }
 
@@ -359,7 +359,7 @@ func (a *App) setDefaultModel(entry protocol.ModelEntry) {
 
 // forceModelSwitch retries the refused write with force set, bypassing probe.
 func (a *App) forceModelSwitch() {
-	r := a.modelRefusal
+	r := a.panels.modelRefusal
 	if r == nil {
 		return
 	}
@@ -367,11 +367,11 @@ func (a *App) forceModelSwitch() {
 }
 
 func (a *App) writeModel(entry protocol.ModelEntry, level string, force bool, kind string) {
-	conv := a.active
+	conv := a.workspace.active
 	ref := protocol.ModelRef{Provider: entry.Provider, ModelID: entry.ID}
-	a.modelRefusal = nil
+	a.panels.modelRefusal = nil
 	go func() {
-		ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
+		ctx, cancel := context.WithTimeout(a.sync.ctx, 10*time.Second)
 		defer cancel()
 		var err error
 		if kind == "default" {
@@ -387,20 +387,20 @@ func (a *App) applyModelEvent(e modelSetEvent) {
 	if e.err != nil {
 		var refused *api.StatusError
 		if errors.As(e.err, &refused) && refused.Code == 422 {
-			a.modelRefusal = &modelRefusal{kind: e.kind, convID: e.convID, entry: e.entry, level: e.level, reason: refused.Reason}
-			if a.modal != modalModelPick {
+			a.panels.modelRefusal = &modelRefusal{kind: e.kind, convID: e.convID, entry: e.entry, level: e.level, reason: refused.Reason}
+			if a.panels.modal != modalModelPick {
 				a.openModal(modalModelPick)
 			}
 			a.invalidateModal()
 			return
 		}
-		a.modelRefusal = nil
+		a.panels.modelRefusal = nil
 		a.applyModelSet(e.convID, e.err)
 		return
 	}
-	a.modelRefusal = nil
+	a.panels.modelRefusal = nil
 	if e.kind == "default" {
-		a.defaultModel = &protocol.ModelRef{Provider: e.entry.Provider, ModelID: e.entry.ID}
+		a.workspace.defaultModel = &protocol.ModelRef{Provider: e.entry.Provider, ModelID: e.entry.ID}
 		a.post(noticeEvent{notice: i18n.T("modelDefaultSet"), ok: true})
 		a.invalidate()
 		return
@@ -408,7 +408,7 @@ func (a *App) applyModelEvent(e modelSetEvent) {
 	if e.force {
 		a.closeModal(modalModelPick)
 	}
-	if e.convID == a.active {
+	if e.convID == a.workspace.active {
 		a.loadThread(e.convID)
 	}
 }
@@ -439,7 +439,7 @@ func (a *App) movePick(delta int) {
 	if n == 0 {
 		return
 	}
-	a.pick.sel = (a.pick.sel + delta + n) % n
+	a.panels.pick.sel = (a.panels.pick.sel + delta + n) % n
 	a.revealPick()
 	a.invalidateModal()
 }
@@ -451,14 +451,14 @@ func (a *App) revealPick() {
 	if len(matches) == 0 {
 		return
 	}
-	if a.pick.sel >= len(matches) {
-		a.pick.sel = len(matches) - 1
+	if a.panels.pick.sel >= len(matches) {
+		a.panels.pick.sel = len(matches) - 1
 	}
-	key := modelKey(matches[a.pick.sel])
+	key := modelKey(matches[a.panels.pick.sel])
 	if row := a.pickRowOf(key); row >= 0 {
 		return
 	}
-	delete(a.pick.closed, matches[a.pick.sel].Provider)
+	delete(a.panels.pick.closed, matches[a.panels.pick.sel].Provider)
 	if row := a.pickRowOf(key); row >= 0 {
 	}
 }
@@ -469,10 +469,10 @@ func (a *App) choosePick() {
 	if len(matches) == 0 {
 		return
 	}
-	if a.pick.sel >= len(matches) {
-		a.pick.sel = len(matches) - 1
+	if a.panels.pick.sel >= len(matches) {
+		a.panels.pick.sel = len(matches) - 1
 	}
-	a.chooseModel(matches[a.pick.sel])
+	a.chooseModel(matches[a.panels.pick.sel])
 }
 
 // modelChip is the line in the composer that says what will answer, and the
@@ -486,7 +486,7 @@ func (a *App) modelChip(t theme.Tokens) {
 	// no chip around it — hover is what says it is pressable.
 	button := ui.ButtonBase().Style(s.Height(28), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Gap(4), s.Align(s.Center), s.Cursor(s.CursorPointer)).Tooltip(i18n.T("model"))
 	button = button.Style(s.Hover(s.Background(t.Hover)))
-	if a.modal == modalModelPick {
+	if a.panels.modal == modalModelPick {
 		button = button.Style(s.Background(t.Hover))
 	}
 	button.Children(func() {
@@ -502,16 +502,16 @@ func (a *App) modelChip(t theme.Tokens) {
 // click-anywhere-else dismissal and Escape, the filter keeps the keys, and ⌘K
 // already proves the shape works with a text field inside it.
 func (a *App) modelDialog(t theme.Tokens) {
-	if !(a.modal == modalModelPick) {
+	if !(a.panels.modal == modalModelPick) {
 		return
 	}
 	// A new filter starts at the top of its own results.
-	if a.pick.seen != a.pick.filter {
-		a.pick.seen = a.pick.filter
-		a.pick.sel = 0
+	if a.panels.pick.seen != a.panels.pick.filter {
+		a.panels.pick.seen = a.panels.pick.filter
+		a.panels.pick.sel = 0
 		// A filter is a question; the providers it leaves are the answer, so
 		// every one of them is open.
-		a.pick.closed = map[string]bool{}
+		a.panels.pick.closed = map[string]bool{}
 	}
 	ui.DialogBase(a.modalSignal(), func(backdrop, panel ui.Element) {
 		// A quarter-dark window rather than the modal's 40%: the list is small and the
@@ -524,16 +524,16 @@ func (a *App) modelDialog(t theme.Tokens) {
 			field := ui.Row().Style(s.Width(s.Fill), s.Height(32), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Gap(8), s.Background(t.Field), s.BorderWidth(1), s.BorderColor(t.LineSoft), s.Align(s.Center))
 			field.Children(func() {
 				ui.Icon(icons.Search).Style(s.Width(12), s.Height(12)).Style(s.TextColor(t.Ink3))
-				input := ui.TextInput(a.bindStr(&a.pick.filter)).
+				input := ui.TextInput(a.bindStr(&a.panels.pick.filter)).
 					Placeholder(i18n.T("modelSearch"))
 				input.Style(s.Width(s.Fill), s.Height(22), s.FontSize(theme.TextBody))
-				if a.pick.focus {
+				if a.panels.pick.focus {
 					input.AutoFocus()
-					a.pick.focus = false
+					a.panels.pick.focus = false
 				}
 				input.OnTextKey(a.modelKey)
 			})
-			if r := a.modelRefusal; r != nil {
+			if r := a.panels.modelRefusal; r != nil {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(4), s.Padding(8, 8), s.Radius(theme.RadiusControl), s.Background(t.OrangeTint), s.BorderWidth(1), s.BorderColor(t.Orange)).Children(func() {
 					ui.Row().Style(s.Width(s.Fill), s.Gap(4), s.Align(s.Center)).Children(func() {
 						ui.Icon(icons.AlertTriangle).Style(s.Width(11), s.Height(11)).Style(s.TextColor(t.Warning))
@@ -550,10 +550,10 @@ func (a *App) modelDialog(t theme.Tokens) {
 				})
 			}
 			switch {
-			case a.pick.failed:
+			case a.panels.pick.failed:
 				ui.Text(i18n.T("modelFailed")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.Destructive), s.Padding(4, 0))
 				return
-			case !a.pick.fetched || len(a.pick.catalog) == 0:
+			case !a.panels.pick.fetched || len(a.panels.pick.catalog) == 0:
 				ui.Text(i18n.T("loading")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.MutedFg), s.Padding(4, 0))
 				return
 			}
@@ -562,8 +562,8 @@ func (a *App) modelDialog(t theme.Tokens) {
 				ui.Text(i18n.T("noResults")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.MutedFg), s.Padding(4, 0))
 				return
 			}
-			if a.pick.sel >= len(matches) {
-				a.pick.sel = len(matches) - 1
+			if a.panels.pick.sel >= len(matches) {
+				a.panels.pick.sel = len(matches) - 1
 			}
 			// As tall as its rows, up to where the wheel takes over: a panel for
 			// four models should not be a 244pt hole under them.
@@ -574,7 +574,7 @@ func (a *App) modelDialog(t theme.Tokens) {
 			}
 			// Under a heading the provider is already said once, in the line above;
 			// a flat list of matches has no headings to say it, so each row does.
-			flat := strings.TrimSpace(a.pick.filter) != ""
+			flat := strings.TrimSpace(a.panels.pick.filter) != ""
 			ui.List(withIndex(rows), func(r indexed[pickRow]) int { return r.I }, func(r indexed[pickRow], _ ui.ListRow) {
 				i := r.I
 				row := rows[i]
@@ -582,10 +582,10 @@ func (a *App) modelDialog(t theme.Tokens) {
 					a.pickHeaderRow(t, row)
 					return
 				}
-				sel := matches[a.pick.sel]
+				sel := matches[a.panels.pick.sel]
 				a.modelRow(t, row.entry, row.entry.Provider == sel.Provider && row.entry.ID == sel.ID, flat)
 			}).Style(s.Height(height))
-			entry := matches[a.pick.sel]
+			entry := matches[a.panels.pick.sel]
 			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center), s.Padding(0, 4)).Children(func() {
 				ui.Spacer()
 				setDefault := ui.ButtonBase().Key("model-default").Style(s.Height(24), s.Radius(theme.RadiusChip), s.Padding(0, 8), s.Background(t.Secondary), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
@@ -735,14 +735,14 @@ func (a *App) modelKey(k ui.TextKey) bool {
 // since an empty list and an unreachable bridge look the same otherwise.
 func (a *App) applyModels(list *protocol.Models, err error) {
 	if err != nil || list == nil {
-		a.pick.failed = true
-		a.pick.fetched = false
+		a.panels.pick.failed = true
+		a.panels.pick.fetched = false
 		a.invalidateModal()
 		return
 	}
-	a.pick.failed = false
-	a.pick.catalog = list.Models
-	a.defaultModel = list.Default
+	a.panels.pick.failed = false
+	a.panels.pick.catalog = list.Models
+	a.workspace.defaultModel = list.Default
 	a.invalidateModal()
 }
 
@@ -760,7 +760,7 @@ func (a *App) applyModelSet(convID int, err error) {
 		notice += " · " + refused.Reason
 	}
 	a.post(noticeEvent{notice: notice})
-	if convID == a.active {
+	if convID == a.workspace.active {
 		a.loadThread(convID)
 	}
 }

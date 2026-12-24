@@ -16,7 +16,7 @@ import (
 // When collapsed it hides completely so the activity rail remains the sole
 // icon strip on the left.
 func (a *App) railView(t theme.Tokens) {
-	if a.railCollapsed {
+	if a.ui.railCollapsed {
 		return
 	}
 	// The edge sits over the seam between the two columns, so the pointer finds
@@ -29,8 +29,8 @@ func (a *App) railView(t theme.Tokens) {
 	// the ⋯ from under it, which marks the row again: the two wake each other.
 	col.OnHover(func(in bool) {
 		if !in {
-			a.hoverChat.Set(0)
-			a.hoverTask.Set(0)
+			a.ui.hoverChat.Set(0)
+			a.ui.hoverTask.Set(0)
 		}
 	})
 	col.Children(func() {
@@ -48,24 +48,24 @@ func (a *App) railView(t theme.Tokens) {
 // railCurrentWidth is what the column is laid out at: the dragged width, or
 // zero while the chat sidebar is collapsed.
 func (a *App) railCurrentWidth() float32 {
-	if a.railCollapsed {
+	if a.ui.railCollapsed {
 		return 0
 	}
-	return a.railW
+	return a.ui.railW
 }
 
 // toggleRailCollapsed folds the rail to icons and puts it back to the width it
 // had, so a collapsed rail is a place the reader returns from.
 func (a *App) toggleRailCollapsed() {
-	if a.railCollapsed {
-		if a.railWide >= railMin {
-			a.railW = a.railWide
+	if a.ui.railCollapsed {
+		if a.ui.railWide >= railMin {
+			a.ui.railW = a.ui.railWide
 		}
-		a.railCollapsed = false
+		a.ui.railCollapsed = false
 	} else {
-		a.railWide = a.railW
-		a.railCollapsed = true
-		a.railSearch = false
+		a.ui.railWide = a.ui.railW
+		a.ui.railCollapsed = true
+		a.ui.railSearch = false
 	}
 	a.invalidate()
 }
@@ -107,11 +107,11 @@ func (a *App) sideTip(t theme.Tokens, anchor ui.Element, label string) {
 
 // setRail is kept for tests that switch the chat list's grouping state.
 func (a *App) setRail(section railSection) {
-	if a.rail == section {
+	if a.workspace.rail == section {
 		return
 	}
-	a.rail = section
-	a.stamp++
+	a.workspace.rail = section
+	a.sync.stamp++
 	a.invalidate()
 }
 
@@ -119,12 +119,12 @@ func (a *App) setRail(section railSection) {
 func (a *App) sideSearch(t theme.Tokens) {
 	name := i18n.T("chats")
 	ui.Row().Style(s.Width(s.Fill), s.Height(32), s.Padding(0, 8, 8, 8), s.Align(s.Center), s.Gap(4)).Children(func() {
-		if a.railSearch {
+		if a.ui.railSearch {
 			ui.Row().Key("rail-search-box").Style(s.Grow(1), s.Height(32), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Gap(8), s.Background(t.Field), s.BorderWidth(1), s.BorderColor(t.LineSoft), s.Align(s.Center)).Style(s.Of(ui.Animate(&ui.Transition{Animation: animCurve(180)}))).Children(func() {
 				ui.Icon(icons.Search).Key("rail-search-icon-active").Style(s.Width(14), s.Height(14)).Style(s.TextColor(t.Ink3)).Style(flyTransition("rail-search-icon", 180, false))
-				ui.TextInput(a.bindStr(&a.filter)).
+				ui.TextInput(a.bindStr(&a.workspace.filter)).
 					Placeholder(i18n.T("filter")).Style(s.FontSize(theme.TextBody), s.Height(22), s.Grow(1))
-				if a.filter != "" {
+				if a.workspace.filter != "" {
 					clear := ui.ButtonBase().Style(s.Width(20), s.Height(20)).Style(s.Radius(theme.RadiusChip), s.Justify(s.Center), s.Align(s.Center), s.Cursor(s.CursorPointer))
 					clear.Children(func() {
 						ui.Icon(icons.X).Style(s.Width(12), s.Height(12)).Style(s.TextColor(t.Ink3))
@@ -132,8 +132,8 @@ func (a *App) sideSearch(t theme.Tokens) {
 					clear.OnClick(func() {
 						// The cross closes the search, as it does in the design:
 						// it is the same control that folded the field out.
-						a.filter = ""
-						a.railSearch = false
+						a.workspace.filter = ""
+						a.ui.railSearch = false
 						a.invalidate()
 					})
 				}
@@ -147,7 +147,7 @@ func (a *App) sideSearch(t theme.Tokens) {
 			ui.Icon(icons.Search).Key("rail-search-icon-idle").Style(s.Width(14), s.Height(14)).Style(s.TextColor(t.Ink3)).Style(flyTransition("rail-search-icon", 180, false))
 		})
 		find.OnClick(func() {
-			a.railSearch = true
+			a.ui.railSearch = true
 			a.invalidate()
 		})
 	})
@@ -170,7 +170,7 @@ func (a *App) railList(t theme.Tokens) {
 			a.railRow(t, rows[row])
 		}).Style(s.Grow(1), s.Width(func() float32 { return a.railCurrentWidth() - 16 }))
 		list.Key("rail-list")
-		a.vm.railList = list
+		a.workspace.vm.railList = list
 	})
 }
 
@@ -178,14 +178,14 @@ func (a *App) railList(t theme.Tokens) {
 // is one of them: it moves without a snapshot arriving, and a cached list would
 // keep the search box's results forever out of date.
 func (a *App) railRowsCached() []railRow {
-	if a.vm.railCache == nil || a.vm.railStamp != a.stamp || a.vm.railFilter != a.filter ||
-		a.vm.railState != a.taskFilter {
-		a.vm.railCache = a.railRows()
-		a.vm.railStamp = a.stamp
-		a.vm.railFilter = a.filter
-		a.vm.railState = a.taskFilter
+	if a.workspace.vm.railCache == nil || a.workspace.vm.railStamp != a.sync.stamp || a.workspace.vm.railFilter != a.workspace.filter ||
+		a.workspace.vm.railState != a.workspace.taskFilter {
+		a.workspace.vm.railCache = a.railRows()
+		a.workspace.vm.railStamp = a.sync.stamp
+		a.workspace.vm.railFilter = a.workspace.filter
+		a.workspace.vm.railState = a.workspace.taskFilter
 	}
-	return a.vm.railCache
+	return a.workspace.vm.railCache
 }
 
 func railKey(row railRow) any {
@@ -260,15 +260,15 @@ func (a *App) toggleSection(section string) {
 	// The rows are cached against the stamp; folding a section changes them
 	// without touching what the bridge said, so the cache has to be retired by
 	// hand or the chevron turns and the list stays as it was.
-	a.stamp++
+	a.sync.stamp++
 	// The rows under a heading land below it, and a heading near the bottom of
 	// the rail would put them under the window edge: opening it scrolls the
 	// heading to the top so what was asked for is what shows up.
 	if !a.prefs.Sections[section] {
 		for i, row := range a.railRowsCached() {
 			if row.kind == railGroup && row.section == section {
-				if a.vm.railList != nil {
-					a.vm.railList.ScrollTo(i, s.Start)
+				if a.workspace.vm.railList != nil {
+					a.workspace.vm.railList.ScrollTo(i, s.Start)
 				}
 				break
 			}
@@ -278,7 +278,7 @@ func (a *App) toggleSection(section string) {
 }
 
 func (a *App) railChatRow(t theme.Tokens, row railRow) {
-	active := row.conv.ConversationID == a.active
+	active := row.conv.ConversationID == a.workspace.active
 	// The open chat is a floating row, not a tinted band: a surface plus a
 	// hairline, the same way Beautiful UI lifts its selected record.
 	item := ui.ButtonBase().Style(s.Width(s.Fill), s.Height(32), s.Radius(theme.RadiusControl), s.Padding(0, 8), s.Cursor(s.CursorPointer), s.Gap(8), s.Align(s.Center))
@@ -295,7 +295,7 @@ func (a *App) railChatRow(t theme.Tokens, row railRow) {
 	chatID := row.conv.ConversationID
 	item.OnHover(func(in bool) {
 		if in {
-			a.hoverChat.Set(chatID)
+			a.ui.hoverChat.Set(chatID)
 		}
 	})
 	item.Children(func() {
@@ -311,7 +311,7 @@ func (a *App) railChatRow(t theme.Tokens, row railRow) {
 		if row.meta != "" {
 			ui.Text(row.meta).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3))
 		}
-		if when := relTime(a.now, row.at); when != "" {
+		if when := relTime(a.workspace.now, row.at); when != "" {
 			ui.Text(when).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3))
 		}
 		// One status per row, where the unread dot lives: a spinner while a turn
@@ -320,8 +320,8 @@ func (a *App) railChatRow(t theme.Tokens, row railRow) {
 		// known here from its own live document, which covers a bridge that
 		// predates the field.
 		switch {
-		case a.runningConvs[row.conv.ConversationID] ||
-			(row.conv.ConversationID == a.active && a.running()):
+		case a.sync.runningConvs[row.conv.ConversationID] ||
+			(row.conv.ConversationID == a.workspace.active && a.running()):
 			// The library's inline spinner is a 12px ring in ink, not a warning
 			// glyph: work in flight is a state, and an amber ring in a list reads
 			// as a problem.
@@ -346,7 +346,7 @@ func (a *App) railChatMenu(t theme.Tokens, conv protocol.Surface, at time.Time) 
 		// pointer. The button stays mounted either way, so its menu has an anchor
 		// that a rebuild does not take away.
 		ui.Show(func() bool {
-			return a.active == conv.ConversationID || a.hoverChat.Get() == conv.ConversationID
+			return a.workspace.active == conv.ConversationID || a.ui.hoverChat.Get() == conv.ConversationID
 		}, func() {
 			ui.Text("⋯").Style(s.FontSize(theme.TextSmall), s.FontWeight(600), s.TextColor(t.MutedFg))
 		})
@@ -400,20 +400,20 @@ func (a *App) railSearchRow(t theme.Tokens, row railRow) {
 func (a *App) railSeamPointer(ev ui.PointerEvent) {
 	switch ev.Kind {
 	case ui.PointerPress:
-		a.seamX = ev.Window.X
-		a.dragging = true
+		a.ui.seamX = ev.Window.X
+		a.ui.dragging = true
 	case ui.PointerMove:
-		if !a.dragging {
+		if !a.ui.dragging {
 			return
 		}
-		a.setRailW(min(max(a.railW+ev.Window.X-a.seamX, railMin), railMax))
-		a.seamX = ev.Window.X
+		a.setRailW(min(max(a.ui.railW+ev.Window.X-a.ui.seamX, railMin), railMax))
+		a.ui.seamX = ev.Window.X
 	case ui.PointerRelease, ui.PointerCancel:
-		if !a.dragging {
+		if !a.ui.dragging {
 			return
 		}
-		a.dragging = false
-		a.prefs.Rail = int(a.railW)
+		a.ui.dragging = false
+		a.prefs.Rail = int(a.ui.railW)
 		savePrefs(a.prefs)
 	}
 }

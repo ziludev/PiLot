@@ -24,26 +24,26 @@ func findFixture(t *testing.T) (*App, *ui.Tester) {
 func TestFindCountsRowsAndWalksThem(t *testing.T) {
 	a, tt := findFixture(t)
 
-	a.find.open = true
-	a.find.query = "build"
+	a.panels.find.open = true
+	a.panels.find.query = "build"
 	frame(a, tt)
 
 	// The question, the folded go build step, and the reply that says "The build
 	// is green".
-	if len(a.find.matches) != 3 {
-		t.Fatalf("matched %v, want the three rows that say build", a.find.matches)
+	if len(a.panels.find.matches) != 3 {
+		t.Fatalf("matched %v, want the three rows that say build", a.panels.find.matches)
 	}
-	if a.findMark(a.find.matches[0]) != 1 || a.findMark(a.find.matches[1]) != 0 {
+	if a.findMark(a.panels.find.matches[0]) != 1 || a.findMark(a.panels.find.matches[1]) != 0 {
 		t.Fatalf("walk stands in the wrong place: marks %d and %d",
-			a.findMark(a.find.matches[0]), a.findMark(a.find.matches[1]))
+			a.findMark(a.panels.find.matches[0]), a.findMark(a.panels.find.matches[1]))
 	}
-	if a.vm.followEnd {
+	if a.workspace.vm.followEnd {
 		t.Fatal("the transcript still follows the end while a hit holds the view")
 	}
 
-	a.find.current = 1
+	a.panels.find.current = 1
 	frame(a, tt)
-	if a.findMark(a.find.matches[0]) != 0 || a.findMark(a.find.matches[1]) != 1 {
+	if a.findMark(a.panels.find.matches[0]) != 0 || a.findMark(a.panels.find.matches[1]) != 1 {
 		t.Fatal("stepping to the second hit did not move the mark")
 	}
 }
@@ -53,12 +53,12 @@ func TestFindCountsRowsAndWalksThem(t *testing.T) {
 func TestFindReachesIntoFoldedSteps(t *testing.T) {
 	a, tt := findFixture(t)
 
-	a.find.open = true
-	a.find.query = "build ok"
+	a.panels.find.open = true
+	a.panels.find.query = "build ok"
 	frame(a, tt)
 
-	if len(a.find.matches) != 1 {
-		t.Fatalf("a folded tool call was not searched: %v", a.find.matches)
+	if len(a.panels.find.matches) != 1 {
+		t.Fatalf("a folded tool call was not searched: %v", a.panels.find.matches)
 	}
 	if !tt.HasText("1/1") {
 		t.Fatalf("the bar did not count the hit; drew %v", tt.Texts())
@@ -69,16 +69,16 @@ func TestFindReachesIntoFoldedSteps(t *testing.T) {
 // follow-the-end behaviour back and forgets the walk.
 func TestFindClosesBackToTheEnd(t *testing.T) {
 	a, tt := findFixture(t)
-	a.find.open = true
-	a.find.query = "build"
+	a.panels.find.open = true
+	a.panels.find.query = "build"
 	frame(a, tt)
 
 	a.ToggleFind()
 	frame(a, tt)
-	if a.find.open || a.findBrowsing() || len(a.find.matches) != 0 {
-		t.Fatalf("closing left state behind: open=%v matches=%v", a.find.open, a.find.matches)
+	if a.panels.find.open || a.findBrowsing() || len(a.panels.find.matches) != 0 {
+		t.Fatalf("closing left state behind: open=%v matches=%v", a.panels.find.open, a.panels.find.matches)
 	}
-	if !a.vm.followEnd {
+	if !a.workspace.vm.followEnd {
 		t.Fatal("the transcript did not go back to following the end")
 	}
 }
@@ -87,12 +87,12 @@ func TestFindClosesBackToTheEnd(t *testing.T) {
 // rows says so rather than standing on a hit that is not there.
 func TestFindSaysNothingWhenNothingMatches(t *testing.T) {
 	a, tt := findFixture(t)
-	a.find.open = true
-	a.find.query = "около"
+	a.panels.find.open = true
+	a.panels.find.query = "около"
 	frame(a, tt)
 
-	if len(a.find.matches) != 0 {
-		t.Fatalf("matched %v", a.find.matches)
+	if len(a.panels.find.matches) != 0 {
+		t.Fatalf("matched %v", a.panels.find.matches)
 	}
 	if !tt.HasText("没有命中") {
 		t.Fatalf("the bar did not say it found nothing; drew %v", tt.Texts())
@@ -103,9 +103,9 @@ func TestFindSaysNothingWhenNothingMatches(t *testing.T) {
 // none open Cmd-F is not a command.
 func TestFindDoesNothingWithoutAChat(t *testing.T) {
 	a := fixtureApp(t, false)
-	a.active = 0
+	a.workspace.active = 0
 	a.ToggleFind()
-	if a.find.open {
+	if a.panels.find.open {
 		t.Fatal("opened the bar with no chat to search")
 	}
 }

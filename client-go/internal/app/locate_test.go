@@ -12,8 +12,8 @@ import (
 func TestWorktreePathUsesWhatTheDrawerAlreadyRead(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
-	a.changes.conv = a.active
-	a.changes.workspace = "/tmp/conv-12"
+	a.panels.changes.conv = a.workspace.active
+	a.panels.changes.workspace = "/tmp/conv-12"
 
 	path, err := a.worktreePath()
 	if err != nil {
@@ -29,7 +29,7 @@ func TestWorktreePathUsesWhatTheDrawerAlreadyRead(t *testing.T) {
 func TestWorktreePathRefusesWithNoChat(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := fixtureApp(t, false)
-	a.active = 0
+	a.workspace.active = 0
 	if _, err := a.worktreePath(); err == nil {
 		t.Fatal("no chat, but a path came back")
 	}

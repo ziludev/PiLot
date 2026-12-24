@@ -35,9 +35,9 @@ func TestFrameRefreshLoadsKernelState(t *testing.T) {
 
 	a := newApp(Config{BaseURL: server.URL})
 	a.api = api.New(server.URL, "")
-	a.active = 5
-	a.wsLive = true
-	a.now = time.Now()
+	a.workspace.active = 5
+	a.sync.wsLive = true
+	a.workspace.now = time.Now()
 	a.setSurfaces([]protocol.Surface{{ConversationID: 5, Kind: "client", Title: "sky"}})
 
 	a.postThread(frameEvent{frame: &frameResult{convID: 5, frame: protocol.Frame{Value: &protocol.FrameValue{
@@ -45,7 +45,7 @@ func TestFrameRefreshLoadsKernelState(t *testing.T) {
 	}}}})
 	waitFor(t, func() bool {
 		a.drain()
-		th := a.threads[5]
+		th := a.workspace.threads[5]
 		return th != nil && th.pendingClarify != nil && th.ledger != nil
 	})
 	mu.Lock()
@@ -80,9 +80,9 @@ func TestFrameRefreshOnRunningFlip(t *testing.T) {
 
 	a := newApp(Config{BaseURL: server.URL})
 	a.api = api.New(server.URL, "")
-	a.active = 5
-	a.wsLive = true
-	a.now = time.Now()
+	a.workspace.active = 5
+	a.sync.wsLive = true
+	a.workspace.now = time.Now()
 	a.setSurfaces([]protocol.Surface{{ConversationID: 5, Kind: "client", Title: "sky"}})
 	th := a.thread(5)
 	entry := protocol.Entry{ID: 10, Kind: "assistant", Model: json.RawMessage(`[]`), Data: json.RawMessage(`{}`)}
@@ -115,7 +115,7 @@ func TestFrameRefreshOnRunningFlip(t *testing.T) {
 func TestDoneClaimProjectionTracksRunning(t *testing.T) {
 	i18n.Set(i18n.EN)
 	a := newApp(Config{})
-	a.active = 5
+	a.workspace.active = 5
 	th := a.thread(5)
 	th.loaded = true
 	th.live.Run = json.RawMessage(`{"taskId":1}`)

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -33,11 +34,16 @@ type modelBridge struct {
 	srv    *httptest.Server
 	writes chan map[string]any
 	status int
+
+	mu       sync.Mutex
+	provider string
+	modelID  string
+	thinking string
 }
 
 func newModelBridge(t *testing.T) *modelBridge {
 	t.Helper()
-	b := &modelBridge{writes: make(chan map[string]any, 8), status: http.StatusOK}
+	b := &modelBridge{writes: make(chan map[string]any, 8), status: http.StatusOK, provider: "anthropic", modelID: "claude-sonnet-4.5"}
 	b.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/models":
@@ -46,11 +52,35 @@ func newModelBridge(t *testing.T) *modelBridge {
 			body, _ := io.ReadAll(r.Body)
 			var write map[string]any
 			_ = json.Unmarshal(body, &write)
+			if b.status == http.StatusOK {
+				b.mu.Lock()
+				if provider, ok := write["provider"].(string); ok {
+					b.provider = provider
+				}
+				if modelID, ok := write["modelId"].(string); ok {
+					b.modelID = modelID
+				}
+				b.thinking, _ = write["thinkingLevel"].(string)
+				b.mu.Unlock()
+			}
 			b.writes <- write
 			w.WriteHeader(b.status)
 			_, _ = w.Write([]byte(`{}`))
 		case "/api/conversation":
-			_, _ = w.Write([]byte(`{"conversationId":12,"entries":[],"model":{"provider":"anthropic","modelId":"claude-sonnet-4.5"}}`))
+			b.mu.Lock()
+			body := map[string]any{
+				"conversationId": 12,
+				"entries":        []any{},
+				"model": map[string]any{
+					"provider": b.provider,
+					"modelId":  b.modelID,
+				},
+			}
+			if b.thinking != "" {
+				body["thinkingLevel"] = b.thinking
+			}
+			b.mu.Unlock()
+			_ = json.NewEncoder(w).Encode(body)
 		default:
 			http.NotFound(w, r)
 		}
@@ -85,8 +115,8 @@ func pickerApp(t *testing.T, b *modelBridge) *App {
 	tuckedPrefs(t)
 	a := railApp(t, b.srv.URL)
 	a.setModelRef(&protocol.ModelRef{Provider: "anthropic", ModelID: "claude-sonnet-4.5"})
-	a.pick.catalog = catalogOf(t)
-	a.pick.fetched = true
+	a.panels.pick.catalog = catalogOf(t)
+	a.panels.pick.fetched = true
 	return a
 }
 
@@ -115,15 +145,15 @@ func TestModelMatches(t *testing.T) {
 		t.Fatalf("current model not first: %v", ids(got))
 	}
 	// The filter reads the name, the id and the provider.
-	a.pick.filter = "gem"
+	a.panels.pick.filter = "gem"
 	if got := a.modelMatches(); len(got) != 1 || got[0].ID != "gemini-2.5-pro" {
 		t.Fatalf("filter gem = %v", ids(got))
 	}
-	a.pick.filter = "ANTHROPIC"
+	a.panels.pick.filter = "ANTHROPIC"
 	if got := a.modelMatches(); len(got) != 2 {
 		t.Fatalf("filter is case-insensitive: %v", ids(got))
 	}
-	a.pick.filter = "nothing here"
+	a.panels.pick.filter = "nothing here"
 	if got := a.modelMatches(); len(got) != 0 {
 		t.Fatalf("filter that matches nothing = %v", ids(got))
 	}
@@ -150,7 +180,7 @@ func TestModelChipOpensAndPicks(t *testing.T) {
 		t.Fatalf("chip: %v", err)
 	}
 	frame(a, tt)
-	if !(a.modal == modalModelPick) {
+	if !(a.panels.modal == modalModelPick) {
 		t.Fatal("chip did not open the panel")
 	}
 	// Providers start folded except the one the chat is on, so a model from
@@ -163,7 +193,7 @@ func TestModelChipOpensAndPicks(t *testing.T) {
 		t.Fatalf("row: %v", err)
 	}
 	frame(a, tt)
-	if a.modal == modalModelPick {
+	if a.panels.modal == modalModelPick {
 		t.Error("panel stayed open after a pick")
 	}
 	if a.modelRef().ModelID != "gemini-2.5-pro" {
@@ -189,19 +219,19 @@ func TestModelKeyboardPicks(t *testing.T) {
 	a.openModelPicker()
 	frame(a, tt)
 
-	a.pick.filter = "claude"
+	a.panels.pick.filter = "claude"
 	frame(a, tt)
-	if a.pick.sel != 0 {
-		t.Fatalf("a new filter starts at the top, sel = %d", a.pick.sel)
+	if a.panels.pick.sel != 0 {
+		t.Fatalf("a new filter starts at the top, sel = %d", a.panels.pick.sel)
 	}
 	a.modelKey(ui.TextKey{Key: ui.KeyDown})
-	if a.pick.sel != 1 {
-		t.Fatalf("down did not move the selection: %d", a.pick.sel)
+	if a.panels.pick.sel != 1 {
+		t.Fatalf("down did not move the selection: %d", a.panels.pick.sel)
 	}
 	// The list ends where it began.
 	a.modelKey(ui.TextKey{Key: ui.KeyDown})
-	if a.pick.sel != 0 {
-		t.Fatalf("down past the end did not wrap: %d", a.pick.sel)
+	if a.panels.pick.sel != 0 {
+		t.Fatalf("down past the end did not wrap: %d", a.panels.pick.sel)
 	}
 	a.modelKey(ui.TextKey{Key: ui.KeyDown})
 	if !a.modelKey(ui.TextKey{Key: ui.KeyEnter}) {
@@ -212,7 +242,7 @@ func TestModelKeyboardPicks(t *testing.T) {
 	}
 	a.openModelPicker()
 	a.modelKey(ui.TextKey{Key: ui.KeyEscape})
-	if a.modal == modalModelPick {
+	if a.panels.modal == modalModelPick {
 		t.Error("Escape left the panel open")
 	}
 }
@@ -287,7 +317,7 @@ func TestModelRecentsLeadThePanel(t *testing.T) {
 	b := newModelBridge(t)
 	a := pickerApp(t, b)
 	a.openModelPicker()
-	a.pick.filter = "gemini"
+	a.panels.pick.filter = "gemini"
 	a.chooseModel(a.modelMatches()[0])
 	waitFor(t, func() bool { return a.modelRef() != nil && a.modelRef().ModelID == "gemini-2.5-pro" })
 
@@ -361,13 +391,13 @@ func TestModelPickerClickAwayCloses(t *testing.T) {
 		t.Fatalf("chip: %v", err)
 	}
 	frame(a, tt)
-	if !(a.modal == modalModelPick) {
+	if !(a.panels.modal == modalModelPick) {
 		t.Fatal("chip did not open the picker")
 	}
 	// Anywhere else will do: the backdrop covers the window.
 	tt.ClickAt(ui.Point{X: 940, Y: 300})
 	frame(a, tt)
-	if a.modal == modalModelPick {
+	if a.panels.modal == modalModelPick {
 		t.Error("a click outside the picker left it open")
 	}
 	if a.modelRef().ModelID != "claude-sonnet-4.5" {
@@ -384,8 +414,8 @@ func TestModelPickerKeepsThePriceInsideThePanel(t *testing.T) {
 	a := fixtureApp(t, false)
 	a.setModelRef(&protocol.ModelRef{Provider: "magpie", ModelID: "glm-5.3"})
 	a.openModal(modalModelPick)
-	a.pick.fetched = true
-	a.pick.catalog = []protocol.ModelEntry{
+	a.panels.pick.fetched = true
+	a.panels.pick.catalog = []protocol.ModelEntry{
 		{Provider: "magpie", ProviderName: "Magpie (local proxy)", ID: "deepseek-v4.1-flash", Name: "DeepSeek-V4.1-Flash",
 			ContextWindow: 1048000, Cost: protocol.ModelCost{Input: 0.15, Output: 0.42}},
 		{Provider: "magpie", ProviderName: "Magpie (local proxy)", ID: "glm-5.3", Name: "难题给强模型，简单的给便宜模型",
@@ -397,8 +427,8 @@ func TestModelPickerKeepsThePriceInsideThePanel(t *testing.T) {
 	frame(a, tt)
 	// The dialog is 380 wide and centered; 12 of padding on each side.
 	const innerRight float32 = 1180/2 + 380/2 - 12
-	for i := range a.pick.catalog {
-		entry := a.pick.catalog[i]
+	for i := range a.panels.pick.catalog {
+		entry := a.panels.pick.catalog[i]
 		meta := modelMeta(entry, false)
 		rect, ok := tt.Find(meta)
 		if !ok {
@@ -414,10 +444,10 @@ func TestModelPickerKeepsThePriceInsideThePanel(t *testing.T) {
 	// A filtered list has no headings, so each row names its provider, and the
 	// row is now too full for every name: the longest gives way, whole prices
 	// still fit.
-	a.pick.filter = "magpie"
+	a.panels.pick.filter = "magpie"
 	frame(a, tt)
-	for i := range a.pick.catalog {
-		entry := a.pick.catalog[i]
+	for i := range a.panels.pick.catalog {
+		entry := a.panels.pick.catalog[i]
 		meta := modelMeta(entry, true)
 		rect, ok := tt.Find(meta)
 		if !ok {
@@ -427,7 +457,7 @@ func TestModelPickerKeepsThePriceInsideThePanel(t *testing.T) {
 			t.Fatalf("%q was squeezed to %.1f of %.1f", meta, rect.W, want)
 		}
 	}
-	longest := a.pick.catalog[1].Name
+	longest := a.panels.pick.catalog[1].Name
 	if rect, ok := tt.Find(longest); ok && rect.W >= naturalWidth(t, longest)-0.5 {
 		t.Fatalf("the name %q kept %.1f and pushed the price out instead", longest, rect.W)
 	}

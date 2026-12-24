@@ -16,7 +16,7 @@ func TestMessageActionsShowOnHover(t *testing.T) {
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
 
-	rows := a.threadRows(a.active)
+	rows := a.threadRows(a.workspace.active)
 	assistant := -1
 	for index, row := range rows {
 		if row.kind == rowAssistant {
@@ -92,8 +92,8 @@ func TestEditResendPutsTheQuestionBack(t *testing.T) {
 		t.Fatalf("edit was not clickable: %v", err)
 	}
 	frame(a, tt)
-	if a.draft != "why is the sky blue? and can you check the build while you answer" {
-		t.Fatalf("draft %q", a.draft)
+	if a.composer.draft != "why is the sky blue? and can you check the build while you answer" {
+		t.Fatalf("draft %q", a.composer.draft)
 	}
 	if !tt.HasText("why is the sky blue? and can you check the build while you answer") {
 		t.Fatal("the words are not in the composer on screen")
@@ -123,7 +123,7 @@ func TestJumpToLatestAppearsWhenScrolledAway(t *testing.T) {
 		t.Fatalf("pill not clickable: %v", err)
 	}
 	frame(a, tt)
-	if !a.vm.followEnd {
+	if !a.workspace.vm.followEnd {
 		t.Fatal("the pill did not resume following the end")
 	}
 	if tt.HasText("回到最新") {

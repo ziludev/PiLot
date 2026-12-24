@@ -26,7 +26,7 @@ func (a *App) toggleSettings() {
 }
 
 func (a *App) settingsDialog(t theme.Tokens) {
-	if !(a.modal == modalSettings) {
+	if !(a.panels.modal == modalSettings) {
 		return
 	}
 	ui.Dialog(a.modalSignal(), func(panel ui.Element) {

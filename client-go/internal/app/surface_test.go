@@ -60,14 +60,14 @@ func railApp(t *testing.T, baseURL string) *App {
 	// The clock is the wall's, not a pinned date: View() reads time.Now() every
 	// frame, so a fixture dated in the past goes a week stale the moment it is
 	// drawn — and the rail files a week-old chat away by itself.
-	a.now = time.Now()
+	a.workspace.now = time.Now()
 	a.setSurfaces([]protocol.Surface{
 		{ConversationID: 12, Kind: "feishu", Title: "sky"},
 		{ConversationID: 11, Kind: "client", Title: "why is the sky blue"},
 	})
-	a.vm.tails[12] = a.now.Add(-2 * time.Minute)
-	a.vm.tails[11] = a.now.Add(-3 * time.Minute)
-	a.active = 12
+	a.workspace.vm.tails[12] = a.workspace.now.Add(-2 * time.Minute)
+	a.workspace.vm.tails[11] = a.workspace.now.Add(-3 * time.Minute)
+	a.workspace.active = 12
 	return a
 }
 
@@ -191,13 +191,13 @@ func TestRenameWritesTitle(t *testing.T) {
 	a := railApp(t, bridge.srv.URL)
 
 	a.openRename(12)
-	if !(a.modal == modalRename) || a.rename.conv != 12 || a.rename.text != "sky" {
-		t.Fatalf("dialog = %+v, want it seeded with the title", a.rename)
+	if !(a.panels.modal == modalRename) || a.panels.rename.conv != 12 || a.panels.rename.text != "sky" {
+		t.Fatalf("dialog = %+v, want it seeded with the title", a.panels.rename)
 	}
-	a.rename.text = "  the sky, renamed  "
+	a.panels.rename.text = "  the sky, renamed  "
 	a.commitRename()
 
-	if a.modal == modalRename {
+	if a.panels.modal == modalRename {
 		t.Fatal("the dialog stayed open after saving")
 	}
 	if title := a.chatTitle(12); title != "the sky, renamed" {
@@ -222,7 +222,7 @@ func TestSurfaceWriteFailureUndoes(t *testing.T) {
 	a := railApp(t, bridge.srv.URL)
 
 	a.openRename(12)
-	a.rename.text = "gone in a moment"
+	a.panels.rename.text = "gone in a moment"
 	a.commitRename()
 	if title := a.chatTitle(12); title != "gone in a moment" {
 		t.Fatalf("title = %q, want the patch applied at once", title)
@@ -250,30 +250,30 @@ func TestSearchReplyForTheOldQueryIsDropped(t *testing.T) {
 	a := railApp(t, "")
 	hits := []protocol.SearchHit{{ConversationID: 12, EntryID: 4, Snippet: "deploy at six"}}
 
-	a.filter = "deploy"
+	a.workspace.filter = "deploy"
 	a.watchSearch()
-	a.applySearch(a.search.seq, "deploy", hits)
+	a.applySearch(a.panels.search.seq, "deploy", hits)
 	if rows := a.searchRows(); len(rows) != 2 || rows[0].kind != railGroup {
 		t.Fatalf("rows = %+v, want the header and the hit", rows)
 	}
 
 	// The user types on: the hits go, and the late reply for "deploy" is not
 	// taken for an answer to "deploy n".
-	a.filter = "deploy n"
+	a.workspace.filter = "deploy n"
 	a.watchSearch()
 	if rows := a.searchRows(); rows != nil {
 		t.Fatalf("rows = %+v, want the retired hits gone", rows)
 	}
-	a.applySearch(a.search.seq-1, "deploy", hits)
+	a.applySearch(a.panels.search.seq-1, "deploy", hits)
 	if rows := a.searchRows(); rows != nil {
 		t.Fatalf("rows = %+v, want the late reply dropped", rows)
 	}
 
 	// Back under two characters the block goes away with the hits.
-	a.filter = "d"
+	a.workspace.filter = "d"
 	a.watchSearch()
-	if a.search.hits != nil || a.search.query != "" {
-		t.Fatalf("search = %+v, want it cleared under two characters", a.search)
+	if a.panels.search.hits != nil || a.panels.search.query != "" {
+		t.Fatalf("search = %+v, want it cleared under two characters", a.panels.search)
 	}
 }
 
@@ -301,14 +301,14 @@ func TestRenameThroughTheMenu(t *testing.T) {
 	}
 	frame(a, tt)
 	frame(a, tt)
-	if !(a.modal == modalRename) || a.rename.conv != 12 || a.rename.text != "sky" {
-		t.Fatalf("dialog = %+v, want it open on chat 12 with its title", a.rename)
+	if !(a.panels.modal == modalRename) || a.panels.rename.conv != 12 || a.panels.rename.text != "sky" {
+		t.Fatalf("dialog = %+v, want it open on chat 12 with its title", a.panels.rename)
 	}
 
 	tt.Type("!")
 	frame(a, tt)
-	if a.rename.text != "sky!" {
-		t.Fatalf("text = %q, want the typed name", a.rename.text)
+	if a.panels.rename.text != "sky!" {
+		t.Fatalf("text = %q, want the typed name", a.panels.rename.text)
 	}
 	if err := tt.Click("Save"); err != nil {
 		t.Fatalf("press save: %v", err)
@@ -316,7 +316,7 @@ func TestRenameThroughTheMenu(t *testing.T) {
 	frame(a, tt)
 	frame(a, tt)
 
-	if a.modal == modalRename {
+	if a.panels.modal == modalRename {
 		t.Fatal("the dialog stayed open after saving")
 	}
 	if title := a.chatTitle(12); title != "sky!" {
@@ -371,10 +371,10 @@ func TestRailMenuFollowsThePointer(t *testing.T) {
 func TestSearchHitOpensItsChat(t *testing.T) {
 	i18n.Set(i18n.EN)
 	a := railApp(t, "")
-	a.active = 11
-	a.filter = "deploy"
-	a.search.query = "deploy"
-	a.search.hits = []protocol.SearchHit{{ConversationID: 12, EntryID: 4, Snippet: "deploy at six"}}
+	a.workspace.active = 11
+	a.workspace.filter = "deploy"
+	a.panels.search.query = "deploy"
+	a.panels.search.hits = []protocol.SearchHit{{ConversationID: 12, EntryID: 4, Snippet: "deploy at six"}}
 
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
@@ -382,7 +382,7 @@ func TestSearchHitOpensItsChat(t *testing.T) {
 		t.Fatalf("press the hit: %v", err)
 	}
 	frame(a, tt)
-	if a.active != 12 {
-		t.Fatalf("active = %d, want the hit's chat", a.active)
+	if a.workspace.active != 12 {
+		t.Fatalf("active = %d, want the hit's chat", a.workspace.active)
 	}
 }

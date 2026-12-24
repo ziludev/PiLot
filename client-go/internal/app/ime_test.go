@@ -32,10 +32,10 @@ func TestEnterWhileComposingSendsNothing(t *testing.T) {
 	tt.ClickAt(ui.Point{X: chip.X - 60, Y: chip.Y + chip.H/2})
 	tt.Type("hi")
 	frame(a, tt)
-	if a.draft != "hi" {
-		t.Fatalf("typing reached the draft as %q", a.draft)
+	if a.composer.draft != "hi" {
+		t.Fatalf("typing reached the draft as %q", a.composer.draft)
 	}
-	a.draft = ""
+	a.composer.draft = ""
 	frame(a, tt)
 
 	// The input method shows what it is composing, then the reader takes it
@@ -47,7 +47,7 @@ func TestEnterWhileComposingSendsNothing(t *testing.T) {
 	if sent := log.snapshot(); len(sent) != 0 {
 		t.Fatalf("Enter during a composition sent %+v", sent)
 	}
-	if a.draft == "nihao" {
-		t.Fatalf("the pinyin is in the draft: %q", a.draft)
+	if a.composer.draft == "nihao" {
+		t.Fatalf("the pinyin is in the draft: %q", a.composer.draft)
 	}
 }

@@ -63,7 +63,7 @@ func TestPinnedChatSitsAtTheTop(t *testing.T) {
 func TestPinnedChatIsNeverFiledAway(t *testing.T) {
 	i18n.Set(i18n.EN)
 	a := railApp(t, "http://127.0.0.1:1")
-	a.vm.tails[11] = a.now.Add(-30 * 24 * time.Hour)
+	a.workspace.vm.tails[11] = a.workspace.now.Add(-30 * 24 * time.Hour)
 	a.prefs.Pinned = []int{11}
 
 	if chatShows(a, 11, "Archived") {
@@ -111,7 +111,7 @@ func TestPinFromTheMenu(t *testing.T) {
 func TestRailGroupedByProject(t *testing.T) {
 	i18n.Set(i18n.EN)
 	a := railApp(t, "http://127.0.0.1:1")
-	a.projects.items = []protocol.Project{{ID: "p1", Name: "dora-service"}}
+	a.panels.projects.items = []protocol.Project{{ID: "p1", Name: "dora-service"}}
 	a.setSurfaces([]protocol.Surface{
 		{ConversationID: 12, Kind: "client", Title: "fix android", ProjectID: "p1"},
 		{ConversationID: 11, Kind: "client", Title: "sky"},
