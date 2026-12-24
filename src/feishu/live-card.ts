@@ -166,7 +166,9 @@ export async function collectStageProgress(
   const agentLines = allAgents.filter((agent) => agent.state !== "pending").slice(-5).map((agent) => stageLine(agent, now));
   let ledgerPart: StageProgress = { lines: [] };
   try {
-    ledgerPart = formatLedgerStages((await readLedger())?.byConversation[String(convId)]);
+    const ledger = (await readLedger())?.byConversation[String(convId)];
+    // Skip ledgers untouched since before this turn started so stale plans never stick to unrelated cards.
+    if (ledger !== undefined && ledger.at >= startedAt) ledgerPart = formatLedgerStages(ledger);
   } catch {
     // A card that cannot read the ledger still shows sub-agent stages.
   }

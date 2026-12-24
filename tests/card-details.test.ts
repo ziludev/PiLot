@@ -189,3 +189,57 @@ test("collectStageProgress keeps pending sub-agents in the denominator", async (
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("collectStageProgress ignores ledgers not updated in the current turn", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "stage-ledger-stale-"));
+  const dbPath = join(dir, "store.db");
+  const db = new DatabaseSync(dbPath);
+  try {
+    db.exec(`
+      create table conversations (id integer primary key, owner_task_id integer);
+      create table tasks (id integer primary key, conversation_id integer, status text, record text);
+      create table entries (id integer primary key, conversation_id integer, record text);
+    `);
+  } finally {
+    db.close();
+  }
+  try {
+    const staleOpen = await collectStageProgress(dbPath, 1, 2_000, 5_000, async () => ({
+      byConversation: {
+        "1": {
+          title: "旧任务",
+          items: [
+            { text: "步骤一", done: true },
+            { text: "步骤二", done: false },
+          ],
+          at: 1_999,
+        },
+      },
+    }));
+    assert.deepEqual(staleOpen, { lines: [] });
+
+    const staleDone = await collectStageProgress(dbPath, 1, 2_000, 5_000, async () => ({
+      byConversation: {
+        "1": { title: "旧任务", items: [{ text: "步骤一", done: true }], at: 1_000 },
+      },
+    }));
+    assert.deepEqual(staleDone, { lines: [] });
+
+    const current = await collectStageProgress(dbPath, 1, 2_000, 5_000, async () => ({
+      byConversation: {
+        "1": {
+          title: "本轮任务",
+          items: [
+            { text: "定位", done: true },
+            { text: "修复", done: false },
+          ],
+          at: 2_000,
+        },
+      },
+    }));
+    assert.equal(current.progressTag, "阶段 2/2");
+    assert.deepEqual(current.lines, ["▸ 阶段 2/2：修复", "✓ 阶段 1/2：定位"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
