@@ -1,15 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  card,
-  CARD_BUDGET_BYTES,
-  CARD_PANEL_STEPS,
-  chunkMarkdown,
-  inQuietHours,
-  MAX_MARKDOWN_CHARS,
-  noticeHeader,
-  splitAnswerForCards,
-} from "../src/feishu/card-builder.ts";
+import { card, CARD_BUDGET_BYTES, CARD_PANEL_STEPS, inQuietHours, noticeHeader } from "../src/feishu/card-builder.ts";
+import { chunkMarkdown, MAX_MARKDOWN_CHARS, splitAnswerForCards } from "../src/feishu/card-markdown.ts";
 import type { TurnDetails } from "../src/details.ts";
 
 const bytes = (value: unknown): number => Buffer.byteLength(JSON.stringify(value), "utf8");

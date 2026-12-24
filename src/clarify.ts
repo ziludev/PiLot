@@ -1,6 +1,8 @@
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import { arr, obj, str } from "@earendil-works/pi-schema";
-import { card, verdictHeader, type CardButton, type CardExtras } from "./feishu/card-builder.ts";
+import { card } from "./feishu/card-builder.ts";
+import { type CardButton, type CardExtras } from "./feishu/card-types.ts";
+import { verdictHeader } from "./feishu/card-status.ts";
 import { onTurnFinally, onTurnStart } from "./turn-lifecycle.ts";
 
 /**

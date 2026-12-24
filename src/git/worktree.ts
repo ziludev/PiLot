@@ -397,7 +397,7 @@ export async function mergeWorktree(
       return { status: "merged", branch, base, commits: ahead };
     } catch (error) {
       const unmerged = await git(repoRoot, ["diff", "--name-only", "--diff-filter=U"]).catch(() => "");
-      await git(repoRoot, ["merge", "--abort"]).catch(() => {});
+      await git(repoRoot, ["merge", "--abort"]).catch(() => { /* abort is best-effort after a failed merge */ });
       const conflicts = unmerged
         .split("\n")
         .map((line) => line.trim())

@@ -9,7 +9,8 @@ import { setApprovalDecider, setNotifier, setTurnStarter, type ApprovalDecision,
 import { config, requireFeishuCredentials, requireFeishuOwner } from "../config.ts";
 import { noteDecision } from "../decisions.ts";
 import { createFeishuCardActions } from "./card-actions.ts";
-import { type CardButton, type CardExtras, card, type ApprovalOutcome, approvalVerdict, approvalCard } from "./card-builder.ts";
+import { card, type ApprovalOutcome, approvalVerdict, approvalCard } from "./card-builder.ts";
+import { type CardButton, type CardExtras } from "./card-types.ts";
 import { createFeishuDelivery } from "./delivery.ts";
 import { drainGateway, gatewayClient, gatewayEndpoint, type FeishuIm } from "./gw.ts";
 import { createFeishuInbound } from "./inbound.ts";

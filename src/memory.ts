@@ -141,7 +141,7 @@ const remember = defineTool({
     }
     // An isolated conversation (a shared group) writes to its own chat memory only: what a
     // colleague tells the bot is not the owner's shared memory to inherit.
-    const policy = await api.snapshot(ChatPolicy, api.conversationId, context).catch(() => undefined);
+    const policy = await api.snapshot(ChatPolicy, api.conversationId, context).catch((error: unknown) => { logError("memory", "could not read memory state", error); return undefined; });
     const isolated = isIsolatedPolicy(policy);
     // A topic forked off a group writes to the group's notes: one memory per group, not per topic.
     const chatId = memoryOwnerOf(policy, api.conversationId);
@@ -188,7 +188,7 @@ const remember = defineTool({
 /** Manual chat-memory editing from Feishu: `/memo add …` writes what the model will see. */
 export async function chatNotes(harness: Harness, context: Context, conversationId: number): Promise<Note[]> {
   const owner = await chatMemoryOwner(harness, context, conversationId);
-  const doc = await harness.snapshot(ChatMemory, toConversationId(owner), context).catch(() => undefined);
+  const doc = await harness.snapshot(ChatMemory, toConversationId(owner), context).catch((error: unknown) => { logError("memory", "could not read memory state", error); return undefined; });
   return doc?.notes ?? [];
 }
 
@@ -197,7 +197,7 @@ export async function chatNotes(harness: Harness, context: Context, conversation
  * forked from. `/memo` typed in a topic has to land where the group's memory already is.
  */
 async function chatMemoryOwner(harness: Harness, context: Context, conversationId: number): Promise<number> {
-  const policy = await harness.snapshot(ChatPolicy, toConversationId(conversationId), context).catch(() => undefined);
+  const policy = await harness.snapshot(ChatPolicy, toConversationId(conversationId), context).catch((error: unknown) => { logError("memory", "could not read memory state", error); return undefined; });
   return memoryOwnerOf(policy, conversationId);
 }
 
@@ -343,7 +343,7 @@ const forget = defineTool({
   execute: async (args, api, context) => {
     const removed: string[] = [];
     // Same rule as remember: an isolated conversation owns its notes and nothing else.
-    const policy = await api.snapshot(ChatPolicy, api.conversationId, context).catch(() => undefined);
+    const policy = await api.snapshot(ChatPolicy, api.conversationId, context).catch((error: unknown) => { logError("memory", "could not read memory state", error); return undefined; });
     const isolated = isIsolatedPolicy(policy);
     await api.commit(async (tx) => {
       const chat = await tx.doc(ChatMemory, memoryOwnerOf(policy, api.conversationId) as never);
@@ -396,7 +396,7 @@ export const recall = defineTool({
     const global = await api.snapshot(GlobalMemory, context);
     // An isolated conversation may search its own notes only: the owner's memories are not
     // injected there, so letting recall read them would reopen the same door.
-    const policy = await api.snapshot(ChatPolicy, api.conversationId, context).catch(() => undefined);
+    const policy = await api.snapshot(ChatPolicy, api.conversationId, context).catch((error: unknown) => { logError("memory", "could not read memory state", error); return undefined; });
     const isolated = isIsolatedPolicy(policy);
     const chat = await api.snapshot(ChatMemory, memoryOwnerOf(policy, api.conversationId) as never, context);
     const work = await api.snapshot(WorkMemory, context);
@@ -479,7 +479,7 @@ export function renderNotes(notes: Note[] | undefined, limit: number, nowMs = Da
 const memorySections = [
   section("global_memory", async (input, context) => {
     // Isolated conversations (shared groups) must never see the owner's memory.
-    const policy = await input.read.snapshot(ChatPolicy, input.conversationId, context).catch(() => undefined);
+    const policy = await input.read.snapshot(ChatPolicy, input.conversationId, context).catch((error: unknown) => { logError("memory", "could not read memory state", error); return undefined; });
     if (isIsolatedPolicy(policy)) return undefined;
     const doc = await input.read.snapshot(GlobalMemory, context);
     return renderNotes(doc?.notes, MAX_GLOBAL_NOTES);
@@ -492,7 +492,7 @@ const memorySections = [
   }),
   section("chat_memory", async (input, context) => {
     // A group topic reads the group's notes: the memo typed in the main chat is what it answers by.
-    const policy = await input.read.snapshot(ChatPolicy, input.conversationId, context).catch(() => undefined);
+    const policy = await input.read.snapshot(ChatPolicy, input.conversationId, context).catch((error: unknown) => { logError("memory", "could not read memory state", error); return undefined; });
     const doc = await input.read.snapshot(ChatMemory, memoryOwnerOf(policy, input.conversationId) as never, context);
     return renderNotes(doc?.notes, MAX_CHAT_NOTES);
   }),

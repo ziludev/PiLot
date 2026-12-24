@@ -86,7 +86,7 @@ void runtime.harness.closed.then((end) => {
   console.error(`[agent] harness closed: ${end.kind}`);
   clearBoot(stateDir);
   bridge.stop();
-  void server.close().catch(() => {});
+  void server.close().catch((error: unknown) => { console.error("[agent] server close failed", error); });
   // A shutdown in progress already decided the code this process owes launchd.
   process.exit(end.kind === "failed" ? 1 : 0);
 });
@@ -107,7 +107,7 @@ async function shutdown(signal: string): Promise<void> {
   console.log(`[agent] ${signal}, closing`);
   clearBoot(stateDir);
   bridge.stop();
-  await server.close().catch(() => {});
+  await server.close().catch((error: unknown) => { console.error("[agent] server close failed", error); });
   try {
     // Waits for running task code to return, so in-flight turns settle cleanly.
     await runtime.close();

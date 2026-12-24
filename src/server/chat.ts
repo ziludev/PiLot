@@ -1,5 +1,4 @@
 
-import { type EntryId } from "@earendil-works/pi-durable";
 import { ChatsToken } from "../runtime-types.ts";
 import { getFeishuStatus, stopConversation } from "../feishu/bridge.ts";
 import { startTurn } from "../channel.ts";
@@ -36,7 +35,15 @@ import { taskTitle } from "../task-title.ts";
 import { turnEnded, turnStarted } from "../turn-lifecycle.ts";
 import { conversationIdOf, entryText, readJson, reply } from "./http-util.ts";
 import type { ServerRouteContext } from "./context.ts";
-import { idNumber, toConversationId } from "../ids.ts";
+import { idNumber, toConversationId, toEntryId } from "../ids.ts";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function stateOf(value: unknown): Record<string, unknown> {
+  return isRecord(value) ? value : {};
+}
 
 
 export async function handleChatRoutes(c: ServerRouteContext): Promise<boolean> {
@@ -46,13 +53,13 @@ if (req.method === "GET" && path === "/api/state") {
     runtime.harness.inspect(context),
     runtime.harness.usage(context),
     runtime.projects(),
-    runtime.harness.snapshot(ChatsToken, context).catch(() => undefined),
+    runtime.harness.snapshot(ChatsToken, context).catch((error: unknown) => { logError("http", "optional chat lookup failed", error); return undefined; }),
     surfaceMeta(runtime.harness, context).catch(() => ({})),
     runtime.threads().catch((error: unknown) => {
       logError("server", "could not read thread index", error);
       return {} as Record<string, ThreadInfo>;
     }),
-    runtime.harness.snapshot(ConversationProjectDoc, context).catch(() => undefined),
+    runtime.harness.snapshot(ConversationProjectDoc, context).catch((error: unknown) => { logError("http", "optional chat lookup failed", error); return undefined; }),
   ]);
   const chats = chatsDoc as { chats: Record<string, number> } | undefined;
   const meta: Record<
@@ -74,7 +81,7 @@ if (req.method === "GET" && path === "/api/state") {
       const kind = surfaceId.startsWith("oc_") ? "feishu" : surfaceId.startsWith("client:") ? "client" : "other";
       const conversation = await runtime.harness
         .conversation(toConversationId(conversationId), context)
-        .catch(() => undefined);
+        .catch((error: unknown) => { logError("http", "optional chat lookup failed", error); return undefined; });
       const title =
         conversation === undefined
           ? ""
@@ -117,7 +124,7 @@ if (req.method === "GET" && path === "/api/state") {
     if (listed.has(conversationId) || info.surfaceId === undefined) continue;
     const conversation = await runtime.harness
       .conversation(toConversationId(conversationId), context)
-      .catch(() => undefined);
+      .catch((error: unknown) => { logError("http", "optional chat lookup failed", error); return undefined; });
     if (conversation === undefined) continue;
     // A topic is named by the message that opened it, recorded when it forked. Forks made
     // before that fall back to their latest ask: a topic inherits its chat's history, so
@@ -153,13 +160,13 @@ if (req.method === "GET" && path === "/api/state") {
       kind: task.record.kind,
       conversationId: task.record.conversationId,
       background: task.record.background === true,
-      state: (task.state as unknown as { kind?: string }).kind ?? "?",
+      state: typeof stateOf(task.state)["kind"] === "string" ? String(stateOf(task.state)["kind"]) : "?",
       // Sleeping tasks know when they wake; reminders carry their own text.
-      until: (task.state as unknown as { until?: number }).until,
+      until: typeof stateOf(task.state)["until"] === "number" ? Number(stateOf(task.state)["until"]) : undefined,
       title: taskTitle(task.record.kind, task.record.input),
     })),
     // Derived, because the ledger keeps uncached and cached prompt tokens apart.
-    cache: cacheSummary(usage as unknown as { models?: Record<string, { input?: number; cacheRead?: number }> }),
+    cache: cacheSummary(usage),
     usage,
   });
 }
@@ -188,7 +195,7 @@ if (req.method === "GET" && path === "/api/conversation") {
   // the extra entry is dropped below, so `limit` still means `limit`.
   const page = await conversation.entries(
     before > 0
-      ? { order: "descending", maxEntryId: (before - 1) as unknown as EntryId }
+      ? { order: "descending", maxEntryId: toEntryId(before - 1) }
       : { order: "descending" },
     limit + 1,
     undefined,
@@ -197,7 +204,7 @@ if (req.method === "GET" && path === "/api/conversation") {
   const hasMore = page.items.length > limit;
   const newestFirst = [...page.items.slice(0, limit)].reverse();
   const conversationId = idNumber(conversation.id);
-  const agent = await conversation.agent(context).catch(() => undefined);
+  const agent = await conversation.agent(context).catch((error: unknown) => { logError("http", "optional chat lookup failed", error); return undefined; });
   const waits = await runtime.approvalWaits(conversationId).catch(() => []);
   const spend = await usageOf(conversationId).catch(() => ({ cost: 0, tokens: 0 }));
   const [ledgerDoc, handoffDoc, agentsDoc] = await Promise.all([

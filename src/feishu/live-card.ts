@@ -1,6 +1,6 @@
 import type { LiveSnapshot } from "../live.ts";
 import { renderRunning, withIcons, type Trail } from "../steps.ts";
-import { clip } from "./card-builder.ts";
+import { clip } from "./card-markdown.ts";
 import type { Ledger } from "../ledger.ts";
 import { stageLine, subAgentStagesSince } from "../activity.ts";
 

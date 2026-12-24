@@ -2,7 +2,7 @@ import { defineDoc, type DocumentReader, type Harness } from "@earendil-works/pi
 import type { Context } from "@earendil-works/chord/context";
 import { config } from "./config.ts";
 import { ConversationProjectDoc, ProjectsDoc } from "./projects.ts";
-import { log } from "./log.ts";
+import { log, logError } from "./log.ts";
 import { record } from "./audit.ts";
 import { toConversationId } from "./ids.ts";
 
@@ -47,17 +47,17 @@ export async function readRoots(
   context: Context,
 ): Promise<string[]> {
   const roots = [config.workspace];
-  const link = await read.snapshot(ConversationProjectDoc, context).catch(() => undefined);
+  const link = await read.snapshot(ConversationProjectDoc, context).catch((error: unknown) => { logError("access", "could not read conversation project", error); return undefined; });
   const projectId = link?.byConversation?.[String(conversationId)];
   if (projectId === undefined) return roots;
-  const projects = (await read.snapshot(ProjectsDoc, context).catch(() => undefined))?.projects ?? [];
+  const projects = (await read.snapshot(ProjectsDoc, context).catch((error: unknown) => { logError("access", "could not read projects", error); return undefined; }))?.projects ?? [];
   const project = projects.find((candidate) => candidate.id === projectId);
   if (project !== undefined) roots.push(project.path);
   return roots;
 }
 
 export async function chatAccess(harness: Harness, context: Context): Promise<Record<string, ChatLevel>> {
-  return (await harness.snapshot(ChatAccess, context).catch(() => undefined))?.chats ?? {};
+  return (await harness.snapshot(ChatAccess, context).catch((error: unknown) => { logError("access", "could not read chat access", error); return undefined; }))?.chats ?? {};
 }
 
 export async function setChatLevel(
@@ -110,8 +110,8 @@ export async function adoptChatLevels(
   };
 
   // `/allow` and `/open` both opened a group before; the two legacy lists end up as groups.
-  const legacyGuests = (await harness.snapshot(LegacyGuestChats, context).catch(() => undefined))?.ids ?? [];
-  const legacyAllowed = (await harness.snapshot(LegacyAllowedChats, context).catch(() => undefined))?.extra ?? [];
+  const legacyGuests = (await harness.snapshot(LegacyGuestChats, context).catch((error: unknown) => { logError("access", "could not read legacy guests", error); return undefined; }))?.ids ?? [];
+  const legacyAllowed = (await harness.snapshot(LegacyAllowedChats, context).catch((error: unknown) => { logError("access", "could not read legacy allowed chats", error); return undefined; }))?.extra ?? [];
   for (const chatId of [...legacyGuests, ...legacyAllowed]) adopt(chatId, "group", groups);
   for (const chatId of envChatIds) adopt(chatId, "owner", owners);
 
@@ -291,7 +291,7 @@ export async function chatTopicOf(
   context: Context,
   conversationId: number,
 ): Promise<string | undefined> {
-  const policy = await harness.snapshot(ChatPolicy, toConversationId(conversationId), context).catch(() => undefined);
+  const policy = await harness.snapshot(ChatPolicy, toConversationId(conversationId), context).catch((error: unknown) => { logError("access", "could not read chat policy", error); return undefined; });
   return policy?.topic;
 }
 
@@ -337,7 +337,7 @@ export async function reportSurface(
   origin: string,
 ): Promise<string> {
   // A background task holds the document reader, not the harness: same doc, no cache to warm.
-  const owner = await reader.snapshot(OwnerChat, context).catch(() => undefined);
+  const owner = await reader.snapshot(OwnerChat, context).catch((error: unknown) => { logError("access", "could not read owner chat", error); return undefined; });
   return pickReportSurface(origin, owner?.chatId);
 }
 

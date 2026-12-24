@@ -28,16 +28,20 @@ export function unwrapResult(text: string): string {
   return inner.length > 0 ? inner : text;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
 /** The text blocks of one entry, in order. Tool results and user text are not answer text. */
 export function textPartsOf(entry: AnswerEntry | undefined): string {
-  const messages = (entry?.model ?? []) as unknown as Array<Record<string, unknown>>;
+  const messages = Array.isArray(entry?.model) ? entry.model : [];
   const parts: string[] = [];
   for (const message of messages) {
-    if (message["role"] !== "assistant") continue;
+    if (!isRecord(message) || message["role"] !== "assistant") continue;
     const content = message["content"];
     if (!Array.isArray(content)) continue;
-    for (const part of content as Array<Record<string, unknown>>) {
-      if (part["type"] === "text" && typeof part["text"] === "string") parts.push(part["text"]);
+    for (const part of content) {
+      if (isRecord(part) && part["type"] === "text" && typeof part["text"] === "string") parts.push(part["text"]);
     }
   }
   return unwrapResult(parts.join("").trim());
@@ -45,14 +49,14 @@ export function textPartsOf(entry: AnswerEntry | undefined): string {
 
 /** Tool calls one entry asked for, in order. A block followed by calls is narration, not prose. */
 export function toolCallsOf(entry: AnswerEntry | undefined): string[] {
-  const messages = (entry?.model ?? []) as unknown as Array<Record<string, unknown>>;
+  const messages = Array.isArray(entry?.model) ? entry.model : [];
   const names: string[] = [];
   for (const message of messages) {
-    if (message["role"] !== "assistant") continue;
+    if (!isRecord(message) || message["role"] !== "assistant") continue;
     const content = message["content"];
     if (!Array.isArray(content)) continue;
-    for (const part of content as Array<Record<string, unknown>>) {
-      if (part["type"] === "toolCall" && typeof part["name"] === "string") names.push(part["name"]);
+    for (const part of content) {
+      if (isRecord(part) && part["type"] === "toolCall" && typeof part["name"] === "string") names.push(part["name"]);
     }
   }
   return names;
@@ -159,12 +163,11 @@ export async function answerTextInTx(
   fromId: EntryId | undefined,
 ): Promise<string> {
   const last = idNumber(answerId);
-  const first = fromId === undefined ? undefined : (idNumber(fromId));
-  if (first === undefined || first >= last) {
+  if (fromId === undefined || idNumber(fromId) >= last) {
     const entry = await tx.entry(AssistantEntry, answerId);
-    return textPartsOf(entry as unknown as AnswerEntry);
+    return textPartsOf(entry);
   }
-  return answerTextOf(await entriesInTx(tx, conversationId, answerId, fromId as EntryId));
+  return answerTextOf(await entriesInTx(tx, conversationId, answerId, fromId));
 }
 
 /** The entries of a run, oldest first, across pages. */
@@ -180,11 +183,11 @@ async function entriesInTx(
   let cursor: Cursor | undefined;
   for (let page = 0; page < 100; page += 1) {
     const scanned = await tx.scanEntries(
-      { conversationId, minEntryId: first as never, maxEntryId: last as never, order: "ascending" },
+      { conversationId, minEntryId: fromId, maxEntryId: answerId, order: "ascending" },
       200,
       cursor,
     );
-    entries.push(...(scanned.items as unknown as AnswerEntry[]));
+    entries.push(...scanned.items);
     cursor = scanned.next;
     if (cursor === undefined) break;
   }
@@ -202,7 +205,7 @@ export async function answerBlocksInTx(
   const last = idNumber(answerId);
   if (fromId === undefined || (idNumber(fromId)) >= last) {
     const entry = await tx.entry(AssistantEntry, answerId);
-    return answerBlocksOf([entry as unknown as AnswerEntry]);
+    return answerBlocksOf(entry === undefined ? [] : [entry]);
   }
   return answerBlocksOf(await entriesInTx(tx, conversationId, answerId, fromId));
 }

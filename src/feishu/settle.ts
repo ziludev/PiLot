@@ -6,14 +6,9 @@ import { lastRequestMessages, lastRequestTokens } from "../context-guard.ts";
 import type { takeDecisions } from "../decisions.ts";
 import { saveTurnDetails, type TurnDetails } from "../details.ts";
 import { doneVerdict, type takeDone } from "../done.ts";
-import {
-  continueButton,
-  shouldPingDone,
-  stopReason,
-  verdictHeader,
-  type CardExtras,
-  type CardHeaderTag,
-} from "./card-builder.ts";
+import { continueButton, shouldPingDone } from "./card-builder.ts";
+import { type CardExtras, type CardHeaderTag } from "./card-types.ts";
+import { stopReason, verdictHeader } from "./card-status.ts";
 import type { FeishuDelivery } from "./delivery.ts";
 import { touchedLine, type IncomingMessage, type ParsedContent } from "./parsing.ts";
 import type { BurstItem, TurnSlot } from "./turn-queue.ts";

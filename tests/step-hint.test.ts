@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { stepHint } from "../src/details.ts";
-import { stepHeadline } from "../src/feishu/card-builder.ts";
+import { stepHeadline } from "../src/feishu/card-status.ts";
 
 /** Forty `bash` rows in one turn: the hint is what makes them readable, so it has to be right. */
 test("the hint is the argument that answers what the call did", () => {

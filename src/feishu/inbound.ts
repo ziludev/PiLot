@@ -17,14 +17,9 @@ import { settledClarifyCard, takeClarify, takePendingClarify } from "../clarify.
 import { config } from "../config.ts";
 import { takeDecisions } from "../decisions.ts";
 import { takeDone } from "../done.ts";
-import {
-  GROUP_MEMO_INPUT,
-  WORKING_HEADER,
-  continueButton,
-  verdictHeader,
-  type CardButton,
-  type CardExtras,
-} from "./card-builder.ts";
+import { GROUP_MEMO_INPUT, continueButton } from "./card-builder.ts";
+import { type CardButton, type CardExtras } from "./card-types.ts";
+import { WORKING_HEADER, verdictHeader } from "./card-status.ts";
 import { runCommands, runEarlyCommands } from "./commands.ts";
 import { createFeishuContent } from "./content.ts";
 import type { FeishuDelivery } from "./delivery.ts";

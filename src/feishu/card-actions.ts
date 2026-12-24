@@ -11,7 +11,8 @@ import { chatAccess, chatTopicOf, levelOf, setChatLevel, setChatTurn, setIsolate
 import { getApproval, pendingCount, resolveApproval } from "../approvals.ts";
 import { sessionGrantKeys } from "../grants.ts";
 import { addChatNote } from "../memory.ts";
-import { continueButton, formMemo, verdictHeader, card, shouldPingDone, renderDetails } from "./card-builder.ts";
+import { continueButton, formMemo, card, shouldPingDone, renderDetails } from "./card-builder.ts";
+import { verdictHeader } from "./card-status.ts";
 import { type CardAction, getBotOpenId, isOwnerOperator } from "./parsing.ts";
 import { enqueueTurn } from "./turn-queue.ts";
 import { CLARIFY_INPUT, forgetPendingClarify, settledClarifyCard, takeClarifyCard } from "../clarify.ts";

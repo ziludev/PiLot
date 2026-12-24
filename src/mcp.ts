@@ -70,7 +70,7 @@ async function openServer(server: McpServerConfig, workspace: string): Promise<O
     return { client, listedTools: Array.isArray(listed) ? listed : (listed.tools ?? []) };
   } catch (error) {
     logError("mcp", `could not connect ${server.name}`, error);
-    await client.close().catch(() => {});
+    await client.close().catch((error: unknown) => { logError("mcp", "could not close client", error); });
     return undefined;
   }
 }
@@ -183,7 +183,7 @@ export async function connectMcp(
 
   if (tools.length === 0) {
     return { extension: undefined, serverCount: clients.length, toolCount: 0, close: async () => {
-      for (const { client } of clients) await client.close().catch(() => {});
+      for (const { client } of clients) await client.close().catch((error: unknown) => { logError("mcp", "could not close client", error); });
     } };
   }
 
@@ -192,7 +192,7 @@ export async function connectMcp(
     serverCount: clients.length,
     toolCount: tools.length,
     close: async () => {
-      for (const { client } of clients) await client.close().catch(() => {});
+      for (const { client } of clients) await client.close().catch((error: unknown) => { logError("mcp", "could not close client", error); });
     },
   };
 }

@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 
-import { UsageDoc, type Conversation } from "@earendil-works/pi-durable";
+import { UsageDoc, type Conversation, type Cursor } from "@earendil-works/pi-durable";
 import { context, type AgentRuntime } from "../harness.ts";
 
 import { log, logError } from "../log.ts";
@@ -52,7 +52,7 @@ async function shouldReopenSession(): Promise<boolean> {
   } catch {
     // No marker yet: this is the first dead session in a while.
   }
-  await writeFile(SELF_HEAL_MARKER, new Date().toISOString()).catch(() => {});
+  await writeFile(SELF_HEAL_MARKER, new Date().toISOString()).catch((error: unknown) => { logError("http", "could not write self-heal marker", error); });
   return true;
 }
 
@@ -72,7 +72,7 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
     const conversation = await runtime.harness.conversation(toConversationId(id), context);
     // A client submission must still resolve its surface, or an approval raised by
     // that run would have nowhere to go.
-    if (conversation !== undefined) await runtime.attachSurface(id).catch(() => {});
+    if (conversation !== undefined) await runtime.attachSurface(id).catch((error: unknown) => { logError("http", "could not attach surface", error); });
     return conversation;
   };
 
@@ -80,13 +80,13 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
   const dirFor = async (conversationId: number | undefined): Promise<string> => {
     const conversation = await resolveConversation(conversationId);
     if (conversation === undefined) return config.workspace;
-    const agent = await conversation.agent(context).catch(() => undefined);
+    const agent = await conversation.agent(context).catch((error: unknown) => { logError("http", "optional server lookup failed", error); return undefined; });
     const cwd = agent?.cwd;
     if (cwd !== undefined && cwd.length > 0 && existsSync(cwd)) return cwd;
     // A sweep can drop an idle checkout under a live chat. Rebuild it rather than hand
     // every tool call a directory that is gone.
     if (conversationId !== undefined) {
-      const healed = await runtime.ensureCheckout(conversationId).catch(() => undefined);
+      const healed = await runtime.ensureCheckout(conversationId).catch((error: unknown) => { logError("http", "optional server lookup failed", error); return undefined; });
       if (healed !== undefined) return healed;
     }
     return cwd ?? config.workspace;
@@ -94,15 +94,15 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
 
   /** How many human turns a chat has had, for "average cost per turn". */
   const countTurns = async (conversationId: number): Promise<number> => {
-    const conversation = await runtime.harness.conversation(toConversationId(conversationId), context).catch(() => undefined);
+    const conversation = await runtime.harness.conversation(toConversationId(conversationId), context).catch((error: unknown) => { logError("http", "optional server lookup failed", error); return undefined; });
     if (conversation === undefined) return 0;
-    let cursor: unknown;
+    let cursor: Cursor | undefined;
     let turns = 0;
     // Bounded: a conversation longer than 6000 entries reports what it counted.
     for (let page = 0; page < 12; page += 1) {
       const result = await conversation
-        .entries({ order: "ascending" }, 500, cursor as never, context)
-        .catch(() => undefined);
+        .entries({ order: "ascending" }, 500, cursor, context)
+        .catch((error: unknown) => { logError("http", "optional server lookup failed", error); return undefined; });
       if (result === undefined) break;
       turns += result.items.filter((entry) => entry.kind === "pi.user").length;
       cursor = result.next;
@@ -113,10 +113,11 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
 
   /** Per-conversation spend, straight from the usage ledger the harness keeps. */
   const usageOf = async (conversationId: number): Promise<{ cost: number; tokens: number }> => {
-    const ledger = await runtime.harness.snapshot(UsageDoc, conversationId as never, context).catch(() => undefined);
+    const ledger = await runtime.harness.snapshot(UsageDoc, toConversationId(conversationId), context).catch((error: unknown) => { logError("http", "optional server lookup failed", error); return undefined; });
     let cost = 0;
     let tokens = 0;
     const add = (bucket: unknown): void => {
+      if (typeof bucket !== "object" || bucket === null) return;
       const entry = bucket as { cost?: { total?: number }; totalTokens?: number };
       cost += entry.cost?.total ?? 0;
       tokens += entry.totalTokens ?? 0;
@@ -136,14 +137,14 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
   const latestAsk = async (conversationId: number, conversation: Conversation): Promise<string> => {
     const cached = askTitles.get(conversationId);
     if (cached !== undefined && Date.now() - cached.at < 60 * 60_000) return cached.title;
-    let cursor: unknown;
+    let cursor: Cursor | undefined;
     let title = "";
     // Bounded: the worst fork in the log was 599 entries behind, and a topic that never
     // asked anything keeps its hex fallback rather than being walked to the parent's start.
     for (let page = 0; page < 20; page += 1) {
       const result = await conversation
-        .entries({ order: "descending" }, 100, cursor as never, context)
-        .catch(() => undefined);
+        .entries({ order: "descending" }, 100, cursor, context)
+        .catch((error: unknown) => { logError("http", "optional server lookup failed", error); return undefined; });
       if (result === undefined) break;
       const last = result.items.find((entry) => entry.kind === "pi.user");
       if (last !== undefined) {

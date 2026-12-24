@@ -1,4 +1,4 @@
-import type { CardButton, CardExtras } from "./card-builder.ts";
+import { type CardButton, type CardExtras } from "./card-types.ts";
 import { GROUP_MEMO_INPUT } from "./card-builder.ts";
 import { config } from "../config.ts";
 import { log, logError } from "../log.ts";

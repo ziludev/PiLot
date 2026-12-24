@@ -12,8 +12,8 @@
 | 任务（`defineTask`、休眠、子任务、`abortTask`） | `src/routines.ts`、`src/reminders.ts`、`src/subagents.ts` |
 | `afterRun` + `runEndTask`（跑完自动起一个任务） | `src/title.ts:104` 起标题 |
 | 钩子 `beforeTool` / `afterTool` / `beforeRequest` / `onYield` | `src/approval.ts`、`src/stall.ts`、`src/context-guard.ts`、`src/check-guard.ts`（check 未过时续跑，上限 3 次） |
-| 每会话 `configure`（模型、指令、工具集、`maxTurns`、cwd） | `src/subagents.ts:51`、`src/roles.ts`、`src/harness.ts` |
-| 每会话独立 worktree + cwd | `src/git/worktree.ts`、`src/harness.ts:269` |
+| 每会话 `configure`（模型、指令、工具集、`maxTurns`、cwd） | `src/subagents.ts:62`、`src/roles.ts`、`src/harness.ts` |
+| 每会话独立 worktree + cwd | `src/git/worktree.ts`、`src/harness-projects.ts:58` |
 | fork（按分支血缘切会话） | `src/threads.ts:129` |
 | compaction 设置、`keepRecentTokens` 调到 10k | `src/harness.ts:165` |
 | codemode（脚本里跑工具） | `src/codemode.ts` |

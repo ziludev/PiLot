@@ -81,7 +81,7 @@ async function configureAgent(
     // An ownerless conversation is not a copy of the one that hired it, so the model and the
     // thinking level are stated here instead of inherited.
     model: { provider: config.model.provider, modelId: config.model.modelId },
-    thinkingLevel: ROLES[role].thinkingLevel as never,
+    thinkingLevel: ROLES[role].thinkingLevel,
     extensions: { remove: boundary === undefined ? [] : [boundary] },
     instructions: `你是 ${role}，alex 的长期协作者。上一条消息可能是以前的活，别当新任务重做。\n\n${ROLES[role].instructions}\n\n角色上限：${ROLES[role].maxTurns} 轮工具调用。`,
     ...toolsFor(role),
@@ -169,7 +169,7 @@ const AgentTurn = defineTask<AgentInput, { phase: "turn" }, string>({
 
         let text = "";
         await runtime.commit(async (tx) => {
-          text = await answerTextInTx(tx, conversationId as never, settled.answer as never, settled.entry);
+          text = await answerTextInTx(tx, toConversationId(conversationId), settled.answer, settled.entry);
           return undefined;
         }, context);
         const answer = text.length === 0 ? "（它没说话，只有工具调用，去会话里看）" : text;
@@ -199,7 +199,7 @@ async function mark(
   patch: { status?: AgentRecord["status"]; last?: string; current?: string | null },
 ): Promise<void> {
   await runtime.commit(async (tx) => {
-    const doc = await tx.doc(Agents, task.input.parentConversationId as never);
+    const doc = await tx.doc(Agents, toConversationId(task.input.parentConversationId));
     const record = doc.agents[task.input.name];
     if (record === undefined) return undefined;
     if (patch.status !== undefined) record.status = patch.status;
@@ -221,7 +221,7 @@ async function finish(
   await runtime.commit(async (tx) => {
     await tx.appendEntry(toConversationId(task.input.parentConversationId), {
       kind: "app.agent-report",
-      data: { name: task.input.name, text } as never,
+      data: { name: task.input.name, text },
     });
     return undefined;
   }, context);
@@ -255,7 +255,7 @@ async function hire(
   const existingTask = await api.memo<number>("agent-turn", context);
   let taskId = existingTask;
   if (taskId === undefined) {
-    taskId = (await api.createTask(
+    taskId = idNumber(await api.createTask(
       AgentTurn,
       {
         name,
@@ -267,7 +267,7 @@ async function hire(
       },
       { ownership: { kind: "conversation" }, background: true },
       context,
-    )) as unknown as number;
+    ));
     await api.memo("agent-turn", taskId, context);
   }
   // The tool returns as soon as the task exists, so the record has to say "working" here: an agent
@@ -297,7 +297,7 @@ async function reconciled(
   context: Context,
 ): Promise<AgentRecord> {
   if (record.status !== "working" || record.taskId === undefined) return record;
-  const task = await api.getTask(toTaskId(record.taskId), context).catch(() => undefined);
+  const task = await api.getTask(toTaskId(record.taskId), context).catch((error: unknown) => { logError("agents", "could not read agent state", error); return undefined; });
   if (taskAlive(task)) return record;
   const outcome = task !== undefined && task.state.status === "terminal"
     ? (task.state as { outcome?: { status?: string } }).outcome?.status
@@ -312,7 +312,7 @@ async function reconciled(
     delete live.current;
     live.updatedAt = Date.now();
     return undefined;
-  }, context).catch(() => {});
+  }, context).catch((error: unknown) => { logError("agents", "could not reconcile agent state", error); });
   return { ...record, status, current: undefined };
 }
 
@@ -334,7 +334,7 @@ const spawnAgent = defineTool({
   execute: async (args, api, context) => {
     const role: RoleName = isRole(args.role) ? args.role : "implementer";
     const name = nameOf({ name: args.name, role });
-    const known = (await api.snapshot(Agents, api.conversationId, context).catch(() => undefined))?.agents?.[name];
+    const known = (await api.snapshot(Agents, api.conversationId, context).catch((error: unknown) => { logError("agents", "could not read agent state", error); return undefined; }))?.agents?.[name];
     if (known !== undefined) {
       // Same name: the same colleague picks the thread back up, it does not get a twin.
       await hire(api, context, known, name, args.task, false);
@@ -348,7 +348,7 @@ const spawnAgent = defineTool({
     let created = 0;
     const parentPolicy = await api
       .snapshot(ChatPolicy, api.conversationId, context)
-      .catch(() => undefined);
+      .catch((error: unknown) => { logError("agents", "could not read agent state", error); return undefined; });
     const isolated = isIsolatedPolicy(parentPolicy);
     await api.commit(async (tx) => {
       // Ownerless: no turn owns a colleague, so no abort or restart takes it away.
@@ -365,7 +365,7 @@ const spawnAgent = defineTool({
       return undefined;
     }, context);
 
-    await api.details({ conversationId: created as never }, context);
+    await api.details({ conversationId: toConversationId(created) }, context);
     await hire(
       api,
       context,
@@ -397,7 +397,7 @@ const tellAgent = defineTool({
   }),
   replay: "safe",
   execute: async (args, api, context) => {
-    const doc = await api.snapshot(Agents, api.conversationId, context).catch(() => undefined);
+    const doc = await api.snapshot(Agents, api.conversationId, context).catch((error: unknown) => { logError("agents", "could not read agent state", error); return undefined; });
     const record = doc?.agents?.[args.name];
     if (record === undefined) {
       const names = Object.keys(doc?.agents ?? {});
@@ -439,7 +439,7 @@ const listAgents = defineTool({
   parameters: obj({}),
   replay: "safe",
   execute: async (_args, api, context) => {
-    const doc = await api.snapshot(Agents, api.conversationId, context).catch(() => undefined);
+    const doc = await api.snapshot(Agents, api.conversationId, context).catch((error: unknown) => { logError("agents", "could not read agent state", error); return undefined; });
     const entries = Object.entries(doc?.agents ?? {});
     if (entries.length === 0) return { output: [{ type: "text" as const, text: "还没有雇过 agent。" }] };
     const lines: string[] = [];
@@ -454,7 +454,7 @@ const stopAgent = defineTool({
   parameters: obj({ name: str({ description: "agent 的名字" }) }),
   replay: "safe",
   execute: async (args, api, context) => {
-    const doc = await api.snapshot(Agents, api.conversationId, context).catch(() => undefined);
+    const doc = await api.snapshot(Agents, api.conversationId, context).catch((error: unknown) => { logError("agents", "could not read agent state", error); return undefined; });
     const record = doc?.agents?.[args.name];
     if (record === undefined) return { output: [{ type: "text" as const, text: `没有叫 ${args.name} 的 agent。` }] };
     const handle = await api.conversation(toConversationId(record.conversationId), context);
@@ -468,7 +468,7 @@ const stopAgent = defineTool({
       delete live.current;
       live.updatedAt = Date.now();
       return undefined;
-    }, context).catch(() => {});
+    }, context).catch((error: unknown) => { logError("agents", "could not mark agent idle", error); });
     return { output: [{ type: "text" as const, text: `已经让 ${args.name} 停下，它还在岗。` }] };
   },
 });

@@ -4,10 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { collectStageProgress, formatLedgerStages } from "../src/feishu/live-card.ts";
 import { stageLine } from "../src/activity.ts";
-import { approvalCard, verdictHeader, WORKING_HEADER } from "../src/feishu/card-builder.ts";
+import { approvalCard } from "../src/feishu/card-builder.ts";
+import { verdictHeader, WORKING_HEADER } from "../src/feishu/card-status.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { detailPanel } from "../src/feishu/card-builder.ts";
+import { detailPanel } from "../src/feishu/card-status.ts";
 
 /**
  * The folded panel is the only place the owner can see why a turn paused or how it ended, so the

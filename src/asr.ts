@@ -75,6 +75,6 @@ export async function transcribeAudio(input: Buffer, extension = "opus"): Promis
     logError("asr", "transcription failed", error);
     return { ok: false, error: (error as Error).message };
   } finally {
-    await rm(dir, { recursive: true, force: true }).catch(() => {});
+    await rm(dir, { recursive: true, force: true }).catch(() => { /* temp audio dir cleanup is best-effort */ });
   }
 }

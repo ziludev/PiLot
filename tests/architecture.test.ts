@@ -94,7 +94,7 @@ test("no source file reaches outside src", () => {
  * File-size ratchet: new or normal files stay at or under MAX_FILE_LINES. Files listed in
  * LINE_CEILINGS carry an explicit ceiling that can only shrink until they drop below the cap.
  */
-const MAX_FILE_LINES = 1000;
+const MAX_FILE_LINES = 850;
 const LINE_CEILINGS: Record<string, number> = {};
 
 /**
@@ -183,7 +183,7 @@ test("nothing in src or tests imports the deprecated src/feishu.ts shim", () => 
  * Unsafe-cast ratchet: branded IDs convert through src/ids.ts instead of `as never` / `as unknown as`.
  * Ceiling only moves down.
  */
-const MAX_UNSAFE_CASTS = 90;
+const MAX_UNSAFE_CASTS = 47;
 
 test("unsafe type casts stay within the ratchet", () => {
   let total = 0;

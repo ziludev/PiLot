@@ -2,7 +2,7 @@
 
 import { ChatsToken } from "../runtime-types.ts";
 
-import { log } from "../log.ts";
+import { log, logError } from "../log.ts";
 import { config } from "../config.ts";
 
 import { collectChanges, commitChanges, ensureRepo } from "../git/changes.ts";
@@ -47,7 +47,7 @@ if (req.method === "POST" && path === "/api/worktree/remove") {
   // every tool call on a missing cwd.
   if (result.status === "removed" || result.status === "absent") {
     const conversation = await resolveConversation(conversationId);
-    await conversation?.configure({ cwd: config.workspace }, context).catch(() => {});
+    await conversation?.configure({ cwd: config.workspace }, context).catch((error: unknown) => { logError("http", "could not reset conversation cwd", error); });
   }
   return reply(res, 200, { ...result, conversationId });
 }

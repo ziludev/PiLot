@@ -1,6 +1,6 @@
 import type { Harness } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
-import { log } from "./log.ts";
+import { log, logError } from "./log.ts";
 import { toConversationId } from "./ids.ts";
 
 // Which extensions exist, and which of them this chat is using. Installed is the
@@ -61,8 +61,8 @@ export async function listExtensions(
 ): Promise<ExtensionRow[]> {
   const snapshot = registry.snapshot();
   const on = new Set<string>();
-  const conversation = await harness.conversation(toConversationId(conversationId), context).catch(() => undefined);
-  const agent = conversation === undefined ? undefined : await conversation.agent(context).catch(() => undefined);
+  const conversation = await harness.conversation(toConversationId(conversationId), context).catch((error: unknown) => { logError("extensions", "could not load conversation", error); return undefined; });
+  const agent = conversation === undefined ? undefined : await conversation.agent(context).catch((error: unknown) => { logError("extensions", "could not load conversation agent", error); return undefined; });
   for (const extension of agent?.extensions ?? []) on.add(extension.name);
   const rows: ExtensionRow[] = [];
   for (const extension of snapshot.installed()) {
@@ -105,7 +105,7 @@ export async function setExtension(
   if (!enabled && SYSTEM.has(name)) {
     return { status: "fixed", extensions: await listExtensions(harness, registry, context, conversationId) };
   }
-  const conversation = await harness.conversation(toConversationId(conversationId), context).catch(() => undefined);
+  const conversation = await harness.conversation(toConversationId(conversationId), context).catch((error: unknown) => { logError("extensions", "could not load conversation", error); return undefined; });
   if (conversation === undefined) return { status: "unknown", extensions: await listExtensions(harness, registry, context, conversationId) };
   const change = enabled
     ? { extensions: { add: [target as never] } }

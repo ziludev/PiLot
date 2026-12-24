@@ -11,6 +11,7 @@ import { obj, opt, str } from "@earendil-works/pi-schema";
 import { settle } from "./settle.ts";
 import { answerTextInTx } from "./answer.ts";
 import type { TaskRuntime, ToolExecutionApi } from "@earendil-works/pi-durable";
+import type { JsonValue } from "@earendil-works/chord/json";
 import { ROLES, toolsFor, type RoleName } from "./roles.ts";
 import { notify, surfaceForConversation } from "./channel.ts";
 import { reportSurface, ChatPolicy, isIsolatedPolicy } from "./access.ts";
@@ -28,11 +29,20 @@ import {
   type GateStage,
 } from "./gate.ts";
 import { ContractDoc, contractHashes, contractNotice, parseContractPaths, type ContractHashes } from "./contract.ts";
-import { idNumber, toConversationId, toTaskId } from "./ids.ts";
+import { idNumber, toConversationId, toEntryId, toOptionalEntryId, toTaskId } from "./ids.ts";
 
 const ROLE_NAMES = Object.keys(ROLES) as RoleName[];
 /** How many times a stage is asked for the rest of its work before the pipeline gives up on it. */
 const STAGE_ROUNDS = 3;
+
+function asJsonValue(value: unknown): JsonValue {
+  if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") return value;
+  if (Array.isArray(value)) return value.map(asJsonValue);
+  if (typeof value !== "object") return null;
+  const out: Record<string, JsonValue> = {};
+  for (const [key, item] of Object.entries(value)) if (item !== undefined) out[key] = asJsonValue(item);
+  return out;
+}
 const CHILD_MAP = "subagents:children";
 
 // 失败也带着子会话号：一轮没答出来的孩子，它的会话恰恰是最该被翻的。
@@ -48,12 +58,7 @@ function isRole(value: unknown): value is RoleName {
  * Every child is a task-owned conversation with the role's instructions and tools.
  * A child never gets the delegate tools again: one level of fan-out, bounded cost.
  */
-async function configureChild(
-  tx: Tx,
-  id: ConversationId,
-  role: RoleName,
-  isolated: boolean,
-): Promise<void> {
+async function configureChild(tx: Tx, id: ConversationId, role: RoleName, isolated: boolean): Promise<void> {
   await configure(tx, id, {
     extensions: { remove: [subagentExtension] },
     instructions: `${ROLES[role].instructions}\n\n角色上限：${ROLES[role].maxTurns} 轮工具调用。`,
@@ -61,7 +66,7 @@ async function configureChild(
     maxTurns: ROLES[role].maxTurns,
     // A child is asked to act, not to deliberate: its level comes from the role, not from the
     // conversation that hired it, which would otherwise lend it the owner's `high`.
-    thinkingLevel: ROLES[role].thinkingLevel as never,
+    thinkingLevel: ROLES[role].thinkingLevel,
   });
   // A child of an isolated conversation stays isolated. The memory extension reads this flag off
   // the child's own id, so without it a child hired inside a shared group would see the owner's
@@ -239,7 +244,7 @@ async function executeChildStage(
     }
     let text = "";
     await ops.commit(async (tx) => {
-      text = await answerTextInTx(tx, conversationId as never, settled.answer as never, settled.entry as never);
+      text = await answerTextInTx(tx, toConversationId(conversationId), toEntryId(idNumber(settled.answer)), toOptionalEntryId(settled.entry));
     });
     if (text.length === 0) return { ok: false, error: `${params.role} 产出为空`, conversationId };
     let gateResult: GateResult | undefined;
@@ -259,7 +264,7 @@ async function executeChildStage(
           if (settledAgain.status !== "done" || settledAgain.answer === undefined) return undefined;
           let more = "";
           await ops.commit(async (tx) => {
-            more = await answerTextInTx(tx, conversationId as never, settledAgain.answer as never, settledAgain.entry as never);
+            more = await answerTextInTx(tx, toConversationId(conversationId), toEntryId(idNumber(settledAgain.answer)), toOptionalEntryId(settledAgain.entry));
           });
           return more;
         },
@@ -348,9 +353,9 @@ async function runChild(
     ensureChild: async (childKey, childRole) =>
       idNumber(await ensureChild(api, context, childKey, childRole)),
     child: async (id) => (await api.conversation(toConversationId(id), context)) as unknown as StageChild | undefined,
-    memo: (name) => api.memo(name, context) as Promise<unknown>,
+    memo: (name) => api.memo(name, context),
     remember: async (name, value) => {
-      await api.memo(name, value as never, context);
+      await api.memo(name, asJsonValue(value), context);
     },
     commit: async (fn) => {
       await api.commit(async (tx) => {
@@ -493,7 +498,7 @@ const FeatureTask = defineTask<FeatureInput, { phase: "run" }, string>({
           const existing = (await runtime.memo(`child:${key}`, context)) as number | undefined;
           if (existing !== undefined) return existing;
           const parentPolicy = await runtime
-            .snapshot(ChatPolicy, task.input.parentConversationId as never, context)
+            .snapshot(ChatPolicy, toConversationId(task.input.parentConversationId), context)
             .catch(() => undefined);
           let created = 0;
           await runtime.commit(async (tx) => {
@@ -509,9 +514,9 @@ const FeatureTask = defineTask<FeatureInput, { phase: "run" }, string>({
           return created;
         },
         child: async (id) => (await runtime.conversation(toConversationId(id), context)) as unknown as StageChild | undefined,
-        memo: (name) => runtime.memo(name, context) as Promise<unknown>,
+        memo: (name) => runtime.memo(name, context),
         remember: async (name, value) => {
-          await runtime.memo(name, value as never, context);
+          await runtime.memo(name, asJsonValue(value), context);
         },
         commit: async (fn) => {
           await runtime.commit(async (tx) => {
@@ -647,7 +652,7 @@ async function report(
   await runtime.commit(async (tx) => {
     await tx.appendEntry(toConversationId(task.input.parentConversationId), {
       kind: "app.feature-report",
-      data: { text: cutAtLine(text, 4000) } as never,
+      data: { text: cutAtLine(text, 4000) },
     });
     return undefined;
   }, context);
@@ -717,9 +722,9 @@ const buildFeature = defineTool({
       continueOnFailure: (key) => key === "feature-test" || key === "feature-review",
       ensureChild: async (key, role) => idNumber(await ensureChild(api, context, key, role)),
       child: async (id) => (await api.conversation(toConversationId(id), context)) as unknown as StageChild | undefined,
-      memo: (name) => api.memo(name, context) as Promise<unknown>,
+      memo: (name) => api.memo(name, context),
       remember: async (name, value) => {
-        await api.memo(name, value as never, context);
+        await api.memo(name, asJsonValue(value), context);
       },
       commit: async (fn) => {
         await api.commit(async (tx) => {
@@ -755,7 +760,7 @@ const buildFeature = defineTool({
     }
     return {
       output: [{ type: "text" as const, text: report.join("\n\n---\n\n") }],
-      details: { stages: report.length } as never,
+      details: { stages: report.length },
     };
   },
 });

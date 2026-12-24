@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { digestOf } = await import("../src/feishu/card-builder.ts");
+const { digestOf } = await import("../src/feishu/card-markdown.ts");
 const { enqueueTurn } = await import("../src/feishu/turn-queue.ts");
 
 /** Two cards in one screenshot must not look identical, and a step that hangs must show its age. */

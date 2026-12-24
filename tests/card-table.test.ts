@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bodyElements, clip, MAX_CARD_CHARS, MAX_CARD_TABLES, splitTables, stripInlineCode } from "../src/feishu/card-builder.ts";
+import { bodyElements, clip, MAX_CARD_CHARS, MAX_CARD_TABLES, splitTables, stripInlineCode } from "../src/feishu/card-markdown.ts";
 
 const TABLE = `近 7 天共 3479 次。
 

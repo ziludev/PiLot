@@ -68,7 +68,7 @@ export function attachWebSocketServer(
       if (stopped || watch === undefined) return;
       stopped = true;
       watches.delete(ws);
-      await watch.stop().catch(() => {});
+      await watch.stop().catch((error: unknown) => { logError("http", "could not stop watcher", error); });
     };
     // Register before awaiting watch(): a client that drops mid-handshake must unsubscribe.
     ws.on("close", () => void stop());
@@ -102,7 +102,7 @@ export function attachWebSocketServer(
     });
 
     if (stopped) {
-      await watch.stop().catch(() => {});
+      await watch.stop().catch((error: unknown) => { logError("http", "could not stop watcher", error); });
       return;
     }
     watches.set(ws, stop);

@@ -28,6 +28,15 @@ import { Routine, parseSchedule } from "../routines.ts";
 import { buildTask } from "./wire.ts";
 import { taskTitle } from "../task-title.ts";
 import { execGit, readJson, reply } from "./http-util.ts";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function stateOf(value: unknown): Record<string, unknown> {
+  return isRecord(value) ? value : {};
+}
+
 import type { ServerRouteContext } from "./context.ts";
 import { toConversationId, toTaskId } from "../ids.ts";
 import { Agents } from "../agents.ts";
@@ -131,13 +140,13 @@ if (req.method === "GET" && path === "/api/tasks") {
         conversationId: task.record.conversationId,
         owner: task.record.owner,
         background: task.record.background === true,
-        state: (task.state as unknown as { kind?: string }).kind ?? "?",
+        state: typeof stateOf(task.state)["kind"] === "string" ? String(stateOf(task.state)["kind"]) : "?",
         // Sleeping tasks know when they wake; reminders carry their own text.
-        until: (task.state as unknown as { until?: number }).until,
+        until: typeof stateOf(task.state)["until"] === "number" ? Number(stateOf(task.state)["until"]) : undefined,
         title: taskTitle(task.record.kind, task.record.input),
         // When the harness took the work, so the window can time the turn it
         // is watching instead of guessing from the last commit.
-        startedAt: (task.record as unknown as { startedAt?: number }).startedAt,
+        startedAt: isRecord(task.record) && typeof task.record["startedAt"] === "number" ? task.record["startedAt"] : undefined,
         // What the task's last run cost, for the rows nobody watches go by.
         spend: spend[String(task.record.id)],
       }),
@@ -248,7 +257,8 @@ if (req.method === "GET" && path === "/api/task") {
   if (!Number.isFinite(id)) return reply(res, 400, { error: "id required" });
   const record = await runtime.harness.getTask(toTaskId(id), context);
   if (record === undefined) return reply(res, 404, { error: "no such task" });
-  const state = record.state as unknown as { status?: string; kind?: string; phase?: string; until?: number };
+  const state = stateOf(record.state);
+  const stateText = (key: string): string | undefined => (typeof state[key] === "string" ? String(state[key]) : undefined);
   return reply(res, 200, {
     id: record.id,
     kind: record.kind,
@@ -256,12 +266,12 @@ if (req.method === "GET" && path === "/api/task") {
     owner: record.owner ?? null,
     background: record.background === true,
     abortRequested: record.abortRequested === true,
-    status: state.status ?? state.kind ?? "?",
-    phase: state.phase ?? null,
-    until: state.until ?? null,
+    status: stateText("status") ?? stateText("kind") ?? "?",
+    phase: stateText("phase") ?? null,
+    until: typeof state["until"] === "number" ? state["until"] : null,
     title: taskTitle(record.kind, record.input),
     input: record.input ?? null,
-    outcome: (state as unknown as { outcome?: unknown }).outcome ?? null,
+    outcome: state["outcome"] ?? null,
     // A running task has no outcome yet; its children are where the work (and any sign of life)
     // actually is.
     subAgents: subAgentActivity(config.dbPath, id),
@@ -276,7 +286,7 @@ if (req.method === "GET" && path === "/api/task/log") {
   if (!Number.isFinite(id)) return reply(res, 400, { error: "id required" });
   const record = await runtime.harness.getTask(toTaskId(id), context);
   if (record === undefined) return reply(res, 404, { error: "no such task" });
-  const conversationId = (record as unknown as { conversationId?: number }).conversationId;
+  const conversationId = typeof record.conversationId === "number" ? record.conversationId : undefined;
   return reply(res, 200, { id, stages: taskLog(config.dbPath, id, conversationId ?? null) });
 }
 if (req.method === "GET" && path === "/api/tools/active") {
@@ -308,8 +318,8 @@ if (req.method === "POST" && path === "/api/task/reschedule") {
   const record = await runtime.harness.getTask(toTaskId(id), context);
   if (record === undefined) return reply(res, 404, { error: "no such task" });
   if (record.kind !== "app.routine") return reply(res, 400, { error: "only a routine has a schedule" });
-  const state = record.state as unknown as { status?: string; kind?: string };
-  const status = state.status ?? state.kind ?? "";
+  const state = stateOf(record.state);
+  const status = (typeof state["status"] === "string" ? state["status"] : typeof state["kind"] === "string" ? state["kind"] : "");
   if (status !== "sleeping" && status !== "waiting" && status !== "pending") {
     return reply(res, 409, { error: "it is running — change the schedule after this round ends" });
   }

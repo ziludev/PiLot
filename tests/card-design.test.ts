@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { approvalCard, card, CARD_BUDGET_BYTES, detailPanel } from "../src/feishu/card-builder.ts";
+import { approvalCard, card, CARD_BUDGET_BYTES } from "../src/feishu/card-builder.ts";
+import { detailPanel } from "../src/feishu/card-status.ts";
 import { renderLive } from "../src/feishu/live-card.ts";
 
 const bodyOf = (built: Record<string, unknown>) =>
