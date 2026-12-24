@@ -3,9 +3,9 @@ import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { checkFeedback, checkGuardExtension, checkOnYield, checkScriptIn, runCheck } from "../src/check-guard.ts";
+import { checkFeedback, checkGuardExtension, checkOnYield, checkScriptIn, runCheck } from "../src/extensions/check-guard.ts";
 import { setRuntimeRef } from "../src/runtime-ref.ts";
-import { turnEnded, turnStarted } from "../src/turn-lifecycle.ts";
+import { turnEnded, turnStarted } from "../src/extensions/turn-lifecycle.ts";
 
 async function project(script?: string): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "pilot-check-"));

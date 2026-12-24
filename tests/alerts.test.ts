@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Report } from "@earendil-works/pi-durable";
-import { alertReport, alertText, forgetAlerts, isFresh, reportLine } from "../src/alerts.ts";
+import { alertReport, alertText, forgetAlerts, isFresh, reportLine } from "../src/core/alerts.ts";
 
 const TASK = { id: 7 as never, kind: "app.feature", conversationId: 3 as never };
 

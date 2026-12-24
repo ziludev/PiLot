@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { lastStops } from "../src/turn-status.ts";
+import { lastStops } from "../src/core/turn-status.ts";
 
 /**
  * A store holding just the columns the reader touches: entries of a conversation in the order they

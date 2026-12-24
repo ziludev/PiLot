@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ensureChild } from "../src/subagents.ts";
+import { ensureChild } from "../src/extensions/subagents.ts";
 
 test("parallel delegate calls keep one memo entry per child instead of overwriting a shared map", async () => {
   const memo = new Map<string, unknown>();

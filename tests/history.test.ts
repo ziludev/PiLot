@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
-import { MAX_PAGES, formatHit, matches, pageChain } from "../src/history.ts";
+import { MAX_PAGES, formatHit, matches, pageChain } from "../src/extensions/history.ts";
 
 test("a chat's transcript is the page chain, newest page first", () => {
   const doc = { "12": { from: 9 }, "9": { from: 4 }, "4": {} };

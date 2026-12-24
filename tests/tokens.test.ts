@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Message } from "@earendil-works/pi-ai";
-import { COMPACTION_TRIGGER_CAP, DEFAULT_BACKGROUND_TOKENS, compactionPolicy } from "../src/compaction.ts";
-import { messageTokens, textTokens } from "../src/tokens.ts";
+import { COMPACTION_TRIGGER_CAP, DEFAULT_BACKGROUND_TOKENS, compactionPolicy } from "../src/extensions/compaction.ts";
+import { messageTokens, textTokens } from "../src/core/tokens.ts";
 
 /**
  * Chinese is counted at one token per character.

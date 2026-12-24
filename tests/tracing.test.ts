@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createRegistry, defineExtension, type ToolRegistration } from "@earendil-works/pi-durable";
-import { instrumentRegistry, linkChildSession, parentSessionOf } from "../src/tracing.ts";
+import { instrumentRegistry, linkChildSession, parentSessionOf } from "../src/extensions/tracing.ts";
 
 /**
  * The trace store could say how long a turn took and nothing about what it did: tool calls were not

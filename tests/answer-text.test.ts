@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answerBlocksOf, answerHead, answerTextInTx, answerTextOf, composeAnswer, textPartsOf } from "../src/answer.ts";
+import { answerBlocksOf, answerHead, answerTextInTx, answerTextOf, composeAnswer, textPartsOf } from "../src/core/answer.ts";
 
 const assistant = (...parts: unknown[]) => ({ model: [{ role: "assistant", content: parts }] });
 const text = (value: string) => ({ type: "text", text: value });

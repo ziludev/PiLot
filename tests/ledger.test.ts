@@ -9,7 +9,7 @@ import {
   renderLedger,
   tick,
   type Ledger,
-} from "../src/ledger.ts";
+} from "../src/extensions/ledger.ts";
 
 /**
  * The ledger exists because a five-item job loses its order across turns and compactions: the summary

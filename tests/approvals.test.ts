@@ -6,8 +6,8 @@ import {
   registerApproval,
   resolveApproval,
   setWaitRecorder,
-} from "../src/approvals.ts";
-import type { ApprovalDecision } from "../src/channel.ts";
+} from "../src/core/approvals.ts";
+import type { ApprovalDecision } from "../src/core/channel.ts";
 
 /**
  * The approval registry is the fail-closed gate in front of dangerous tool calls. Two

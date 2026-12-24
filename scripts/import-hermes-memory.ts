@@ -14,7 +14,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { context, openRuntime } from "../src/harness.ts";
-import { GlobalMemory, type Note } from "../src/memory.ts";
+import { GlobalMemory, type Note } from "../src/extensions/memory.ts";
 
 const run = promisify(execFile);
 const SOURCES = [

@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { noteDecision, takeDecisions } from "../src/decisions.ts";
-import { claimDone, takeDone } from "../src/done.ts";
+import { noteDecision, takeDecisions } from "../src/core/decisions.ts";
+import { claimDone, takeDone } from "../src/extensions/done.ts";
 import {
   onTurnFinally,
   onTurnStart,
   turnEnded,
   turnLifecycleExtension,
   turnStarted,
-} from "../src/turn-lifecycle.ts";
+} from "../src/extensions/turn-lifecycle.ts";
 
 test("start hooks run once per turnStarted call and never from a task hook", () => {
   let starts = 0;

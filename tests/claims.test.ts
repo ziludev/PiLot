@@ -9,7 +9,7 @@ import {
   unaudited,
   type AuditState,
   type Report,
-} from "../src/claims.ts";
+} from "../src/core/claims.ts";
 
 const report = (taskId: number, repo?: string): Report => ({
   taskId,

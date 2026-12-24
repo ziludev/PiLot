@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cutAtLine } from "../src/subagents.ts";
+import { cutAtLine } from "../src/extensions/subagents.ts";
 
 test("a long report is cut at a line, and says what is left", () => {
   const text = ["first line", "second line", "third line", "fourth line"].join("\n");

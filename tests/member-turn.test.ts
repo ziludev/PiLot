@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { resolve } from "node:path";
-import { approvalReason } from "../src/approval.ts";
+import { approvalReason } from "../src/extensions/approval.ts";
 import {
   adoptChatLevels,
   isIsolatedPolicy,
@@ -9,8 +9,8 @@ import {
   readRoots,
   setChatTurn,
   type ChatLevel,
-} from "../src/access.ts";
-import { queryWho } from "../src/diagnostics.ts";
+} from "../src/core/access.ts";
+import { queryWho } from "../src/extensions/diagnostics.ts";
 import { groupInstructions } from "../src/feishu/bridge.ts";
 import { config } from "../src/config.ts";
 

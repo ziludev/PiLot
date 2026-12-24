@@ -9,14 +9,14 @@ import {
   setIsolatedPolicy,
   setMemoryFrom,
   type ChatLevel,
-} from "../access.ts";
-import { record } from "../audit.ts";
-import { attachReaction, attachSubmission, claimForDelivery, clearCardPending, markCardPending } from "../cards.ts";
+} from "../core/access.ts";
+import { record } from "../core/audit.ts";
+import { attachReaction, attachSubmission, claimForDelivery, clearCardPending, markCardPending } from "../core/cards.ts";
 import { markTree } from "../git/changes.ts";
-import { settledClarifyCard, takeClarify, takePendingClarify } from "../clarify.ts";
+import { settledClarifyCard, takeClarify, takePendingClarify } from "../extensions/clarify.ts";
 import { config } from "../config.ts";
-import { takeDecisions } from "../decisions.ts";
-import { takeDone } from "../done.ts";
+import { takeDecisions } from "../core/decisions.ts";
+import { takeDone } from "../extensions/done.ts";
 import { GROUP_MEMO_INPUT, continueButton } from "./card-builder.ts";
 import { type CardButton, type CardExtras } from "./card-types.ts";
 import { WORKING_HEADER, verdictHeader } from "./card-status.ts";
@@ -42,13 +42,13 @@ import {
   type TurnExecution,
 } from "./settle.ts";
 import { collectBurst, enqueueTurn, mergeUserContent, type UserContent } from "./turn-queue.ts";
-import { firstDelivery } from "../inbound-dedupe.ts";
+import { firstDelivery } from "../core/inbound-dedupe.ts";
 import { log, logError } from "../log.ts";
-import type { PendingAsks } from "../pending-ask.ts";
+import type { PendingAsks } from "../core/pending-ask.ts";
 import { context, type AgentRuntime } from "../runtime-types.ts";
-import { lookupMessage, topicTitle } from "../threads.ts";
-import { turnEnded, turnStarted } from "../turn-lifecycle.ts";
-import { recordVerdict } from "../verdicts.ts";
+import { lookupMessage, topicTitle } from "../core/threads.ts";
+import { turnEnded, turnStarted } from "../extensions/turn-lifecycle.ts";
+import { recordVerdict } from "../core/verdicts.ts";
 import { idNumber } from "../ids.ts";
 
 export type ChatInfoSummary = {

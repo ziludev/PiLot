@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ChatMemory, GlobalMemory, WorkMemory, memoryTools, type Note } from "../src/memory.ts";
-import { ChatPolicy } from "../src/access.ts";
+import { ChatMemory, GlobalMemory, WorkMemory, memoryTools, type Note } from "../src/extensions/memory.ts";
+import { ChatPolicy } from "../src/core/access.ts";
 
 /**
  * recall used to be all-or-nothing: every keyword had to be a substring of the note, or the note

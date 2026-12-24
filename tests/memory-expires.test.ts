@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isNoteExpired, noteAgeTag, parseExpires, renderNotes, type Note } from "../src/memory.ts";
+import { isNoteExpired, noteAgeTag, parseExpires, renderNotes, type Note } from "../src/extensions/memory.ts";
 
 test("parseExpires supports relative durations and ISO/date strings", () => {
   const now = new Date("2026-12-01T10:00:00.000Z");

@@ -8,7 +8,7 @@ import {
   noteCardAttempt,
   phaseOf,
   type PendingCard,
-} from "../src/cards.ts";
+} from "../src/core/cards.ts";
 
 /**
  * The card phase is the guard that stands between a finished turn and a second delivery of the same

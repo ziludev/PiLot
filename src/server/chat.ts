@@ -1,38 +1,38 @@
 
 import { ChatsToken } from "../runtime-types.ts";
 import { getFeishuStatus, stopConversation } from "../feishu/bridge.ts";
-import { startTurn } from "../channel.ts";
+import { startTurn } from "../core/channel.ts";
 import { log, logError } from "../log.ts";
 import { config } from "../config.ts";
 
-import { lastStops } from "../turn-status.ts";
+import { lastStops } from "../core/turn-status.ts";
 
 
 
-import { surfaceMeta } from "../surface-meta.ts";
-import { ownerChatId } from "../access.ts";
-
-
-
-
+import { surfaceMeta } from "../core/surface-meta.ts";
+import { ownerChatId } from "../core/access.ts";
 
 
 
 
-import { ConversationProjectDoc } from "../projects.ts";
-import { Agents } from "../agents.ts";
-import { clearPendingClarify, getPendingClarify } from "../clarify.ts";
-import { peekDone } from "../done.ts";
-import { HandoffDoc } from "../handoff.ts";
-import { LedgerDoc } from "../ledger.ts";
-import { pendingPages } from "../pages.ts";
 
 
-import { topicTitle, type ThreadInfo } from "../threads.ts";
+
+
+import { ConversationProjectDoc } from "../runtime/projects.ts";
+import { Agents } from "../extensions/agents.ts";
+import { clearPendingClarify, getPendingClarify } from "../extensions/clarify.ts";
+import { peekDone } from "../extensions/done.ts";
+import { HandoffDoc } from "../extensions/handoff.ts";
+import { LedgerDoc } from "../extensions/ledger.ts";
+import { pendingPages } from "../extensions/pages.ts";
+
+
+import { topicTitle, type ThreadInfo } from "../core/threads.ts";
 
 import { buildEntry, buildSurface, cacheSummary } from "./wire.ts";
-import { taskTitle } from "../task-title.ts";
-import { turnEnded, turnStarted } from "../turn-lifecycle.ts";
+import { taskTitle } from "../core/task-title.ts";
+import { turnEnded, turnStarted } from "../extensions/turn-lifecycle.ts";
 import { conversationIdOf, entryText, readJson, reply } from "./http-util.ts";
 import type { ServerRouteContext } from "./context.ts";
 import { idNumber, toConversationId, toEntryId } from "../ids.ts";
@@ -53,13 +53,13 @@ if (req.method === "GET" && path === "/api/state") {
     runtime.harness.inspect(context),
     runtime.harness.usage(context),
     runtime.projects(),
-    runtime.harness.snapshot(ChatsToken, context).catch((error: unknown) => { logError("http", "optional chat lookup failed", error); return undefined; }),
+    runtime.harness.snapshot(ChatsToken, context).catch((error: unknown) => { logError("http", "chat token snapshot lookup failed", error); return undefined; }),
     surfaceMeta(runtime.harness, context).catch(() => ({})),
     runtime.threads().catch((error: unknown) => {
       logError("server", "could not read thread index", error);
       return {} as Record<string, ThreadInfo>;
     }),
-    runtime.harness.snapshot(ConversationProjectDoc, context).catch((error: unknown) => { logError("http", "optional chat lookup failed", error); return undefined; }),
+    runtime.harness.snapshot(ConversationProjectDoc, context).catch((error: unknown) => { logError("http", "conversation project snapshot lookup failed", error); return undefined; }),
   ]);
   const chats = chatsDoc as { chats: Record<string, number> } | undefined;
   const meta: Record<
@@ -81,7 +81,7 @@ if (req.method === "GET" && path === "/api/state") {
       const kind = surfaceId.startsWith("oc_") ? "feishu" : surfaceId.startsWith("client:") ? "client" : "other";
       const conversation = await runtime.harness
         .conversation(toConversationId(conversationId), context)
-        .catch((error: unknown) => { logError("http", "optional chat lookup failed", error); return undefined; });
+        .catch((error: unknown) => { logError("http", "surface conversation lookup failed", error); return undefined; });
       const title =
         conversation === undefined
           ? ""
@@ -124,7 +124,7 @@ if (req.method === "GET" && path === "/api/state") {
     if (listed.has(conversationId) || info.surfaceId === undefined) continue;
     const conversation = await runtime.harness
       .conversation(toConversationId(conversationId), context)
-      .catch((error: unknown) => { logError("http", "optional chat lookup failed", error); return undefined; });
+      .catch((error: unknown) => { logError("http", "topic fork conversation lookup failed", error); return undefined; });
     if (conversation === undefined) continue;
     // A topic is named by the message that opened it, recorded when it forked. Forks made
     // before that fall back to their latest ask: a topic inherits its chat's history, so
@@ -204,7 +204,7 @@ if (req.method === "GET" && path === "/api/conversation") {
   const hasMore = page.items.length > limit;
   const newestFirst = [...page.items.slice(0, limit)].reverse();
   const conversationId = idNumber(conversation.id);
-  const agent = await conversation.agent(context).catch((error: unknown) => { logError("http", "optional chat lookup failed", error); return undefined; });
+  const agent = await conversation.agent(context).catch((error: unknown) => { logError("http", "conversation agent lookup failed", error); return undefined; });
   const waits = await runtime.approvalWaits(conversationId).catch(() => []);
   const spend = await usageOf(conversationId).catch(() => ({ cost: 0, tokens: 0 }));
   const [ledgerDoc, handoffDoc, agentsDoc] = await Promise.all([

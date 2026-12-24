@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { memoryTools, addMemoryNote, deleteMemoryNote, ChatMemory, GlobalMemory, WorkMemory, MemoryTombstones, type Note } from "../src/memory.ts";
-import { ChatPolicy } from "../src/access.ts";
-import { claimClarify, clearPendingClarify, getPendingClarify, CLARIFY_CARD_TTL_MS, type Clarify } from "../src/clarify.ts";
-import { openPage, answerPage, pendingPages, PAGE_TTL_MS } from "../src/pages.ts";
-import { claimDone, peekDone, takeDone } from "../src/done.ts";
-import { turnEnded, turnStarted } from "../src/turn-lifecycle.ts";
+import { memoryTools, addMemoryNote, deleteMemoryNote, ChatMemory, GlobalMemory, WorkMemory, MemoryTombstones, type Note } from "../src/extensions/memory.ts";
+import { ChatPolicy } from "../src/core/access.ts";
+import { claimClarify, clearPendingClarify, getPendingClarify, CLARIFY_CARD_TTL_MS, type Clarify } from "../src/extensions/clarify.ts";
+import { openPage, answerPage, pendingPages, PAGE_TTL_MS } from "../src/extensions/pages.ts";
+import { claimDone, peekDone, takeDone } from "../src/extensions/done.ts";
+import { turnEnded, turnStarted } from "../src/extensions/turn-lifecycle.ts";
 
 test("pending clarify survives turn end and clears on the next submitted message", () => {
   const id = 901;

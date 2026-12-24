@@ -3,9 +3,9 @@ import { openRuntime } from "./harness.ts";
 import { startFeishuBridge } from "./feishu/bridge.ts";
 import { drainGateway } from "./feishu/gw.ts";
 import { startAgentServer } from "./server/index.ts";
-import { bootNews, clearBoot, hasRestartNote, markBoot } from "./restart.ts";
-import { startHeartbeat } from "./heartbeat.ts";
-import { onTurnFinally } from "./turn-lifecycle.ts";
+import { bootNews, clearBoot, hasRestartNote, markBoot } from "./runtime/restart.ts";
+import { startHeartbeat } from "./runtime/heartbeat.ts";
+import { onTurnFinally } from "./extensions/turn-lifecycle.ts";
 import { dirname } from "node:path";
 
 // Next to the database, so a test database and a real one keep their own notes.

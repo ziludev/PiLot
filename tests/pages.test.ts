@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
-import { MAX_LENGTH, PAGE_TTL_MS, answerPage, openPage, pageHtml, routePage, waitFor } from "../src/pages.ts";
+import { MAX_LENGTH, PAGE_TTL_MS, answerPage, openPage, pageHtml, routePage, waitFor } from "../src/extensions/pages.ts";
 
 const read = (body: string) => async () => body;
 

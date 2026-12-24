@@ -1,8 +1,8 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
-import { MINUTE } from "../src/availability.ts";
-import { AGAIN_MS, NOTE_MS, answered, failed, forget, recent } from "../src/retry-notice.ts";
+import { MINUTE } from "../src/core/availability.ts";
+import { AGAIN_MS, NOTE_MS, answered, failed, forget, recent } from "../src/extensions/retry-notice.ts";
 
 const start = Date.UTC(2026, 11, 8, 2, 0, 0);
 

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { appendRule, forgetRules, readRulesSync, ruleReminder } from "../src/rules.ts";
+import { appendRule, forgetRules, readRulesSync, ruleReminder } from "../src/extensions/rules.ts";
 
 const dirs: string[] = [];
 

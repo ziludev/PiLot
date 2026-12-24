@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { humanMs, parseLogLine, parseSamples, parseWorkload, percentile, stat, topTools } from "../src/bench.ts";
+import { humanMs, parseLogLine, parseSamples, parseWorkload, percentile, stat, topTools } from "../src/runtime/bench.ts";
 
 const log = (...lines: string[]): string[] => lines;
 

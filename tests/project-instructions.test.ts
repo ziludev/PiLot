@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { collectInstructions, renderInstructions } from "../src/project-instructions.ts";
+import { collectInstructions, renderInstructions } from "../src/extensions/project-instructions.ts";
 
 async function tree(files: Record<string, string>): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "pilot-instr-"));

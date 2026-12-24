@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { memberBlock, memberRefusal } from "../src/approval.ts";
+import { memberBlock, memberRefusal } from "../src/extensions/approval.ts";
 
 /**
  * 群里的人是只读的：查得到东西，改不了东西，也看不到密钥。这里钉的是「直接拒绝」那一层——

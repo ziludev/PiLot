@@ -13,33 +13,33 @@ import {
 } from "@earendil-works/pi-durable";
 import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { assertModelAvailable, createAgentModels, warnIfRoutingGroup } from "./models.ts";
-import { openTelemetry } from "./telemetry.ts";
-import { chooseName } from "./identity.ts";
-import { HandoffDoc, takeRequest } from "./handoff.ts";
-import { alertReport, reportLine } from "./alerts.ts";
-import { retryPolicy } from "./availability.ts";
-import { ChatMemory, GlobalMemory, type Note } from "./memory.ts";
-import { ChatPolicy, memoryOwnerOf } from "./access.ts";
-import { stepHint, type ToolStep } from "./details.ts";
-import { answerBlocksInTx, answerTextInTx, type AnswerBlock } from "./answer.ts";
-import { DailyDigest } from "./digest.ts";
-import { UsageSampler, UsageDays, sampleUsage, usageCalendar } from "./usage-days.ts";
-import { applySuggestions, curateMemory } from "./curator.ts";
-import { connectMcp, type McpRuntime } from "./mcp.ts";
-import { checkBudget, type BudgetCheck } from "./budget.ts";
-import { notify, prewarmSurfaces, rememberSurface } from "./channel.ts";
-import { note } from "./notes.ts";
-import { setWaitRecorder } from "./approvals.ts";
-import { grantSession, loadGrants } from "./grants.ts";
+import { assertModelAvailable, createAgentModels, warnIfRoutingGroup } from "./runtime/models.ts";
+import { openTelemetry } from "./runtime/telemetry.ts";
+import { chooseName } from "./core/identity.ts";
+import { HandoffDoc, takeRequest } from "./extensions/handoff.ts";
+import { alertReport, reportLine } from "./core/alerts.ts";
+import { retryPolicy } from "./core/availability.ts";
+import { ChatMemory, GlobalMemory, type Note } from "./extensions/memory.ts";
+import { ChatPolicy, memoryOwnerOf } from "./core/access.ts";
+import { stepHint, type ToolStep } from "./core/details.ts";
+import { answerBlocksInTx, answerTextInTx, type AnswerBlock } from "./core/answer.ts";
+import { DailyDigest } from "./extensions/digest.ts";
+import { UsageSampler, UsageDays, sampleUsage, usageCalendar } from "./extensions/usage-days.ts";
+import { applySuggestions, curateMemory } from "./runtime/curator.ts";
+import { connectMcp, type McpRuntime } from "./extensions/mcp.ts";
+import { checkBudget, type BudgetCheck } from "./runtime/budget.ts";
+import { notify, prewarmSurfaces, rememberSurface } from "./core/channel.ts";
+import { note } from "./core/notes.ts";
+import { setWaitRecorder } from "./core/approvals.ts";
+import { grantSession, loadGrants } from "./core/grants.ts";
 import { log, logError } from "./log.ts";
-import { acquireStorageLock } from "./storage-lock.ts";
+import { acquireStorageLock } from "./runtime/storage-lock.ts";
 import { startToolbox } from "./toolbox/index.ts";
-import { instrumentRegistry } from "./tracing.ts";
+import { instrumentRegistry } from "./extensions/tracing.ts";
 import type { Toolbox } from "./toolbox/client.ts";
 import { ensureRepo } from "./git/changes.ts";
-import { listExtensions, setExtension, type ExtensionRow } from "./extensions-admin.ts";
-import { liveConversationIds } from "./conversations.ts";
+import { listExtensions, setExtension, type ExtensionRow } from "./extensions/extensions-admin.ts";
+import { liveConversationIds } from "./core/conversations.ts";
 import {
   attachBranch,
   branchNameOK,
@@ -50,7 +50,7 @@ import {
   renameWorktreeBranch,
   type ReclaimResult,
 } from "./git/worktree.ts";
-import { adoptTarget, listStrays, type StrayRow } from "./stray.ts";
+import { adoptTarget, listStrays, type StrayRow } from "./core/stray.ts";
 import { gitBranchOf } from "./git/info.ts";
 import {
   addProject,
@@ -72,7 +72,7 @@ import {
   type ProjectWorkflow,
   type RemoveProjectResult,
   type Project,
-} from "./projects.ts";
+} from "./runtime/projects.ts";
 import { setHarnessRef, setRuntimeRef, setSessionContext } from "./runtime-ref.ts";
 import {
   forkAt,
@@ -81,11 +81,11 @@ import {
   recordMessage,
   recordThread,
   threadIndex,
-} from "./threads.ts";
+} from "./core/threads.ts";
 import { config } from "./config.ts";
 import { paths } from "./paths.ts";
 import { installExtensions, writeManifest } from "./extensions.ts";
-import { compactionPolicy } from "./compaction.ts";
+import { compactionPolicy } from "./extensions/compaction.ts";
 import { context, ChatsToken, type AgentRuntime, type BranchNameResult } from "./runtime-types.ts";
 import { idNumber, toConversationId } from "./ids.ts";
 import { createProjectServices } from "./harness-projects.ts";

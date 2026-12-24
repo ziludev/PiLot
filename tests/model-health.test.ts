@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { healthKey, ModelHealth, modelVerdicts, recordModelOutcome, WARNING_WINDOW_MS, type ModelOutcome } from "../src/model-health.ts";
+import { healthKey, ModelHealth, modelVerdicts, recordModelOutcome, WARNING_WINDOW_MS, type ModelOutcome } from "../src/runtime/model-health.ts";
 
 /**
  * What the picker is allowed to say about a model. The rule taken from PiBot: bounded recent

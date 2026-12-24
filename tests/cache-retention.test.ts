@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { Api, Model, SimpleStreamOptions } from "@earendil-works/pi-ai";
 import type { MutableModels } from "@earendil-works/pi-ai/models";
-import { resolveCacheRetention, supportsLongCache, withCacheRetention } from "../src/cache-retention.ts";
+import { resolveCacheRetention, supportsLongCache, withCacheRetention } from "../src/runtime/cache-retention.ts";
 
 const makeModel = (overrides: Record<string, unknown> = {}): Model<Api> =>
   ({

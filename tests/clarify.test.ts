@@ -17,8 +17,8 @@ import {
   takeClarify,
   takeClarifyCard,
   takePendingClarify,
-} from "../src/clarify.ts";
-import { turnEnded, turnStarted } from "../src/turn-lifecycle.ts";
+} from "../src/extensions/clarify.ts";
+import { turnEnded, turnStarted } from "../src/extensions/turn-lifecycle.ts";
 import { card } from "../src/feishu/card-builder.ts";
 
 test("ask_clarify trims options, drops empty ones and caps the list at four", () => {

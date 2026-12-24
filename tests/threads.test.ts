@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { lookupThread, recordThread, threadIndex, topicTitle } from "../src/threads.ts";
+import { lookupThread, recordThread, threadIndex, topicTitle } from "../src/core/threads.ts";
 
 /**
  * The rail names a topic by the message that opened it. Before this, the state

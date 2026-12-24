@@ -8,9 +8,9 @@ import { config } from "../config.ts";
 
 
 
-import { surfaceMeta, updateSurfaceMeta } from "../surface-meta.ts";
-import { ChatPolicy, chatAccess, memoryOwnerOf, ownerChatId, setChatLevel, type ChatLevel } from "../access.ts";
-import { recent } from "../audit.ts";
+import { surfaceMeta, updateSurfaceMeta } from "../core/surface-meta.ts";
+import { ChatPolicy, chatAccess, memoryOwnerOf, ownerChatId, setChatLevel, type ChatLevel } from "../core/access.ts";
+import { recent } from "../core/audit.ts";
 
 
 
@@ -19,10 +19,10 @@ import { recent } from "../audit.ts";
 
 
 
-import { addMemoryNote, ChatMemory, deleteMemoryNote, GlobalMemory, WorkMemory, type MemoryScope } from "../memory.ts";
+import { addMemoryNote, ChatMemory, deleteMemoryNote, GlobalMemory, WorkMemory, type MemoryScope } from "../extensions/memory.ts";
 import { healthReport } from "./health.ts";
-import { healthKey, modelVerdicts, recordModelOutcome, type ModelVerdict } from "../model-health.ts";
-import { probeModel } from "../model-probe.ts";
+import { healthKey, modelVerdicts, recordModelOutcome, type ModelVerdict } from "../runtime/model-health.ts";
+import { probeModel } from "../runtime/model-probe.ts";
 
 
 
@@ -219,7 +219,7 @@ if (req.method === "POST" && path === "/api/memory/curate") {
 if (req.method === "POST" && path === "/api/memory/apply") {
   const body = await readJson(req);
   const accepted = Array.isArray(body["suggestions"])
-    ? (body["suggestions"] as import("../curator.ts").Suggestion[])
+    ? (body["suggestions"] as import("../runtime/curator.ts").Suggestion[])
     : [];
   const result = await runtime.applyMemorySuggestions(accepted);
   return reply(res, 200, result);

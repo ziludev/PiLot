@@ -2,20 +2,20 @@ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { defineDoc, type Conversation, type EntryId, type Harness } from "@earendil-works/pi-durable";
 import type { Toolbox } from "./toolbox/client.ts";
 import type { ReclaimResult } from "./git/worktree.ts";
-import type { StrayRow } from "./stray.ts";
-import type { ExtensionRow } from "./extensions-admin.ts";
+import type { StrayRow } from "./core/stray.ts";
+import type { ExtensionRow } from "./extensions/extensions-admin.ts";
 import type {
   ProjectWorkflow,
   Project,
   AddProjectResult,
   RemoveProjectResult,
-} from "./projects.ts";
-import type { AnswerBlock } from "./answer.ts";
-import type { ToolStep } from "./details.ts";
-import type { BudgetCheck } from "./budget.ts";
-import type { McpRuntime } from "./mcp.ts";
-import type { Note } from "./memory.ts";
-import type { CurateResult, Suggestion } from "./curator.ts";
+} from "./runtime/projects.ts";
+import type { AnswerBlock } from "./core/answer.ts";
+import type { ToolStep } from "./core/details.ts";
+import type { BudgetCheck } from "./runtime/budget.ts";
+import type { McpRuntime } from "./extensions/mcp.ts";
+import type { Note } from "./extensions/memory.ts";
+import type { CurateResult, Suggestion } from "./runtime/curator.ts";
 
 export const context = BACKGROUND_CONTEXT;
 
@@ -114,7 +114,7 @@ export type AgentRuntime = {
   recordMessage(messageId: string, conversation: Conversation, entryId: number): Promise<void>;
   /**
    * The text of one run. Pass `fromId` (the entry the run started at) to get every text block of
-   * the run; without it only the final answer entry is read. See src/answer.ts.
+   * the run; without it only the final answer entry is read. See src/core/answer.ts.
    */
   answerText(conversation: Conversation, answerId: EntryId, fromId?: EntryId): Promise<string>;
   /** The same run as blocks, each with the tool calls it was followed by, for composing a card. */

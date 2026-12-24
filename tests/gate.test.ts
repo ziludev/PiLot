@@ -12,7 +12,7 @@ import {
   repairMessage,
   touchedFiles,
   type StageSnapshot,
-} from "../src/gate.ts";
+} from "../src/runtime/gate.ts";
 
 const dirs: string[] = [];
 
@@ -199,7 +199,7 @@ test("test paths are recognised in the conventions this project and the JVM one 
   for (const path of ["tests/gate.test.ts", "src/a.test.ts", "internal/x_test.go", "src/test/java/A.java"]) {
     assert.equal(isTestPath(path), true, path);
   }
-  for (const path of ["src/gate.ts", "docs/plan.md", "src/testable.ts"]) {
+  for (const path of ["src/runtime/gate.ts", "docs/plan.md", "src/testable.ts"]) {
     assert.equal(isTestPath(path), false, path);
   }
 });

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ChatMemory, GlobalMemory, WorkMemory, memoryTools, type Note } from "../src/memory.ts";
-import { ChatPolicy } from "../src/access.ts";
-import { CURATOR_PROMPT } from "../src/curator.ts";
+import { ChatMemory, GlobalMemory, WorkMemory, memoryTools, type Note } from "../src/extensions/memory.ts";
+import { ChatPolicy } from "../src/core/access.ts";
+import { CURATOR_PROMPT } from "../src/runtime/curator.ts";
 
 /**
  * Global memory is injected every turn, so it has to stay an index: one trigger

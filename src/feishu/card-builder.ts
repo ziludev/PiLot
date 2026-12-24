@@ -1,9 +1,9 @@
 import { config } from "../config.ts";
 import { log } from "../log.ts";
-import { spanText } from "../activity.ts";
-import { toolIcon } from "../steps.ts";
-import type { ApprovalRequest, } from "../channel.ts";
-import type { TurnDetails } from "../details.ts";
+import { spanText } from "../core/activity.ts";
+import { toolIcon } from "../runtime/steps.ts";
+import type { ApprovalRequest, } from "../core/channel.ts";
+import type { TurnDetails } from "../core/details.ts";
 import type { JsonObject } from "@earendil-works/pi-durable";
 import type { CardButton, CardColor, CardHeader, CardHeaderIcon, CardHeaderTag, CardTint, CardExtras } from "./card-types.ts";
 import { bodyElements, demoteImages, promptExcerpt } from "./card-markdown.ts";

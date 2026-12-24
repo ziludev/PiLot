@@ -4,17 +4,17 @@
 
 import { log, logError } from "../log.ts";
 import { config } from "../config.ts";
-import { subAgentActivity, taskLog } from "../activity.ts";
+import { subAgentActivity, taskLog } from "../core/activity.ts";
 
-import { listApprovals, resolveApproval } from "../approvals.ts";
-import { dead as deadLetters, discard as discardDead, pending as pendingOutbox, redrive } from "../outbox.ts";
-import { sessionGrantKeys } from "../grants.ts";
-
-
+import { listApprovals, resolveApproval } from "../core/approvals.ts";
+import { dead as deadLetters, discard as discardDead, pending as pendingOutbox, redrive } from "../core/outbox.ts";
+import { sessionGrantKeys } from "../core/grants.ts";
 
 
 
-import { deriveStages } from "../stages.ts";
+
+
+import { deriveStages } from "../core/stages.ts";
 
 
 import { activeToolCalls, interruptToolCall } from "../toolbox/client.ts";
@@ -23,10 +23,10 @@ import { activeToolCalls, interruptToolCall } from "../toolbox/client.ts";
 
 
 
-import { TaskSpend } from "../spend.ts";
-import { Routine, parseSchedule } from "../routines.ts";
+import { TaskSpend } from "../core/spend.ts";
+import { Routine, parseSchedule } from "../extensions/routines.ts";
 import { buildTask } from "./wire.ts";
-import { taskTitle } from "../task-title.ts";
+import { taskTitle } from "../core/task-title.ts";
 import { execGit, readJson, reply } from "./http-util.ts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -39,12 +39,12 @@ function stateOf(value: unknown): Record<string, unknown> {
 
 import type { ServerRouteContext } from "./context.ts";
 import { toConversationId, toTaskId } from "../ids.ts";
-import { Agents } from "../agents.ts";
-import { getPendingClarify } from "../clarify.ts";
-import { peekDone } from "../done.ts";
-import { LedgerDoc } from "../ledger.ts";
-import { pendingPages } from "../pages.ts";
-import { buildTaskFlow } from "../task-flow.ts";
+import { Agents } from "../extensions/agents.ts";
+import { getPendingClarify } from "../extensions/clarify.ts";
+import { peekDone } from "../extensions/done.ts";
+import { LedgerDoc } from "../extensions/ledger.ts";
+import { pendingPages } from "../extensions/pages.ts";
+import { buildTaskFlow } from "../core/task-flow.ts";
 
 
 export async function handleTasksRoutes(c: ServerRouteContext): Promise<boolean> {

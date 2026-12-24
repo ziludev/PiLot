@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { describeFindings, inspectDiff } from "../src/anticheat.ts";
+import { describeFindings, inspectDiff } from "../src/core/anticheat.ts";
 
 function kinds(diff: string): string[] {
   return inspectDiff(diff).map((finding) => finding.kind);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatDecision, noteDecision, takeDecisions } from "../src/decisions.ts";
+import { formatDecision, noteDecision, takeDecisions } from "../src/core/decisions.ts";
 
 /**
  * The trail is per conversation and per turn: reading it clears it, so a turn that ends without

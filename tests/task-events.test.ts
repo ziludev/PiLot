@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CARD_TEXT_MAX, CardTextDoc, pruneCards, rememberCardText, sentCardText, type SentCard } from "../src/card-text.ts";
-import { stepsFromTranscript } from "../src/activity.ts";
+import { CARD_TEXT_MAX, CardTextDoc, pruneCards, rememberCardText, sentCardText, type SentCard } from "../src/core/card-text.ts";
+import { stepsFromTranscript } from "../src/core/activity.ts";
 import { CARD_PLACEHOLDER, quoteText } from "../src/feishu/parsing.ts";
 
 /** Just enough harness for the two card-text helpers: one doc, one commit at a time. */

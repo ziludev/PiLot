@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { approvalReason, destructiveCommand } from "../src/approval.ts";
+import { approvalReason, destructiveCommand } from "../src/extensions/approval.ts";
 
 const asks = (command: string): boolean => approvalReason("bash", { command }) !== undefined;
 

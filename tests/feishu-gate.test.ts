@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { levelOf, type ChatLevel } from "../src/access.ts";
+import { levelOf, type ChatLevel } from "../src/core/access.ts";
 import { mentionsUs, rejectionReason, threadDigest, type Gate } from "../src/feishu/parsing.ts";
 
 /**

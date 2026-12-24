@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { claimTurnSnapshot, latestSnapshot, pruneSnapshots, snapshotTree } from "../src/turn-snapshot.ts";
-import { turnEnded } from "../src/turn-lifecycle.ts";
+import { claimTurnSnapshot, latestSnapshot, pruneSnapshots, snapshotTree } from "../src/extensions/turn-snapshot.ts";
+import { turnEnded } from "../src/extensions/turn-lifecycle.ts";
 
 /**
  * The turn snapshot is only worth anything if it is a real copy: a hardlink would be rewritten

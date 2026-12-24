@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatEvent, pushEvent, type AuditEvent } from "../src/audit.ts";
+import { formatEvent, pushEvent, type AuditEvent } from "../src/core/audit.ts";
 
 /**
  * The audit ring answers "who looked at what, and who let them" without growing. Only decisions

@@ -12,7 +12,7 @@ import {
   markBoot,
   readBootMark,
   takeRestartNote,
-} from "../src/restart.ts";
+} from "../src/runtime/restart.ts";
 
 const now = 1_800_000_000_000;
 

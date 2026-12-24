@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cleanName } from "../src/identity.ts";
+import { cleanName } from "../src/core/identity.ts";
 
 /**
  * The agent names itself once, from one model answer. A model answers in sentences, so the reply

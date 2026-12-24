@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ROLES, toolsFor, type RoleName } from "../src/roles.ts";
+import { ROLES, toolsFor, type RoleName } from "../src/core/roles.ts";
 
 const roles = Object.keys(ROLES) as RoleName[];
 

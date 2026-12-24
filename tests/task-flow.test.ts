@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { createServer } from "node:net";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
-import { buildTaskFlow, extractTouchedFiles } from "../src/task-flow.ts";
-import type { TaskLogStep } from "../src/activity.ts";
+import { buildTaskFlow, extractTouchedFiles } from "../src/core/task-flow.ts";
+import type { TaskLogStep } from "../src/core/activity.ts";
 
 const step = (id: number, tool: string, path: string): TaskLogStep => ({
   id,
@@ -264,8 +264,8 @@ process.env["AGENT_HTTP_PORT"] = String(port);
 process.env["AGENT_HTTP_TOKEN"] = token;
 
 const { startAgentServer } = await import("../src/server/index.ts");
-const { LedgerDoc } = await import("../src/ledger.ts");
-const { Agents } = await import("../src/agents.ts");
+const { LedgerDoc } = await import("../src/extensions/ledger.ts");
+const { Agents } = await import("../src/extensions/agents.ts");
 
 const record = {
   id: 21,

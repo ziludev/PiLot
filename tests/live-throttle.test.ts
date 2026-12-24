@@ -34,7 +34,7 @@ const liveDoc = (text: string) => ({
 // it. The point of measuring is that a word arriving now may be drawn now, and a frame of forty
 // kilobytes may wait — the reader loses nothing either way.
 test("a frame's quiet time is paid by its size, floored and capped", async () => {
-  const { liveQuietMs } = await import("../src/live.ts");
+  const { liveQuietMs } = await import("../src/core/live.ts");
   assert.equal(liveQuietMs(0), 300, "a tiny frame still respects the card's own 300 ms gate");
   assert.equal(liveQuietMs(16 * 1024), 500, "16 KiB at 32 KiB/s is half a second");
   assert.equal(liveQuietMs(10 * 1024 * 1024), 1500, "a huge frame is capped, not starved");
@@ -42,7 +42,7 @@ test("a frame's quiet time is paid by its size, floored and capped", async () =>
 });
 
 test("a snapshot that did not change is not pushed again", async () => {
-  const { watchLive } = await import("../src/live.ts");
+  const { watchLive } = await import("../src/core/live.ts");
   const fake = fakeConversation(liveDoc("done"));
   const seen: string[] = [];
   const watcher = await watchLive(fake.conversation as never, (live) => seen.push(live.text), {
@@ -57,7 +57,7 @@ test("a snapshot that did not change is not pushed again", async () => {
 // A delta that lands a moment after the last push is exactly the case a plain throttle drops:
 // it is too early to send and nobody comes back for it. The timer is what comes back.
 test("a delta inside the floor is carried by the timer, not dropped", async () => {
-  const { watchLive } = await import("../src/live.ts");
+  const { watchLive } = await import("../src/core/live.ts");
   const fake = fakeConversation(liveDoc(""));
   const seen: string[] = [];
   const watcher = await watchLive(fake.conversation as never, (live) => seen.push(live.text), {
@@ -73,7 +73,7 @@ test("a delta inside the floor is carried by the timer, not dropped", async () =
 });
 
 test("stopping drops a scheduled push", async () => {
-  const { watchLive } = await import("../src/live.ts");
+  const { watchLive } = await import("../src/core/live.ts");
   const fake = fakeConversation(liveDoc(""));
   const seen: string[] = [];
   const watcher = await watchLive(fake.conversation as never, (live) => seen.push(live.text), {

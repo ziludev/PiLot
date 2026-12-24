@@ -22,7 +22,7 @@ import {
   unaudited,
   type AuditState,
   type Report,
-} from "../src/claims.ts";
+} from "../src/core/claims.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const dbPath = join(root, ".data/agent.sqlite");

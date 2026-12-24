@@ -150,7 +150,7 @@ test("reclaimWorktrees keeps a checkout whose submodule has untracked files", as
 });
 
 test("the live set comes from the store, not from what is open", async () => {
-  const { liveConversationIds } = await import("../src/conversations.ts");
+  const { liveConversationIds } = await import("../src/core/conversations.ts");
   const dir = await mkdtemp(join(tmpdir(), "agent-ids-"));
   const dbPath = join(dir, "agent.sqlite");
   const db = new DatabaseSync(dbPath);
@@ -165,7 +165,7 @@ test("the live set comes from the store, not from what is open", async () => {
 });
 
 test("an unreadable store answers nothing, not 'no conversations'", async () => {
-  const { liveConversationIds } = await import("../src/conversations.ts");
+  const { liveConversationIds } = await import("../src/core/conversations.ts");
   const dir = await mkdtemp(join(tmpdir(), "agent-ids-"));
   // An empty answer would mean "every conversation is gone", which is the one wrong answer that
   // turns into deleting every checkout on disk.

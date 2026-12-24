@@ -11,7 +11,7 @@ import {
   openView,
   routeView,
   viewUrl,
-} from "../src/views.ts";
+} from "../src/extensions/views.ts";
 
 describe("views (/v/:token read-only detail pages)", () => {
   beforeEach(() => {
@@ -24,7 +24,7 @@ describe("views (/v/:token read-only detail pages)", () => {
       {
         title: "重构说明",
         kind: "markdown",
-        content: "# 摘要\n\n- 改了 `src/views.ts`\n- 保留 **安全头**\n\n```ts\nconst x = 1;\n```",
+        content: "# 摘要\n\n- 改了 `src/extensions/views.ts`\n- 保留 **安全头**\n\n```ts\nconst x = 1;\n```",
         meta: { repo: "pi-durable-agent", branch: "main" },
       },
       now,
@@ -37,7 +37,7 @@ describe("views (/v/:token read-only detail pages)", () => {
     const first = routeView("GET", `/v/${entry.token}`, now + 1000);
     assert.equal(first?.status, 200);
     assert.ok(first?.body.includes("<h1>摘要</h1>"));
-    assert.ok(first?.body.includes("<code>src/views.ts</code>"));
+    assert.ok(first?.body.includes("<code>src/extensions/views.ts</code>"));
     assert.ok(first?.body.includes("<strong>安全头</strong>"));
     assert.ok(first?.body.includes("pi-durable-agent"));
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { settle } from "../src/settle.ts";
+import { settle } from "../src/core/settle.ts";
 
 test("a settle writes once", async () => {
   let writes = 0;

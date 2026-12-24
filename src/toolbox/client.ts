@@ -5,7 +5,7 @@ import { connect, type Socket } from "node:net";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { log, logError } from "../log.ts";
-import { knownSecrets, type MaskedStream } from "../secrets.ts";
+import { knownSecrets, type MaskedStream } from "../runtime/secrets.ts";
 
 /**
  * The client half of `toolbox-go/`: it starts the service, sends one call per

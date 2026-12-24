@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { approvalReason, hardSecretPath } from "../src/approval.ts";
+import { approvalReason, hardSecretPath } from "../src/extensions/approval.ts";
 
 test("secret paths from the global deny list are not readable, even by the owner", () => {
   for (const path of [".env", "/work/.env.local", "~/.ssh/id_rsa", "~/.aws/credentials", "/proj/secrets/db", "~/.claude.json", "~/.claude/settings.json", "~/.zsh_history"]) {

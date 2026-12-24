@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
-import { failureLine, lastModelError } from "../src/outage.ts";
+import { failureLine, lastModelError } from "../src/runtime/outage.ts";
 
 const assistant = (fields: Record<string, unknown>) => ({ role: "assistant", timestamp: 1, ...fields });
 

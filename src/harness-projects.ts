@@ -13,7 +13,7 @@ import {
   renameWorktreeBranch,
   type ReclaimResult,
 } from "./git/worktree.ts";
-import { adoptTarget, listStrays, type StrayRow } from "./stray.ts";
+import { adoptTarget, listStrays, type StrayRow } from "./core/stray.ts";
 import { gitBranchOf } from "./git/info.ts";
 import {
   addProject,
@@ -31,12 +31,12 @@ import {
   workflowOf,
   type Project,
   type ProjectWorkflow,
-} from "./projects.ts";
-import { listExtensions, setExtension, type ExtensionRow } from "./extensions-admin.ts";
-import { liveConversationIds } from "./conversations.ts";
+} from "./runtime/projects.ts";
+import { listExtensions, setExtension, type ExtensionRow } from "./extensions/extensions-admin.ts";
+import { liveConversationIds } from "./core/conversations.ts";
 import { config } from "./config.ts";
 import { context, ChatsToken, type BranchNameResult } from "./runtime-types.ts";
-import { rememberSurface } from "./channel.ts";
+import { rememberSurface } from "./core/channel.ts";
 import { idNumber, toConversationId } from "./ids.ts";
 
 type HarnessInstance = Awaited<ReturnType<typeof Harness.open>>;

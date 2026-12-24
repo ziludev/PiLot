@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
-import { ASK_TTL_MS, createPendingAsks } from "../src/pending-ask.ts";
+import { ASK_TTL_MS, createPendingAsks } from "../src/core/pending-ask.ts";
 
 const start = Date.UTC(2026, 11, 8, 6, 43, 0);
 type Event = { message: { message_id: string } };

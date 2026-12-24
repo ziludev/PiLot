@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AGENT_TASKS, AGENT_TOOLS, Agents, agentLine } from "../src/agents.ts";
-import { buildStagePrompt, SUBAGENT_TOOLS } from "../src/subagents.ts";
+import { AGENT_TASKS, AGENT_TOOLS, Agents, agentLine } from "../src/extensions/agents.ts";
+import { buildStagePrompt, SUBAGENT_TOOLS } from "../src/extensions/subagents.ts";
 
 test("the agent tools are named the way the model is told to call them", () => {
   const names = AGENT_TOOLS.map((tool) => tool.name);

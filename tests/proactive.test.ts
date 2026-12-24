@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Harness } from "@earendil-works/pi-durable";
-import { proactiveOf, setProactive } from "../src/access.ts";
+import { proactiveOf, setProactive } from "../src/core/access.ts";
 
 function fakePolicy(initial: Record<string, unknown> = {}) {
   const doc: Record<string, unknown> = { isolated: false, ...initial };

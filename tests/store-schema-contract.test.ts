@@ -17,8 +17,8 @@ import {
   type TaskId,
 } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
-import { subAgentActivity } from "../src/activity.ts";
-import { lastStops } from "../src/turn-status.ts";
+import { subAgentActivity } from "../src/core/activity.ts";
+import { lastStops } from "../src/core/turn-status.ts";
 
 const ProbeTask = defineTask({
   name: "contract.probe",

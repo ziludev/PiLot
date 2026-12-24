@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { KnownSecrets, SECRET_MASK, secretsFromText } from "../src/secrets.ts";
+import { KnownSecrets, SECRET_MASK, secretsFromText } from "../src/runtime/secrets.ts";
 
 test("secretsFromText ignores naming keys, comments, and short values", () => {
   const values = secretsFromText(`

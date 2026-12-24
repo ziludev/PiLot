@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test, mock } from "node:test";
-import { guardExtension } from "../src/approval.ts";
-import { dropAllApprovals, registerApproval, pendingCount } from "../src/approvals.ts";
-import { setApprovalDecider } from "../src/channel.ts";
-import type { ApprovalDecision } from "../src/channel.ts";
-import { readRulesSync } from "../src/rules.ts";
+import { guardExtension } from "../src/extensions/approval.ts";
+import { dropAllApprovals, registerApproval, pendingCount } from "../src/core/approvals.ts";
+import { setApprovalDecider } from "../src/core/channel.ts";
+import type { ApprovalDecision } from "../src/core/channel.ts";
+import { readRulesSync } from "../src/extensions/rules.ts";
 
 type BeforeTool = (
   call: { id: string; name: string; arguments?: Record<string, unknown> },

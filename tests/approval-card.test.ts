@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { approvalCard } from "../src/feishu/card-builder.ts";
-import { approvalReason } from "../src/approval.ts";
+import { approvalReason } from "../src/extensions/approval.ts";
 
 /**
  * The card is the only way to answer from Feishu, so a wrong button payload is silent:

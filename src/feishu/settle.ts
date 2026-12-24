@@ -1,11 +1,11 @@
-import { composeAnswer, type AnswerBlock } from "../answer.ts";
+import { composeAnswer, type AnswerBlock } from "../core/answer.ts";
 import { type markTree, touchedSince } from "../git/changes.ts";
-import { CLARIFY_INPUT, clarifyButtons, rememberClarifyCard, type takeClarify } from "../clarify.ts";
+import { CLARIFY_INPUT, clarifyButtons, rememberClarifyCard, type takeClarify } from "../extensions/clarify.ts";
 import { config } from "../config.ts";
-import { lastRequestMessages, lastRequestTokens } from "../context-guard.ts";
-import type { takeDecisions } from "../decisions.ts";
-import { saveTurnDetails, type TurnDetails } from "../details.ts";
-import { doneVerdict, type takeDone } from "../done.ts";
+import { lastRequestMessages, lastRequestTokens } from "../extensions/context-guard.ts";
+import type { takeDecisions } from "../core/decisions.ts";
+import { saveTurnDetails, type TurnDetails } from "../core/details.ts";
+import { doneVerdict, type takeDone } from "../extensions/done.ts";
 import { continueButton, shouldPingDone } from "./card-builder.ts";
 import { type CardExtras, type CardHeaderTag } from "./card-types.ts";
 import { stopReason, verdictHeader } from "./card-status.ts";
@@ -13,11 +13,11 @@ import type { FeishuDelivery } from "./delivery.ts";
 import { touchedLine, type IncomingMessage, type ParsedContent } from "./parsing.ts";
 import type { BurstItem, TurnSlot } from "./turn-queue.ts";
 import { log, logError } from "../log.ts";
-import { failureLineOf } from "../outage.ts";
-import { forget as forgetWait } from "../retry-notice.ts";
+import { failureLineOf } from "../runtime/outage.ts";
+import { forget as forgetWait } from "../extensions/retry-notice.ts";
 import { context, type AgentRuntime } from "../runtime-types.ts";
 import { idNumber } from "../ids.ts";
-import { LedgerDoc } from "../ledger.ts";
+import { LedgerDoc } from "../extensions/ledger.ts";
 import { collectStageProgress } from "./live-card.ts";
 
 /**

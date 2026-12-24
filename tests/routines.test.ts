@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { setNotifier, setTurnStarter } from "../src/channel.ts";
-import { describe, nextOccurrence, parseSchedule, startRoutineTurn, type Schedule } from "../src/routines.ts";
+import { setNotifier, setTurnStarter } from "../src/core/channel.ts";
+import { describe, nextOccurrence, parseSchedule, startRoutineTurn, type Schedule } from "../src/extensions/routines.ts";
 
 /**
  * A routine is only as good as its calendar. The tests that matter are the edges: the instant a

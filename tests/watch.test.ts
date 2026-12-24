@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { tmpdir } from "node:os";
-import { clampReading, plainWatchText, readWatch, summarizeWatch, watchChangeNote } from "../src/watch.ts";
+import { clampReading, plainWatchText, readWatch, summarizeWatch, watchChangeNote } from "../src/core/watch.ts";
 
 /**
  * A watch is only as good as its reading. The tests that matter are the ones that decide whether a

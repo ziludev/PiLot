@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { approvalReason } from "../src/approval.ts";
+import { approvalReason } from "../src/extensions/approval.ts";
 import { allowedCorsOrigin, resolveWorkspaceFile } from "../src/server/index.ts";
 
 test("allowedCorsOrigin accepts loopback / WebView null origins and rejects external sites", () => {

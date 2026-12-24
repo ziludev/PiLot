@@ -9,7 +9,7 @@ import {
   contractHit,
   contractNotice,
   parseContractPaths,
-} from "../src/contract.ts";
+} from "../src/extensions/contract.ts";
 
 test("the contract section is read as paths, not as prose", () => {
   const design = [

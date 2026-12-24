@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Routine } from "../src/routines.ts";
+import { Routine } from "../src/extensions/routines.ts";
 
 /**
  * The round-level behaviour, driven through the real phase handler with a fake runtime: the only

@@ -1,10 +1,10 @@
 import { config } from "../config.ts";
 import { context } from "../runtime-types.ts";
 import { log, logError } from "../log.ts";
-import { note } from "../notes.ts";
-import { claimForDelivery, clearCardPending, markCardDelivered, noteCardAttempt, leftoverCards } from "../cards.ts";
-import { type TurnDetails } from "../details.ts";
-import { turnEnded } from "../turn-lifecycle.ts";
+import { note } from "../core/notes.ts";
+import { claimForDelivery, clearCardPending, markCardDelivered, noteCardAttempt, leftoverCards } from "../core/cards.ts";
+import { type TurnDetails } from "../core/details.ts";
+import { turnEnded } from "../extensions/turn-lifecycle.ts";
 import { shouldPingDone } from "./card-builder.ts";
 import { clock, duration } from "./card-markdown.ts";
 import { WORKING_HEADER, verdictHeader, standaloneHeader } from "./card-status.ts";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildStagePrompt } from "../src/subagents.ts";
+import { buildStagePrompt } from "../src/extensions/subagents.ts";
 
 const spec = "给登录接口加限流";
 const design = "设计摘要：令牌桶，按用户维度。";
@@ -34,7 +34,7 @@ test("the other stages still see the work they build on", () => {
 });
 
 test("a decision buried in the design is lifted to the top of the report", async () => {
-  const { buildSummary } = await import("../src/subagents.ts");
+  const { buildSummary } = await import("../src/extensions/subagents.ts");
   const summary = buildSummary(
     "加限流",
     {
@@ -49,7 +49,7 @@ test("a decision buried in the design is lifted to the top of the report", async
 });
 
 test("a design that says nothing needs a decision adds no empty block", async () => {
-  const { buildSummary } = await import("../src/subagents.ts");
+  const { buildSummary } = await import("../src/extensions/subagents.ts");
   const summary = buildSummary("加限流", { "feature-design": "## 需要拍板\n无\n\n## 方案\n令牌桶" }, [], {});
   assert.doesNotMatch(summary, /要你拍板/);
 });

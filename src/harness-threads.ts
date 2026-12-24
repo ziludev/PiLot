@@ -1,14 +1,14 @@
 import { Harness, type Conversation, type EntryId } from "@earendil-works/pi-durable";
 import { log, logError } from "./log.ts";
-import { note } from "./notes.ts";
+import { note } from "./core/notes.ts";
 import { config } from "./config.ts";
-import { HandoffDoc, takeRequest } from "./handoff.ts";
+import { HandoffDoc, takeRequest } from "./extensions/handoff.ts";
 import { context, ChatsToken } from "./runtime-types.ts";
-import { stepHint, type ToolStep } from "./details.ts";
-import { answerBlocksInTx, answerTextInTx, type AnswerBlock } from "./answer.ts";
-import { rememberSurface } from "./channel.ts";
-import { bindProject, chatBranchOf, projectOf, setChatBranch } from "./projects.ts";
-import { forkAt, lookupMessage, lookupThread, recordMessage, recordThread, threadIndex } from "./threads.ts";
+import { stepHint, type ToolStep } from "./core/details.ts";
+import { answerBlocksInTx, answerTextInTx, type AnswerBlock } from "./core/answer.ts";
+import { rememberSurface } from "./core/channel.ts";
+import { bindProject, chatBranchOf, projectOf, setChatBranch } from "./runtime/projects.ts";
+import { forkAt, lookupMessage, lookupThread, recordMessage, recordThread, threadIndex } from "./core/threads.ts";
 import { idNumber, toConversationId, toEntryId } from "./ids.ts";
 
 type HarnessInstance = Awaited<ReturnType<typeof Harness.open>>;

@@ -12,44 +12,44 @@
  */
 import { defineExtension, createRegistry, type Extension } from "@earendil-works/pi-durable";
 import { createToolSearchExtension } from "@earendil-works/pi-durable/tool-search";
-import { traceExtension } from "./tracing.ts";
+import { traceExtension } from "./extensions/tracing.ts";
 import { codingToolsFromToolbox } from "./toolbox/index.ts";
 import type { Toolbox } from "./toolbox/client.ts";
-import type { McpRuntime } from "./mcp.ts";
-import { personalExtension } from "./personal.ts";
-import { larkExtension } from "./lark-tools.ts";
-import { skillsExtension } from "./skills.ts";
-import { projectInstructionsExtension } from "./project-instructions.ts";
-import { checkGuardExtension } from "./check-guard.ts";
-import { memoryExtension } from "./memory.ts";
-import { reminderExtension } from "./reminders.ts";
-import { routineExtension } from "./routines.ts";
-import { guardExtension } from "./approval.ts";
-import { contractExtension } from "./contract.ts";
-import { diagnosticsExtension } from "./diagnostics.ts";
-import { deferredExtension } from "./deferred.ts";
-import { codemodeExtension } from "./codemode.ts";
-import { titleExtension } from "./title.ts";
-import { contextGuardExtension } from "./context-guard.ts";
-import { turnLifecycleExtension } from "./turn-lifecycle.ts";
-import { snapshotExtension } from "./turn-snapshot.ts";
-import { stallExtension } from "./stall.ts";
-import { batchingExtension } from "./batching.ts";
-import { rulesExtension } from "./rules.ts";
-import { ledgerExtension } from "./ledger.ts";
-import { handoffExtension } from "./handoff.ts";
-import { historyExtension } from "./history.ts";
-import { pagesExtension } from "./pages.ts";
-import { viewsExtension } from "./views.ts";
-import { retryNoticeExtension } from "./retry-notice.ts";
-import { turnLogExtension } from "./turn-log.ts";
-import { subagentExtension } from "./subagents.ts";
-import { projectExtension } from "./project-tools.ts";
-import { doneExtension } from "./done.ts";
-import { clarifyExtension } from "./clarify.ts";
-import { workflowExtension } from "./workflow.ts";
-import { UsageSampler } from "./usage-days.ts";
-import { DailyDigest } from "./digest.ts";
+import type { McpRuntime } from "./extensions/mcp.ts";
+import { personalExtension } from "./extensions/personal.ts";
+import { larkExtension } from "./extensions/lark-tools.ts";
+import { skillsExtension } from "./extensions/skills.ts";
+import { projectInstructionsExtension } from "./extensions/project-instructions.ts";
+import { checkGuardExtension } from "./extensions/check-guard.ts";
+import { memoryExtension } from "./extensions/memory.ts";
+import { reminderExtension } from "./extensions/reminders.ts";
+import { routineExtension } from "./extensions/routines.ts";
+import { guardExtension } from "./extensions/approval.ts";
+import { contractExtension } from "./extensions/contract.ts";
+import { diagnosticsExtension } from "./extensions/diagnostics.ts";
+import { deferredExtension } from "./extensions/deferred.ts";
+import { codemodeExtension } from "./extensions/codemode.ts";
+import { titleExtension } from "./extensions/title.ts";
+import { contextGuardExtension } from "./extensions/context-guard.ts";
+import { turnLifecycleExtension } from "./extensions/turn-lifecycle.ts";
+import { snapshotExtension } from "./extensions/turn-snapshot.ts";
+import { stallExtension } from "./extensions/stall.ts";
+import { batchingExtension } from "./extensions/batching.ts";
+import { rulesExtension } from "./extensions/rules.ts";
+import { ledgerExtension } from "./extensions/ledger.ts";
+import { handoffExtension } from "./extensions/handoff.ts";
+import { historyExtension } from "./extensions/history.ts";
+import { pagesExtension } from "./extensions/pages.ts";
+import { viewsExtension } from "./extensions/views.ts";
+import { retryNoticeExtension } from "./extensions/retry-notice.ts";
+import { turnLogExtension } from "./extensions/turn-log.ts";
+import { subagentExtension } from "./extensions/subagents.ts";
+import { projectExtension } from "./extensions/project-tools.ts";
+import { doneExtension } from "./extensions/done.ts";
+import { clarifyExtension } from "./extensions/clarify.ts";
+import { workflowExtension } from "./extensions/workflow.ts";
+import { UsageSampler } from "./extensions/usage-days.ts";
+import { DailyDigest } from "./extensions/digest.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { log } from "./log.ts";
@@ -77,46 +77,46 @@ export type CatalogItem = {
  */
 export function catalog(deps: InstallDeps): CatalogItem[] {
   return [
-    { file: "tracing.ts", extension: traceExtension },
+    { file: "extensions/tracing.ts", extension: traceExtension },
     { file: "toolbox/index.ts", extension: codingToolsFromToolbox(deps.toolbox) },
-    { file: "personal.ts", extension: personalExtension },
-    { file: "lark-tools.ts", extension: larkExtension },
-    { file: "skills.ts", extension: skillsExtension },
-    { file: "project-instructions.ts", extension: projectInstructionsExtension },
-    { file: "check-guard.ts", extension: checkGuardExtension },
-    { file: "memory.ts", extension: memoryExtension },
-    { file: "reminders.ts", extension: reminderExtension },
-    { file: "routines.ts", extension: routineExtension },
-    { file: "approval.ts", extension: guardExtension },
+    { file: "extensions/personal.ts", extension: personalExtension },
+    { file: "extensions/lark-tools.ts", extension: larkExtension },
+    { file: "extensions/skills.ts", extension: skillsExtension },
+    { file: "extensions/project-instructions.ts", extension: projectInstructionsExtension },
+    { file: "extensions/check-guard.ts", extension: checkGuardExtension },
+    { file: "extensions/memory.ts", extension: memoryExtension },
+    { file: "extensions/reminders.ts", extension: reminderExtension },
+    { file: "extensions/routines.ts", extension: routineExtension },
+    { file: "extensions/approval.ts", extension: guardExtension },
     // 契约先行：只有设计阶段冻结了文件的子会话才真的会拦，普通会话无感。
-    { file: "contract.ts", extension: contractExtension },
-    { file: "diagnostics.ts", extension: diagnosticsExtension },
+    { file: "extensions/contract.ts", extension: contractExtension },
+    { file: "extensions/diagnostics.ts", extension: diagnosticsExtension },
     // Deferred tools are installed but not offered; this is how the model finds them again.
     { file: "pi-durable/tool-search", extension: createToolSearchExtension() },
-    { file: "deferred.ts", extension: deferredExtension },
-    { file: "codemode.ts", extension: codemodeExtension },
-    { file: "title.ts", extension: titleExtension },
-    { file: "context-guard.ts", extension: contextGuardExtension },
-    { file: "turn-lifecycle.ts", extension: turnLifecycleExtension },
-    { file: "turn-snapshot.ts", extension: snapshotExtension },
-    { file: "stall.ts", extension: stallExtension },
-    { file: "batching.ts", extension: batchingExtension },
-    { file: "rules.ts", extension: rulesExtension },
-    { file: "ledger.ts", extension: ledgerExtension },
-    { file: "handoff.ts", extension: handoffExtension },
-    { file: "history.ts", extension: historyExtension },
-    { file: "pages.ts", extension: pagesExtension },
-    { file: "views.ts", extension: viewsExtension },
-    { file: "retry-notice.ts", extension: retryNoticeExtension },
-    { file: "turn-log.ts", extension: turnLogExtension },
-    { file: "subagents.ts", extension: subagentExtension },
-    { file: "project-tools.ts", extension: projectExtension },
-    { file: "done.ts", extension: doneExtension },
-    { file: "clarify.ts", extension: clarifyExtension },
-    { file: "workflow.ts", extension: workflowExtension },
-    { file: "usage-days.ts", extension: defineExtension({ name: "usage-sampler", tasks: [UsageSampler] }) },
-    { file: "digest.ts", extension: defineExtension({ name: "digest", tasks: [DailyDigest] }) },
-    ...(deps.mcp.extension === undefined ? [] : [{ file: "mcp.ts", extension: deps.mcp.extension }]),
+    { file: "extensions/deferred.ts", extension: deferredExtension },
+    { file: "extensions/codemode.ts", extension: codemodeExtension },
+    { file: "extensions/title.ts", extension: titleExtension },
+    { file: "extensions/context-guard.ts", extension: contextGuardExtension },
+    { file: "extensions/turn-lifecycle.ts", extension: turnLifecycleExtension },
+    { file: "extensions/turn-snapshot.ts", extension: snapshotExtension },
+    { file: "extensions/stall.ts", extension: stallExtension },
+    { file: "extensions/batching.ts", extension: batchingExtension },
+    { file: "extensions/rules.ts", extension: rulesExtension },
+    { file: "extensions/ledger.ts", extension: ledgerExtension },
+    { file: "extensions/handoff.ts", extension: handoffExtension },
+    { file: "extensions/history.ts", extension: historyExtension },
+    { file: "extensions/pages.ts", extension: pagesExtension },
+    { file: "extensions/views.ts", extension: viewsExtension },
+    { file: "extensions/retry-notice.ts", extension: retryNoticeExtension },
+    { file: "extensions/turn-log.ts", extension: turnLogExtension },
+    { file: "extensions/subagents.ts", extension: subagentExtension },
+    { file: "extensions/project-tools.ts", extension: projectExtension },
+    { file: "extensions/done.ts", extension: doneExtension },
+    { file: "extensions/clarify.ts", extension: clarifyExtension },
+    { file: "extensions/workflow.ts", extension: workflowExtension },
+    { file: "extensions/usage-days.ts", extension: defineExtension({ name: "usage-sampler", tasks: [UsageSampler] }) },
+    { file: "extensions/digest.ts", extension: defineExtension({ name: "digest", tasks: [DailyDigest] }) },
+    ...(deps.mcp.extension === undefined ? [] : [{ file: "extensions/mcp.ts", extension: deps.mcp.extension }]),
   ];
 }
 

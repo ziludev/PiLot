@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { countRounds, deriveStages } from "../src/stages.ts";
+import { countRounds, deriveStages } from "../src/core/stages.ts";
 
 // The strip is only ever as honest as its inputs, so the inputs here are a real
 // repository plus a stub glab: git answers commits, the stub answers reviews.
@@ -132,7 +132,7 @@ test("without a usable glab the strip still reports what git knows", async () =>
 });
 
 test("the merge refusal only fires at the cap, and says what to do instead", async () => {
-  const { reviewCapRefusal } = await import("../src/workflow.ts");
+  const { reviewCapRefusal } = await import("../src/extensions/workflow.ts");
   assert.equal(reviewCapRefusal({ rounds: 2, roundLimit: 3 }), undefined);
   const said = reviewCapRefusal({ rounds: 3, roundLimit: 3 });
   assert.match(said ?? "", /3 轮/);

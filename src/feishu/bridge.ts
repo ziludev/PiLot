@@ -3,11 +3,11 @@ import { readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import * as Lark from "@larksuiteoapi/node-sdk";
-import { adoptChatLevels, chatAccess, levelOf, ownerChatId, setChatLevel, setIsolatedPolicy, type ChatLevel } from "../access.ts";
-import { dropAllApprovals, registerApproval } from "../approvals.ts";
-import { setApprovalDecider, setNotifier, setTurnStarter, type ApprovalDecision, type ApprovalRequest } from "../channel.ts";
+import { adoptChatLevels, chatAccess, levelOf, ownerChatId, setChatLevel, setIsolatedPolicy, type ChatLevel } from "../core/access.ts";
+import { dropAllApprovals, registerApproval } from "../core/approvals.ts";
+import { setApprovalDecider, setNotifier, setTurnStarter, type ApprovalDecision, type ApprovalRequest } from "../core/channel.ts";
 import { config, requireFeishuCredentials, requireFeishuOwner } from "../config.ts";
-import { noteDecision } from "../decisions.ts";
+import { noteDecision } from "../core/decisions.ts";
 import { createFeishuCardActions } from "./card-actions.ts";
 import { card, type ApprovalOutcome, approvalVerdict, approvalCard } from "./card-builder.ts";
 import { type CardButton, type CardExtras } from "./card-types.ts";
@@ -27,11 +27,11 @@ import {
 } from "./state.ts";
 import { cancelQueuedTurns } from "./turn-queue.ts";
 import { context, type AgentRuntime } from "../harness.ts";
-import { elapsed } from "../ketchup.ts";
+import { elapsed } from "../core/ketchup.ts";
 import { log, logError } from "../log.ts";
-import { drain as drainOutbox, hold as holdForRetry } from "../outbox.ts";
-import { createPendingAsks } from "../pending-ask.ts";
-import { SurfaceMetaDoc, updateSurfaceMeta } from "../surface-meta.ts";
+import { drain as drainOutbox, hold as holdForRetry } from "../core/outbox.ts";
+import { createPendingAsks } from "../core/pending-ask.ts";
+import { SurfaceMetaDoc, updateSurfaceMeta } from "../core/surface-meta.ts";
 import { idNumber, toConversationId } from "../ids.ts";
 
 /** Identity of this process for card delivery claims. */
@@ -442,7 +442,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
    *
    * Nothing else remembers it: a message into an unopened chat is dropped, and the person who
    * sent it used to have to @ us again after the chat was opened — which reads as the bot having
-   * ignored the first ask. One slot per chat; see `src/pending-ask.ts` for the expiry.
+   * ignored the first ask. One slot per chat; see `src/core/pending-ask.ts` for the expiry.
    */
   const pendingAsks = createPendingAsks<IncomingMessage>();
   const { handle } = createFeishuInbound({

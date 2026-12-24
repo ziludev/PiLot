@@ -5,14 +5,14 @@ import { context, type AgentRuntime } from "../harness.ts";
 
 import { log, logError } from "../log.ts";
 import { config } from "../config.ts";
-import { routePage } from "../pages.ts";
-import { routeView } from "../views.ts";
+import { routePage } from "../extensions/pages.ts";
+import { routeView } from "../extensions/views.ts";
 
 import { existsSync } from "node:fs";
 import { stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
-import { topicTitle } from "../threads.ts";
+import { topicTitle } from "../core/threads.ts";
 
 import { allowedCorsOrigin, bearer, entryText, PayloadTooLargeError, send, tokenMatches, MAX_JSON_BYTES } from "./http-util.ts";
 export { allowedCorsOrigin, resolveWorkspaceFile } from "./http-util.ts";
@@ -80,13 +80,13 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
   const dirFor = async (conversationId: number | undefined): Promise<string> => {
     const conversation = await resolveConversation(conversationId);
     if (conversation === undefined) return config.workspace;
-    const agent = await conversation.agent(context).catch((error: unknown) => { logError("http", "optional server lookup failed", error); return undefined; });
+    const agent = await conversation.agent(context).catch((error: unknown) => { logError("http", "conversation agent lookup failed", error); return undefined; });
     const cwd = agent?.cwd;
     if (cwd !== undefined && cwd.length > 0 && existsSync(cwd)) return cwd;
     // A sweep can drop an idle checkout under a live chat. Rebuild it rather than hand
     // every tool call a directory that is gone.
     if (conversationId !== undefined) {
-      const healed = await runtime.ensureCheckout(conversationId).catch((error: unknown) => { logError("http", "optional server lookup failed", error); return undefined; });
+      const healed = await runtime.ensureCheckout(conversationId).catch((error: unknown) => { logError("http", "conversation checkout repair failed", error); return undefined; });
       if (healed !== undefined) return healed;
     }
     return cwd ?? config.workspace;
@@ -94,7 +94,7 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
 
   /** How many human turns a chat has had, for "average cost per turn". */
   const countTurns = async (conversationId: number): Promise<number> => {
-    const conversation = await runtime.harness.conversation(toConversationId(conversationId), context).catch((error: unknown) => { logError("http", "optional server lookup failed", error); return undefined; });
+    const conversation = await runtime.harness.conversation(toConversationId(conversationId), context).catch((error: unknown) => { logError("http", "conversation lookup failed", error); return undefined; });
     if (conversation === undefined) return 0;
     let cursor: Cursor | undefined;
     let turns = 0;
@@ -102,7 +102,7 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
     for (let page = 0; page < 12; page += 1) {
       const result = await conversation
         .entries({ order: "ascending" }, 500, cursor, context)
-        .catch((error: unknown) => { logError("http", "optional server lookup failed", error); return undefined; });
+        .catch((error: unknown) => { logError("http", "turn count entries lookup failed", error); return undefined; });
       if (result === undefined) break;
       turns += result.items.filter((entry) => entry.kind === "pi.user").length;
       cursor = result.next;
@@ -113,7 +113,7 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
 
   /** Per-conversation spend, straight from the usage ledger the harness keeps. */
   const usageOf = async (conversationId: number): Promise<{ cost: number; tokens: number }> => {
-    const ledger = await runtime.harness.snapshot(UsageDoc, toConversationId(conversationId), context).catch((error: unknown) => { logError("http", "optional server lookup failed", error); return undefined; });
+    const ledger = await runtime.harness.snapshot(UsageDoc, toConversationId(conversationId), context).catch((error: unknown) => { logError("http", "usage snapshot lookup failed", error); return undefined; });
     let cost = 0;
     let tokens = 0;
     const add = (bucket: unknown): void => {
@@ -144,7 +144,7 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
     for (let page = 0; page < 20; page += 1) {
       const result = await conversation
         .entries({ order: "descending" }, 100, cursor, context)
-        .catch((error: unknown) => { logError("http", "optional server lookup failed", error); return undefined; });
+        .catch((error: unknown) => { logError("http", "topic title entries lookup failed", error); return undefined; });
       if (result === undefined) break;
       const last = result.items.find((entry) => entry.kind === "pi.user");
       if (last !== undefined) {

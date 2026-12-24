@@ -10,9 +10,9 @@ import { createInterface } from "node:readline/promises";
 import WebSocket from "ws";
 import { checkFeishu, type Check } from "./feishu-check.ts";
 import { renderEnv } from "./env-file.ts";
-import { formatEvent, type AuditEvent } from "../audit.ts";
+import { formatEvent, type AuditEvent } from "../core/audit.ts";
 import { inspectPaths, paths as appPaths } from "../paths.ts";
-import { humanMs, parseSamples, parseWorkload, stat, topTools } from "../bench.ts";
+import { humanMs, parseSamples, parseWorkload, stat, topTools } from "../runtime/bench.ts";
 
 // Resolved from this file so a checkout in any directory works; PI_DURABLE_HOME overrides.
 const PROJECT = process.env.PI_DURABLE_HOME ?? join(import.meta.dirname, "..", "..");
@@ -619,7 +619,7 @@ async function trace(args: string[]): Promise<void> {
     return;
   }
 
-  const { readTraces, readTracesForSession, readTrace } = await import("../telemetry.ts");
+  const { readTraces, readTracesForSession, readTrace } = await import("../runtime/telemetry.ts");
   const dbPath = join(HOME, ".data", "agent.sqlite");
   const limitOf = (at: number): number => Math.max(1, Number(args[at]) || 15);
   const sessionAt = args.indexOf("--session");

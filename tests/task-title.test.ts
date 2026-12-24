@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { taskTitle } from "../src/task-title.ts";
+import { taskTitle } from "../src/core/task-title.ts";
 
 test("a reminder is its own text", () => {
   assert.equal(taskTitle("app.reminder", { text: "  23:00 关灯 " }), "23:00 关灯");

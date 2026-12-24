@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { runFeaturePipeline, type FeaturePipelineHost } from "../src/subagents.ts";
+import { runFeaturePipeline, type FeaturePipelineHost } from "../src/extensions/subagents.ts";
 
 function host(overrides: Partial<FeaturePipelineHost>): FeaturePipelineHost {
   return {

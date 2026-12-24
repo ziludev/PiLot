@@ -1,8 +1,8 @@
 import { config } from "../config.ts";
-import { spanText } from "../activity.ts";
-import { formatDecision } from "../decisions.ts";
-import { skillOf, toolIcon } from "../steps.ts";
-import type { TurnDetails } from "../details.ts";
+import { spanText } from "../core/activity.ts";
+import { formatDecision } from "../core/decisions.ts";
+import { skillOf, toolIcon } from "../runtime/steps.ts";
+import type { TurnDetails } from "../core/details.ts";
 import type { CardColor, CardHeader, CardHeaderIcon, CardHeaderTag } from "./card-types.ts";
 import { bodyElements } from "./card-markdown.ts";
 

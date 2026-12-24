@@ -14,7 +14,7 @@ import {
   namedWait,
   retryPolicy,
   waitingLine,
-} from "../src/availability.ts";
+} from "../src/core/availability.ts";
 
 test("the five causes are told apart by what the provider said", () => {
   assert.equal(causeOf("insufficient_quota: you exceeded your current quota"), "quota");

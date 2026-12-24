@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DRY_STEPS, ESCALATE_STEPS, WARN_EVERY, forgetStreak, noteCall, stallWarning } from "../src/stall.ts";
+import { DRY_STEPS, ESCALATE_STEPS, WARN_EVERY, forgetStreak, noteCall, stallWarning } from "../src/extensions/stall.ts";
 
 const CALLS = 1;
 

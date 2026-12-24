@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { elapsed, formatKetchup, withinWindow, type KetchupInput } from "../src/ketchup.ts";
-import type { AuditEvent } from "../src/audit.ts";
+import { elapsed, formatKetchup, withinWindow, type KetchupInput } from "../src/core/ketchup.ts";
+import type { AuditEvent } from "../src/core/audit.ts";
 
 /**
  * `/ketchup` is the answer to "怎么样了?", so its shapes are pinned: an empty window says so,

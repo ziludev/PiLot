@@ -13,7 +13,7 @@ import {
   noteRound,
   serialReads,
   serialReminder,
-} from "../src/batching.ts";
+} from "../src/extensions/batching.ts";
 
 /**
  * The hint existed since 11-21 and was ignored 696 times by 11-24 (476 of them in a single day), so

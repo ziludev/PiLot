@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 
-import { MIN_TEXT, checkNote, renderHandoff, takeRequest } from "../src/handoff.ts";
+import { MIN_TEXT, checkNote, renderHandoff, takeRequest } from "../src/extensions/handoff.ts";
 
 test("a note has to say enough to be a handoff", () => {
   assert.ok(checkNote("做完了") !== undefined);

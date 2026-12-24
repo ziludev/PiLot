@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { probeModel } from "../src/model-probe.ts";
+import { probeModel } from "../src/runtime/model-probe.ts";
 import { config } from "../src/config.ts";
 
 /**

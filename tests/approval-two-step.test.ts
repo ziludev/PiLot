@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { approvalReason, downloadThenRun } from "../src/approval.ts";
+import { approvalReason, downloadThenRun } from "../src/extensions/approval.ts";
 
 /**
  * The two-step install: `curl -o f && sh f` never pipes anything into a shell, so the `| sh`

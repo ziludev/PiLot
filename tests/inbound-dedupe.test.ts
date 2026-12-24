@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { firstDelivery, InboundSeen, MAX_SEEN, seenCount, SEEN_WINDOW_MS } from "../src/inbound-dedupe.ts";
+import { firstDelivery, InboundSeen, MAX_SEEN, seenCount, SEEN_WINDOW_MS } from "../src/core/inbound-dedupe.ts";
 
 /**
  * The guard that stops one platform message from starting two turns. Feishu redelivers after a

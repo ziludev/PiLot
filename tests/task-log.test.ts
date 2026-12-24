@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { argumentLabel, taskLog } from "../src/activity.ts";
+import { argumentLabel, taskLog } from "../src/core/activity.ts";
 
 /**
  * The task dialog's step list, read from the store. What these tests pin: a call is paired with its

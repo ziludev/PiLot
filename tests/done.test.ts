@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { claimDone, doneVerdict, takeDone } from "../src/done.ts";
+import { claimDone, doneVerdict, takeDone } from "../src/extensions/done.ts";
 
 /**
  * The verdict belongs to the turn that filed it. A claim that survived its turn would let one

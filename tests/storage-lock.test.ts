@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
-import { acquireStorageLock, looksLikeAgent } from "../src/storage-lock.ts";
+import { acquireStorageLock, looksLikeAgent } from "../src/runtime/storage-lock.ts";
 
 function dbDir(): string {
   return join(mkdtempSync(join(tmpdir(), "lock-")), "agent.sqlite");

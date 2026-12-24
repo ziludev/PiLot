@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { pickReportSurface } from "../src/access.ts";
+import { pickReportSurface } from "../src/core/access.ts";
 
 /** A finished task reports in the owner's DM, not in the middle of a group conversation. */
 

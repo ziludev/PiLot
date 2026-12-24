@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { approvalReason } from "../src/approval.ts";
-import { ChatPolicy, isIsolatedPolicy, setIsolatedPolicy } from "../src/access.ts";
-import { queryWho } from "../src/diagnostics.ts";
+import { approvalReason } from "../src/extensions/approval.ts";
+import { ChatPolicy, isIsolatedPolicy, setIsolatedPolicy } from "../src/core/access.ts";
+import { queryWho } from "../src/extensions/diagnostics.ts";
 import { isOwnerOperator } from "../src/feishu/parsing.ts";
 
 /**
@@ -16,7 +16,7 @@ const outcome = (tool: string, args: Record<string, unknown> = {}) =>
   approvalReason(tool, args) === undefined ? "pass" : "approval";
 
 test("the guest surface is gone, not just unused", async () => {
-  const surface = (await import("../src/approval.ts")) as unknown as Record<string, unknown>;
+  const surface = (await import("../src/extensions/approval.ts")) as unknown as Record<string, unknown>;
   for (const name of ["guestBlockReason", "guestShellBlockReason", "outsideRoots", "GUEST_TOOLS", "GUEST_SHELL_COMMANDS"]) {
     assert.equal(surface[name], undefined, `${name} should not exist any more`);
   }

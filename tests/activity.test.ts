@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
-import { callHints, shortRole, spanText, stageLine, subAgentActivity, subAgentStagesSince, type SubAgentActivity } from "../src/activity.ts";
+import { callHints, shortRole, spanText, stageLine, subAgentActivity, subAgentStagesSince, type SubAgentActivity } from "../src/core/activity.ts";
 
 /** When the fixture's in-flight stage started, in wall clock ms. */
 const LIVE_START = 3_600_000;

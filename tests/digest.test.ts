@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatDigest, nextDigestAt } from "../src/digest.ts";
-import type { AuditEvent } from "../src/audit.ts";
-import type { Verdict } from "../src/verdicts.ts";
+import { formatDigest, nextDigestAt } from "../src/extensions/digest.ts";
+import type { AuditEvent } from "../src/core/audit.ts";
+import type { Verdict } from "../src/core/verdicts.ts";
 
 /**
  * The digest is read at 08:00 with one question: did anything need me? So the tests are about

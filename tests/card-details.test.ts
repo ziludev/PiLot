@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { collectStageProgress, formatLedgerStages } from "../src/feishu/live-card.ts";
-import { stageLine } from "../src/activity.ts";
+import { stageLine } from "../src/core/activity.ts";
 import { approvalCard } from "../src/feishu/card-builder.ts";
 import { verdictHeader, WORKING_HEADER } from "../src/feishu/card-status.ts";
 import assert from "node:assert/strict";

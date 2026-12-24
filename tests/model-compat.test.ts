@@ -10,7 +10,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai/models";
-import { fallbackModel, toModel } from "../src/models.ts";
+import { fallbackModel, toModel } from "../src/runtime/models.ts";
 
 const gatewayEntry = {
   id: "deepseek/deepseek-flash",

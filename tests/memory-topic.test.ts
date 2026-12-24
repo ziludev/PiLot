@@ -9,8 +9,8 @@ import {
   memoryExtension,
   memoryTools,
   type Note,
-} from "../src/memory.ts";
-import { ChatPolicy } from "../src/access.ts";
+} from "../src/extensions/memory.ts";
+import { ChatPolicy } from "../src/core/access.ts";
 
 /**
  * A Feishu topic is forked into a conversation of its own, but the group's memory belongs to the

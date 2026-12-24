@@ -3,7 +3,7 @@ import { GROUP_MEMO_INPUT } from "./card-builder.ts";
 import { config } from "../config.ts";
 import { log, logError } from "../log.ts";
 import * as Lark from "@larksuiteoapi/node-sdk";
-import type { ChatLevel } from "../access.ts";
+import type { ChatLevel } from "../core/access.ts";
 
 export type IncomingMessage = {
   sender?: { sender_id?: { open_id?: string } };

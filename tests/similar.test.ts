@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isDuplicate, normalizeText, similarity } from "../src/similar.ts";
+import { isDuplicate, normalizeText, similarity } from "../src/core/similar.ts";
 
 test("normalizeText folds case, spacing and punctuation", () => {
   assert.equal(normalizeText("  偏好：中文 回答！ "), "偏好中文回答");

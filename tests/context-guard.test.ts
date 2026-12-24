@@ -12,7 +12,7 @@ import {
   recordRequestStats,
   systemDigest,
   trimMiddle,
-} from "../src/context-guard.ts";
+} from "../src/extensions/context-guard.ts";
 
 /**
  * A long diagnosis keeps every tool result in the request until compaction. The guard trims the

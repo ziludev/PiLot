@@ -18,14 +18,14 @@ process.env["AGENT_HTTP_PORT"] = String(port);
 process.env["AGENT_HTTP_TOKEN"] = token;
 
 const { startAgentServer } = await import("../src/server/index.ts");
-const { GlobalMemory, WorkMemory, ChatMemory, MemoryTombstones } = await import("../src/memory.ts");
-const { ChatPolicy } = await import("../src/access.ts");
-const { LedgerDoc } = await import("../src/ledger.ts");
-const { HandoffDoc } = await import("../src/handoff.ts");
-const { Agents } = await import("../src/agents.ts");
-const { claimClarify } = await import("../src/clarify.ts");
-const { openPage } = await import("../src/pages.ts");
-const { claimDone } = await import("../src/done.ts");
+const { GlobalMemory, WorkMemory, ChatMemory, MemoryTombstones } = await import("../src/extensions/memory.ts");
+const { ChatPolicy } = await import("../src/core/access.ts");
+const { LedgerDoc } = await import("../src/extensions/ledger.ts");
+const { HandoffDoc } = await import("../src/extensions/handoff.ts");
+const { Agents } = await import("../src/extensions/agents.ts");
+const { claimClarify } = await import("../src/extensions/clarify.ts");
+const { openPage } = await import("../src/extensions/pages.ts");
+const { claimDone } = await import("../src/extensions/done.ts");
 
 type Note = { at: string; text: string; source?: string };
 const state = {

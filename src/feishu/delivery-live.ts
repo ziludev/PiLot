@@ -1,12 +1,12 @@
 import { config } from "../config.ts";
 import { context, type AgentRuntime } from "../runtime-types.ts";
-import { watchLive, type LiveSnapshot } from "../live.ts";
-import { advance, stepCount, type Trail } from "../steps.ts";
+import { watchLive, type LiveSnapshot } from "../core/live.ts";
+import { advance, stepCount, type Trail } from "../runtime/steps.ts";
 import { log, logError } from "../log.ts";
-import { LedgerDoc } from "../ledger.ts";
-import { type CardPhase } from "../cards.ts";
-import { type TurnDetails } from "../details.ts";
-import { callHints } from "../activity.ts";
+import { LedgerDoc } from "../extensions/ledger.ts";
+import { type CardPhase } from "../core/cards.ts";
+import { type TurnDetails } from "../core/details.ts";
+import { callHints } from "../core/activity.ts";
 import { idNumber } from "../ids.ts";
 import type { CardButton, CardHeader, CardExtras } from "./card-types.ts";
 import { WORKING_HEADER } from "./card-status.ts";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BLANKET, hasGrant, loadGrants, grantSession, NEVER_BLANKET, sessionGrantKeys } from "../src/grants.ts";
+import { BLANKET, hasGrant, loadGrants, grantSession, NEVER_BLANKET, sessionGrantKeys } from "../src/core/grants.ts";
 
 /**
  * Grants are the difference between "one click, one tool call" and "stop asking in this chat".

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { forgetSlices, noteSlice, parseSliceRead } from "../src/toolbox/tools/bash-read.ts";
-import { batchingHint, forgetReads, noteReadCall, READ_RUN, serialReads } from "../src/batching.ts";
-import { shapeOf, turnRow } from "../src/turn-log.ts";
+import { batchingHint, forgetReads, noteReadCall, READ_RUN, serialReads } from "../src/extensions/batching.ts";
+import { shapeOf, turnRow } from "../src/extensions/turn-log.ts";
 
 /**
  * Three ways a turn gets long: reading one file in five slices, asking one question per request,

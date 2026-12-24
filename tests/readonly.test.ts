@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hasInlineScript, isReadOnlyCommand, needsConservativeRefusal } from "../src/readonly.ts";
+import { hasInlineScript, isReadOnlyCommand, needsConservativeRefusal } from "../src/core/readonly.ts";
 
 /**
  * The member gate decides "read only" from the program and its arguments, not from words that

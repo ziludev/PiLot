@@ -18,14 +18,23 @@ import { test } from "node:test";
 const SRC = fileURLToPath(new URL("../src", import.meta.url));
 
 /** Modules everything may depend on precisely because they depend on nothing here. */
-const LEAVES = ["log.ts", "paths.ts", "ids.ts", "card-text.ts", "claims.ts", "alerts.ts", "ledger.ts", "anticheat.ts"];
+const LEAVES = [
+  "log.ts",
+  "paths.ts",
+  "ids.ts",
+  "core/card-text.ts",
+  "core/claims.ts",
+  "core/alerts.ts",
+  "extensions/ledger.ts",
+  "core/anticheat.ts",
+];
 
 /** The assembly layer: importing it loads the runtime, the models and every extension. */
 const ASSEMBLY: Record<string, string[]> = {
   "harness.ts": [
     "cli.ts",
     "feishu/bridge.ts",
-    "live.ts",
+    "core/live.ts",
     "main.ts",
     "server/health.ts",
     "server/index.ts",
@@ -102,17 +111,17 @@ const LINE_CEILINGS: Record<string, number> = {};
  * modules may import it. Adding a module here is a deliberate design decision, not an accident.
  */
 const RUNTIME_REF_IMPORTERS = [
-  "approval.ts",
-  "check-guard.ts",
-  "done.ts",
+  "extensions/approval.ts",
+  "extensions/check-guard.ts",
+  "extensions/done.ts",
   "harness.ts",
-  "history.ts",
-  "pages.ts",
-  "project-tools.ts",
-  "retry-notice.ts",
-  "routines.ts",
-  "subagents.ts",
-  "workflow.ts",
+  "extensions/history.ts",
+  "extensions/pages.ts",
+  "extensions/project-tools.ts",
+  "extensions/retry-notice.ts",
+  "extensions/routines.ts",
+  "extensions/subagents.ts",
+  "extensions/workflow.ts",
 ];
 
 test("runtime-ref.ts is imported only by the listed modules", () => {
@@ -164,19 +173,6 @@ test("source files stay within the line-count ratchet", () => {
     if (lines > limit) offenders.push(`${file}: ${lines} > ${limit}`);
   }
   assert.deepEqual(offenders, [], `文件行数超限（只许往下压，不许继续膨胀）：${offenders.join(" | ")}`);
-});
-
-test("nothing in src or tests imports the deprecated src/feishu.ts shim", () => {
-  const offenders = FILES.filter((file) => file !== "feishu.ts" && relativeImports(file).includes("feishu.ts"));
-  const testsDir = fileURLToPath(new URL(".", import.meta.url));
-  for (const name of readdirSync(testsDir)) {
-    if (!name.endsWith(".ts")) continue;
-    const text = readFileSync(join(testsDir, name), "utf8");
-    if (/from\s+"\.\.\/src\/feishu\.ts"/.test(text) || /import\("\.\.\/src\/feishu\.ts"\)/.test(text)) {
-      offenders.push(`tests/${name} -> ../src/feishu.ts`);
-    }
-  }
-  assert.deepEqual(offenders, [], `改用对应 src/feishu/*.ts 子模块，不再依赖 src/feishu.ts 壳文件：${offenders.join(", ")}`);
 });
 
 /**

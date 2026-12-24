@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { adoptTarget, listStrays } from "../src/stray.ts";
+import { adoptTarget, listStrays } from "../src/core/stray.ts";
 
 const run = promisify(execFile);
 

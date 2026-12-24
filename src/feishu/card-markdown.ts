@@ -1,4 +1,4 @@
-import { spanText } from "../activity.ts";
+import { spanText } from "../core/activity.ts";
 
 /** Markdown, table and image preprocessing shared by cards and detail panels. */
 

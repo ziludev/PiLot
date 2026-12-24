@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { advance, hintLine, renderRunning, skillOf, stepCount, toolIcon, withIcons, type Trail } from "../src/steps.ts";
+import { advance, hintLine, renderRunning, skillOf, stepCount, toolIcon, withIcons, type Trail } from "../src/runtime/steps.ts";
 
 /** A running card has to answer "what is it doing now", not just "something is happening". */
 

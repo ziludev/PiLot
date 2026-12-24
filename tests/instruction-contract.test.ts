@@ -14,7 +14,7 @@ import { DEFAULT_TIMEOUT_SECONDS, createBashToolProxy, longPollSeconds, refuseCo
  */
 
 const root = resolve(import.meta.dirname, "..");
-const personal = readFileSync(join(root, "src/personal.ts"), "utf8");
+const personal = readFileSync(join(root, "src/extensions/personal.ts"), "utf8");
 const identity = /const IDENTITY = `([\s\S]*?)`;/.exec(personal)?.[1] ?? "";
 
 test("the standing instructions stay under the budget", () => {
@@ -49,9 +49,9 @@ test("a long sleep loop is refused with the total it would have waited", () => {
 });
 
 test("paging with sed is answered with the read call", () => {
-  const refusal = refuseCommand("sed -n '1,80p' src/personal.ts");
+  const refusal = refuseCommand("sed -n '1,80p' src/extensions/personal.ts");
   assert.match(refusal ?? "", /read tool/);
-  assert.match(refusal ?? "", /src\/personal\.ts/);
+  assert.match(refusal ?? "", /src\/extensions\/personal\.ts/);
   // Piped counts too: the read tool reaches the same file and the tail of the pipe is not a reason
   // to pay one round trip per fifty lines.
   assert.match(refuseCommand("sed -n '1,5p' /var/log/system.log | grep -i err") ?? "", /read tool/);

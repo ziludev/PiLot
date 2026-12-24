@@ -1,6 +1,6 @@
 import type * as Lark from "@larksuiteoapi/node-sdk";
-import { transcribeAudio } from "../asr.ts";
-import { sentCardText } from "../card-text.ts";
+import { transcribeAudio } from "../runtime/asr.ts";
+import { sentCardText } from "../core/card-text.ts";
 import { config } from "../config.ts";
 import type { FeishuDelivery } from "./delivery.ts";
 import type { FeishuIm } from "./gw.ts";

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { cliFailure, expandHome, nearestLogstores, parseDbQuery, parseLogsQuery, searchRoot } from "../src/diagnostics.ts";
+import { cliFailure, expandHome, nearestLogstores, parseDbQuery, parseLogsQuery, searchRoot } from "../src/extensions/diagnostics.ts";
 
 /**
  * The two read-only tools exist so a colleague can search the code and look at logs without a

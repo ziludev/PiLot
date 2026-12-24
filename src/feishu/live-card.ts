@@ -1,8 +1,8 @@
-import type { LiveSnapshot } from "../live.ts";
-import { renderRunning, withIcons, type Trail } from "../steps.ts";
+import type { LiveSnapshot } from "../core/live.ts";
+import { renderRunning, withIcons, type Trail } from "../runtime/steps.ts";
 import { clip } from "./card-markdown.ts";
-import type { Ledger } from "../ledger.ts";
-import { stageLine, subAgentStagesSince } from "../activity.ts";
+import type { Ledger } from "../extensions/ledger.ts";
+import { stageLine, subAgentStagesSince } from "../core/activity.ts";
 
 export function isWithdrawnError(error: unknown): boolean {
   const code = (error as { code?: unknown } | undefined)?.code;

@@ -3,7 +3,7 @@ import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { connectMcp, type OpenServer } from "../src/mcp.ts";
+import { connectMcp, type OpenServer } from "../src/extensions/mcp.ts";
 
 /**
  * Boot connects every MCP server at once (a hanging context7 used to add its 30s on top of

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Harness } from "@earendil-works/pi-durable";
-import { dead as deadLetters, discard, drain, hold, pending, redrive, releaseHeld, retryDelay, sendKey, type DeadEntry, type OutboxEntry } from "../src/outbox.ts";
+import { dead as deadLetters, discard, drain, hold, pending, redrive, releaseHeld, retryDelay, sendKey, type DeadEntry, type OutboxEntry } from "../src/core/outbox.ts";
 
 function entry(text: string, chatId: string, at = 0): OutboxEntry {
   return { id: text, chatId, text, plain: false, createdAt: at, attempts: 0, nextAt: 0 };

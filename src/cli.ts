@@ -5,8 +5,8 @@
  */
 import { createInterface } from "node:readline/promises";
 import { context, openRuntime } from "./harness.ts";
-import { watchLive } from "./live.ts";
-import { setApprovalDecider, setNotifier } from "./channel.ts";
+import { watchLive } from "./core/live.ts";
+import { setApprovalDecider, setNotifier } from "./core/channel.ts";
 
 const args = process.argv.slice(2);
 const reset = args[0] === "--reset";

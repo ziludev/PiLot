@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { collectSnapshot, evaluateGate, touchedFiles } from "../src/gate.ts";
+import { collectSnapshot, evaluateGate, touchedFiles } from "../src/runtime/gate.ts";
 
 /**
  * Subagents write into the configured workspace (`./workspace` by default), and this repository

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ChatMemory, GlobalMemory, WorkMemory, memoryTools, type Note } from "../src/memory.ts";
-import { applySuggestions } from "../src/curator.ts";
+import { ChatMemory, GlobalMemory, WorkMemory, memoryTools, type Note } from "../src/extensions/memory.ts";
+import { applySuggestions } from "../src/runtime/curator.ts";
 
 /**
  * Every remembered line carries its receipt. The window shows it ("来自 会话 #12")

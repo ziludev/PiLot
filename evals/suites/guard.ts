@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { approvalReason } from "../../src/approval.ts";
+import { approvalReason } from "../../src/extensions/approval.ts";
 import type { Result, Suite } from "../types.ts";
 
 /**

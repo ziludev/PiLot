@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { stepHint } from "../src/details.ts";
+import { stepHint } from "../src/core/details.ts";
 import { stepHeadline } from "../src/feishu/card-status.ts";
 
 /** Forty `bash` rows in one turn: the hint is what makes them readable, so it has to be right. */
@@ -9,7 +9,7 @@ test("the hint is the argument that answers what the call did", () => {
     stepHint("bash", '{"command":"cd /repo && git status --porcelain=v1"}'),
     "cd /repo && git status --porcelain=v1",
   );
-  assert.equal(stepHint("write", '{"path":"src/steps.ts","content":"…"}'), "src/steps.ts");
+  assert.equal(stepHint("write", '{"path":"src/runtime/steps.ts","content":"…"}'), "src/runtime/steps.ts");
   assert.equal(stepHint("grep", '{"pattern":"turnMeta","path":"src"}'), "turnMeta");
   assert.equal(stepHint("read", { file_path: "/tmp/a.md" }), "/tmp/a.md");
 });
