@@ -18,6 +18,8 @@ type GatewayModel = {
   id: string;
   display_name?: string;
   context_length?: number;
+  context_window?: number;
+  magpie_label?: string;
   max_output_tokens?: number;
   modalities?: { input?: string[] };
   pricing?: { prompt?: string; completion?: string; input_cache_read?: string };
@@ -72,7 +74,7 @@ export function toModel(entry: GatewayModel, baseUrl: string) {
     // OpenAI-compatible local proxies do not implement Anthropic's 24h prompt_cache_retention.
     compat: { thinkingFormat: THINKING_FORMAT, supportsReasoningEffort: true, supportsLongCacheRetention: false },
     ...(Object.keys(thinking).length > 0 ? { thinkingLevelMap: thinking } : {}),
-    contextWindow: entry.context_length ?? DEFAULT_CONTEXT,
+    contextWindow: entry.context_length ?? entry.context_window ?? DEFAULT_CONTEXT,
     maxTokens: entry.max_output_tokens ?? DEFAULT_MAX_TOKENS,
   };
 }
@@ -134,7 +136,11 @@ async function magpieProvider() {
   if (!models.some((entry) => entry.id === config.model.modelId)) {
     models.push(fallbackModel(config.model.modelId, baseUrl, discovered));
   }
-  log("models", "magpie models", { count: models.length, configured: config.model.modelId });
+  const auxUsesMagpie = config.model.auxProvider === "" || config.model.auxProvider === "magpie";
+  if (auxUsesMagpie && config.model.auxModelId.length > 0 && !models.some((entry) => entry.id === config.model.auxModelId)) {
+    models.push(fallbackModel(config.model.auxModelId, baseUrl, discovered));
+  }
+  log("models", "magpie models", { count: models.length, configured: config.model.modelId, aux: config.model.auxModelId || undefined });
   return createProvider({
     id: "magpie",
     name: "Magpie (local proxy)",
@@ -164,6 +170,7 @@ const EXTERNAL_PROVIDER_KEYS = [
 
 function needsBuiltinProviders(): boolean {
   if (config.model.provider !== "magpie") return true;
+  if (config.model.auxProvider.length > 0 && config.model.auxProvider !== "magpie") return true;
   return EXTERNAL_PROVIDER_KEYS.some((key) => (process.env[key] ?? "").trim().length > 0);
 }
 
@@ -178,18 +185,97 @@ export async function createAgentModels(): Promise<MutableModels> {
   return withCacheRetention(models);
 }
 
+/** Magpie exposes `group/*` and `auto/*` routing groups as ordinary OpenAI-compatible models. */
+export function isMagpieRoutingGroup(provider: string, modelId: string): boolean {
+  return provider === "magpie" && (modelId.startsWith("group/") || modelId.startsWith("auto/"));
+}
+
 /**
- * `auto/*` and `group/*` are routing groups: the backend changes per request, so the
- * same prompt can behave differently run to run. Warn loudly instead of silently
- * shipping an unstable agent.
+ * `auto/*` picks a backend per request, so the same prompt can behave differently run to
+ * run; warn instead of silently shipping an unstable agent. `group/*` is an explicit user
+ * choice and is simply logged.
  */
 export function warnIfRoutingGroup(): void {
   const { provider, modelId } = config.model;
-  if (provider === "magpie" && (modelId.startsWith("auto/") || modelId.startsWith("group/"))) {
+  if (provider !== "magpie") return;
+  if (modelId.startsWith("group/")) {
+    log("models", "using magpie routing group", { modelId });
+    return;
+  }
+  if (modelId.startsWith("auto/")) {
     console.warn(
-      `[models] ${modelId} is a routing group: identical tasks may route to different models. ` +
-        "Pin a concrete id (e.g. vendor/model-name) for stable behaviour.",
+      `[models] ${modelId} is an auto routing group: identical tasks may route to different models. ` +
+        "Pin a concrete id (e.g. vendor/model-name) or configure a group/* routing group for stable behaviour.",
     );
+  }
+}
+
+const AUX_CANDIDATES: Record<string, readonly string[]> = {
+  openai: ["gpt-4o-mini", "gpt-4.1-mini", "gpt-5-mini"],
+  anthropic: ["claude-haiku-4-5", "claude-3-5-haiku-latest"],
+  google: ["gemini-2.0-flash", "gemini-2.5-flash"],
+  deepseek: ["deepseek-chat"],
+  magpie: ["auto/glm-5.3-flash", "auto/deepseek-flash", "deepseek/deepseek-flash", "deepseek/deepseek-v4-flash"],
+};
+
+type ModelConfig = {
+  provider: string;
+  modelId: string;
+  auxProvider?: string;
+  auxModelId?: string;
+};
+
+type ModelLookup = {
+  getModel(provider: string, modelId: string): unknown;
+};
+
+/**
+ * Resolves the fast/cheap auxiliary model for background tasks (titles, memory curation, identity).
+ * Prefers explicit `AGENT_AUX_PROVIDER`/`AGENT_AUX_MODEL`, then auto-detects a fast model on the
+ * active provider, and safely falls back to the primary model when nothing cheaper is available.
+ */
+export function resolveAuxModel<T extends ModelLookup>(
+  models: T,
+  cfg: ModelConfig = config.model,
+): ReturnType<T["getModel"]> {
+  const auxModelId = (cfg.auxModelId ?? "").trim();
+  const auxProvider = (cfg.auxProvider ?? "").trim() || cfg.provider;
+  if (auxModelId.length > 0) {
+    const explicit = models.getModel(auxProvider, auxModelId);
+    if (explicit !== undefined) return explicit as ReturnType<T["getModel"]>;
+  }
+  const candidates = AUX_CANDIDATES[cfg.provider] ?? [];
+  for (const candidate of candidates) {
+    const found = models.getModel(cfg.provider, candidate);
+    if (found !== undefined) return found as ReturnType<T["getModel"]>;
+  }
+  return models.getModel(cfg.provider, cfg.modelId) as ReturnType<T["getModel"]>;
+}
+
+/**
+ * Runs a background `complete()` call on the auxiliary model and fails open to the primary model
+ * if the auxiliary model throws, so optional aux routing never breaks titles or curation.
+ */
+export async function completeWithAuxFallback<TModel, TReq, TRes>(
+  models: {
+    getModel(provider: string, modelId: string): TModel | undefined;
+    complete(model: TModel, request: TReq): Promise<TRes>;
+  },
+  request: TReq,
+  cfg: ModelConfig = config.model,
+): Promise<TRes | undefined> {
+  const aux = resolveAuxModel(models, cfg);
+  const primary = models.getModel(cfg.provider, cfg.modelId);
+  const chosen = aux ?? primary;
+  if (chosen === undefined) return undefined;
+  try {
+    return await models.complete(chosen, request);
+  } catch (error) {
+    if (primary !== undefined && chosen !== primary) {
+      log("models", "aux model failed, falling back to primary", { error: (error as Error).message });
+      return await models.complete(primary, request);
+    }
+    throw error;
   }
 }
 

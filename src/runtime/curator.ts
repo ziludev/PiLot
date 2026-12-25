@@ -4,7 +4,7 @@ import { ChatMemory, GlobalMemory, isNoteExpired, MemoryTombstones, WorkMemory, 
 import { ChatPolicy, isIsolatedPolicy } from "../core/access.ts";
 import { log, logError } from "../log.ts";
 import { isDuplicate } from "../core/similar.ts";
-import { config } from "../config.ts";
+import { completeWithAuxFallback } from "./models.ts";
 import { toConversationId } from "../ids.ts";
 
 export type Suggestion = { text: string; scope: "global" | "work" | "chat"; reason?: string };
@@ -147,10 +147,7 @@ export async function curateMemory(
     ]);
     const known = [existingNotes(global?.notes ?? []), existingNotes(work?.notes ?? [])].join("\n");
 
-    const model = models.getModel(config.model.provider, config.model.modelId);
-    if (model === undefined) return { suggestions: [], scanned, tokens: 0, error: "no model" };
-
-    const answer = await models.complete(model, {
+    const answer = await completeWithAuxFallback(models, {
       systemPrompt: CURATOR_PROMPT,
       messages: [
         {
@@ -160,6 +157,7 @@ export async function curateMemory(
         },
       ],
     });
+    if (answer === undefined) return { suggestions: [], scanned, tokens: 0, error: "no model" };
 
     const raw = (answer.content ?? [])
       .map((part) => (part.type === "text" ? part.text : ""))

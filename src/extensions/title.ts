@@ -11,7 +11,7 @@ import {
 } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
 import { SurfaceMetaDoc, type SurfaceMeta } from "../core/surface-meta.ts";
-import { config } from "../config.ts";
+import { completeWithAuxFallback } from "../runtime/models.ts";
 import { settle } from "../core/settle.ts";
 import { log } from "../log.ts";
 import { idNumber } from "../ids.ts";
@@ -59,9 +59,6 @@ const TitleTask = defineTask<TitleInput, { phase: "run" }, string>({
           runtime.commit(() => ({ status: "terminal", outcome: { status: "completed", result } }), context),
         );
       };
-      const model = runtime.models.getModel(config.model.provider, config.model.modelId);
-      if (model === undefined) return done("no-model");
-
       const page = await runtime.entries({ order: "ascending" }, 6, undefined, context);
       const question = page.items
         .flatMap((entry) => entry.model ?? [])
@@ -70,10 +67,11 @@ const TitleTask = defineTask<TitleInput, { phase: "run" }, string>({
         .find((text) => text.trim().length > 0);
       if (question === undefined) return done("no-question");
 
-      const answer = await runtime.models.complete(model, {
+      const answer = await completeWithAuxFallback(runtime.models, {
         systemPrompt: TITLE_PROMPT,
         messages: [{ role: "user", content: question.slice(0, 600), timestamp: Date.now() }],
       });
+      if (answer === undefined) return done("no-model");
       const title = cleanTitle(
         (answer.content ?? []).map((part) => (part.type === "text" ? part.text : "")).join(""),
       );

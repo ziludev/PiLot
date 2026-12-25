@@ -73,6 +73,14 @@ export const config = {
     // Pinned model id on purpose: routing groups (auto/*, group/*) pick a different
     // backend per request, which makes the same task succeed one day and fail the next.
     modelId: process.env.AGENT_MODEL ?? "vendor/model-name",
+    /** Optional fast/cheap auxiliary model for background tasks (title, curator, identity). */
+    auxProvider: (process.env.AGENT_AUX_PROVIDER ?? "").trim(),
+    auxModelId: (process.env.AGENT_AUX_MODEL ?? "").trim(),
+  },
+  memory: {
+    /** Optional OpenAI-compatible embedding model for semantic hybrid recall on work memory. */
+    embeddingModel: (process.env.MEMORY_EMBEDDING_MODEL ?? "").trim(),
+    embeddingBaseUrl: (process.env.MEMORY_EMBEDDING_BASE_URL ?? "").trim(),
   },
   thinkingLevel: (process.env.AGENT_THINKING ?? "high") as
     | "off"

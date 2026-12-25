@@ -204,9 +204,10 @@ export function pickModelChoices<T extends ModelCatalogEntry>(
 ): T[] {
   const scoped = catalog.filter((entry) => entry.provider === currentProvider);
   const pool = scoped.length > 0 ? scoped : catalog;
-  const filtered = pool.filter(
-    (entry) => entry.provider !== "magpie" || (!entry.id.startsWith("auto/") && !entry.id.startsWith("group/")),
-  );
+  const isMagpieGroup = (entry: T): boolean => entry.provider === "magpie" && entry.id.startsWith("group/");
+  const filtered = pool
+    .filter((entry) => entry.provider !== "magpie" || !entry.id.startsWith("auto/"))
+    .sort((a, b) => Number(isMagpieGroup(b)) - Number(isMagpieGroup(a)));
   const byId = new Map<string, T>();
   for (const entry of pool) {
     if (!byId.has(entry.id)) byId.set(entry.id, entry);

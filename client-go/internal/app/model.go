@@ -164,6 +164,9 @@ func (a *App) pickRows() []pickRow {
 		}
 		byProvider[entry.Provider] = append(byProvider[entry.Provider], entry)
 	}
+	if entries, ok := byProvider["magpie"]; ok {
+		byProvider["magpie"] = orderMagpieRoutingGroups(entries)
+	}
 
 	rows := make([]pickRow, 0, len(matches)+len(order)+1)
 	add := func(key, label string, entries []protocol.ModelEntry) {
@@ -183,6 +186,24 @@ func (a *App) pickRows() []pickRow {
 		add(provider, providerLabel(byProvider[provider][0]), byProvider[provider])
 	}
 	return rows
+}
+
+// orderMagpieRoutingGroups puts magpie's explicit group/* routing groups ahead of
+// concrete models inside the magpie provider group, keeping relative order stable.
+func orderMagpieRoutingGroups(entries []protocol.ModelEntry) []protocol.ModelEntry {
+	if len(entries) < 2 {
+		return entries
+	}
+	groups := make([]protocol.ModelEntry, 0, len(entries))
+	others := make([]protocol.ModelEntry, 0, len(entries))
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.ID, "group/") {
+			groups = append(groups, entry)
+			continue
+		}
+		others = append(others, entry)
+	}
+	return append(groups, others...)
 }
 
 // pickOpen is whether a group's models are showing. A provider starts open when

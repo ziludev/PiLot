@@ -1,7 +1,7 @@
 import { defineDoc, type Harness } from "@earendil-works/pi-durable";
 import type { Models } from "@earendil-works/pi-ai/models";
 import type { Context } from "@earendil-works/chord/context";
-import { config } from "../config.ts";
+import { completeWithAuxFallback } from "../runtime/models.ts";
 import { log, logError } from "../log.ts";
 
 /**
@@ -43,17 +43,13 @@ export async function agentName(harness: Harness, context: Context): Promise<str
 export async function chooseName(harness: Harness, models: Models, context: Context): Promise<string | undefined> {
   const existing = await agentName(harness, context);
   if (existing !== undefined) return existing;
-  const model = models.getModel(config.model.provider, config.model.modelId);
-  if (model === undefined) return undefined;
-  const answer = await models
-    .complete(model, {
-      systemPrompt: PROMPT,
-      messages: [{ role: "user", content: "你叫什么名字？", timestamp: Date.now() }],
-    })
-    .catch((error: unknown) => {
-      logError("identity", "could not pick a name", error);
-      return undefined;
-    });
+  const answer = await completeWithAuxFallback(models, {
+    systemPrompt: PROMPT,
+    messages: [{ role: "user", content: "你叫什么名字？", timestamp: Date.now() }],
+  }).catch((error: unknown) => {
+    logError("identity", "could not pick a name", error);
+    return undefined;
+  });
   if (answer === undefined) return undefined;
   const name = cleanName(
     (answer.content ?? []).map((part) => (part.type === "text" ? part.text : "")).join(""),

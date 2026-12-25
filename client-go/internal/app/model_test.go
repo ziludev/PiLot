@@ -479,3 +479,32 @@ func naturalWidth(t *testing.T, text string) float32 {
 	}
 	return rect.W
 }
+
+// TestModelPickerOrdersMagpieRoutingGroupsFirst: Magpie's explicit group/* routing
+// groups are first-class choices, so they lead the magpie group with their
+// relative order kept stable while concrete models follow.
+func TestModelPickerOrdersMagpieRoutingGroupsFirst(t *testing.T) {
+	i18n.Set(i18n.EN)
+	b := newModelBridge(t)
+	a := pickerApp(t, b)
+	a.prefs.Recent = nil
+	a.setModelRef(&protocol.ModelRef{Provider: "magpie", ModelID: "group/smart-split"})
+	a.panels.pick.catalog = []protocol.ModelEntry{
+		{Provider: "magpie", ProviderName: "Magpie (local proxy)", ID: "vendor/deepseek-v3", Name: "DeepSeek V3"},
+		{Provider: "magpie", ProviderName: "Magpie (local proxy)", ID: "group/smart-split", Name: "Smart Split"},
+		{Provider: "magpie", ProviderName: "Magpie (local proxy)", ID: "vendor/glm-5.3", Name: "GLM 5.3"},
+		{Provider: "magpie", ProviderName: "Magpie (local proxy)", ID: "group/long-context", Name: "Long Context"},
+	}
+
+	var got []string
+	for _, row := range a.pickRows() {
+		if row.header {
+			continue
+		}
+		got = append(got, row.entry.ID)
+	}
+	want := []string{"group/smart-split", "group/long-context", "vendor/deepseek-v3", "vendor/glm-5.3"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("magpie rows = %v, want %v", got, want)
+	}
+}

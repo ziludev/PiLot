@@ -54,3 +54,20 @@ test("pickModelChoices scopes to active provider and falls back cleanly", () => 
     ["sitin-deepseek/deepseek-v3"],
   );
 });
+
+test("pickModelChoices keeps magpie routing groups ahead of concrete models but still hides auto/*", () => {
+  const catalog = [
+    { provider: "magpie", id: "auto/glm-5.3", thinkingLevels: [] },
+    { provider: "magpie", id: "vendor/deepseek-v3", thinkingLevels: [] },
+    { provider: "magpie", id: "group/smart-split", thinkingLevels: [] },
+    { provider: "magpie", id: "vendor/glm-5.3", thinkingLevels: [] },
+    { provider: "magpie", id: "group/long-context", thinkingLevels: [] },
+  ];
+
+  const picks = pickModelChoices(catalog, "magpie", "vendor/deepseek-v3");
+  assert.deepEqual(
+    picks.map((item) => item.id),
+    ["vendor/deepseek-v3", "group/smart-split", "group/long-context", "vendor/glm-5.3"],
+  );
+  assert.ok(!picks.some((item) => item.id.startsWith("auto/")));
+});
