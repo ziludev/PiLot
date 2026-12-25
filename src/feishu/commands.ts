@@ -9,7 +9,7 @@ import { agentName } from "../core/identity.ts";
 import { SurfaceMetaDoc } from "../core/surface-meta.ts";
 import { setChatLevel, setChatTopic, proactiveOf, setProactive } from "../core/access.ts";
 import { addChatNote, chatNotes, clearChatNotes, removeChatNote } from "../extensions/memory.ts";
-import { parseSteer, parseModelCommand, resolveModelPick, pickModelChoices, speakerTag, senderName } from "./parsing.ts";
+import { parseSteer, parseModelCommand, resolveModelPick, buildModelCard, speakerTag, senderName } from "./parsing.ts";
 import type { AgentRuntime } from "../runtime-types.ts";
 import type { FeishuDelivery } from "./delivery.ts";
 import type { IncomingMessage, ParsedContent } from "./parsing.ts";
@@ -321,29 +321,22 @@ export async function runCommands({
 
       if (ask.kind === "list") {
         const defaultModel = await runtime.defaultModel().catch((error: unknown) => { logError("feishu", "could not read default model", error); return undefined; });
-        const defaultId = defaultModel?.modelId;
-        // Five buttons fit a card; the rest is `/model <id>`.
-        const picks = pickModelChoices(catalog, provider, modelId, defaultId);
-        const lines = [
-          `当前：\`${provider}/${modelId}\` · thinking **${thinking}**`,
-          defaultId === undefined || defaultId.length === 0 ? "" : `默认：\`${defaultId}\`（新会话用它）`,
-          "",
-          "点一个换本会话，或 `/model <id>`、`/model thinking high`、`/model default <id>`",
-        ].filter((line) => line.length > 0);
+        const view = buildModelCard({
+          catalog,
+          conversationId: idNumber(conversation.id),
+          provider,
+          modelId,
+          thinking,
+          defaultModelId: defaultModel?.modelId,
+        });
         await replyCard(
           message.message_id,
-          lines.join("\n"),
-          "🤖 模型",
+          view.markdown,
+          view.meta,
           {
             thread: await threadFor(message),
             mention: mentionFor(event, message),
-            buttons: picks.map((entry) => ({
-              // The gateway routes by prefix (auto/, sitin-deepseek/, sitin-glm/) and the same model
-              // name exists under several of them, so the whole id goes on the button.
-              label: entry.provider === provider ? entry.id : `${entry.provider}/${entry.id}`,
-              value: { kind: "set-model", conversationId: idNumber(conversation.id), provider: entry.provider, modelId: entry.id },
-              type: entry.provider === provider && entry.id === modelId ? ("primary" as const) : ("default" as const),
-            })),
+            buttons: view.buttons,
           },
         );
         return true;

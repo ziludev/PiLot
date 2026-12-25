@@ -230,6 +230,37 @@ export function pickModelChoices<T extends ModelCatalogEntry>(
   return picks.slice(0, 5);
 }
 
+/** Builds the `/model` picker card so the initial reply and post-click patch render identically. */
+export function buildModelCard(input: {
+  catalog: readonly ModelCatalogEntry[];
+  conversationId: number;
+  provider: string;
+  modelId: string;
+  thinking: string;
+  defaultModelId?: string;
+}): { markdown: string; meta: string; buttons: CardButton[] } {
+  const { catalog, conversationId, provider, modelId, thinking, defaultModelId } = input;
+  // Five buttons fit a card; the rest is `/model <id>`.
+  const picks = pickModelChoices(catalog, provider, modelId, defaultModelId);
+  const lines = [
+    `当前：\`${provider}/${modelId}\` · thinking **${thinking}**`,
+    defaultModelId === undefined || defaultModelId.length === 0 ? "" : `默认：\`${defaultModelId}\`（新会话用它）`,
+    "",
+    "点一个换本会话，或 `/model <id>`、`/model thinking high`、`/model default <id>`",
+  ].filter((line) => line.length > 0);
+  return {
+    markdown: lines.join("\n"),
+    meta: "🤖 模型",
+    buttons: picks.map((entry) => ({
+      // The gateway routes by prefix (auto/, sitin-deepseek/, sitin-glm/) and the same model
+      // name exists under several of them, so the whole id goes on the button.
+      label: entry.provider === provider ? entry.id : `${entry.provider}/${entry.id}`,
+      value: { kind: "set-model", conversationId, provider: entry.provider, modelId: entry.id },
+      type: entry.provider === provider && entry.id === modelId ? ("primary" as const) : ("default" as const),
+    })),
+  };
+}
+
 /**
  * What the finished card says about files: three names and a count. On a phone
  * this is the one fact the client would otherwise be opened for — "did it actually touch anything,

@@ -13,7 +13,7 @@ import { sessionGrantKeys } from "../core/grants.ts";
 import { addChatNote } from "../extensions/memory.ts";
 import { continueButton, formMemo, card, shouldPingDone, renderDetails } from "./card-builder.ts";
 import { verdictHeader } from "./card-status.ts";
-import { type CardAction, getBotOpenId, isOwnerOperator } from "./parsing.ts";
+import { type CardAction, buildModelCard, getBotOpenId, isOwnerOperator } from "./parsing.ts";
 import { enqueueTurn } from "./turn-queue.ts";
 import { CLARIFY_INPUT, forgetPendingClarify, settledClarifyCard, takeClarifyCard } from "../extensions/clarify.ts";
 import { withKeyedOnce } from "./state.ts";
@@ -280,6 +280,23 @@ export function createFeishuCardActions({
       if (conversation === undefined) return { toast: { type: "error", content: "会话不在了" } };
       await runtime.setModel(conversation, { provider, modelId });
       log("feishu", "model switched from a card", { conversationId: target, provider, modelId });
+      const messageId = payload.context?.open_message_id;
+      if (messageId !== undefined) {
+        // Patch the original card in place so the active label and primary highlight match the new model.
+        const [agent, defaultModel] = await Promise.all([
+          conversation.agent(context).catch((error: unknown) => { logError("feishu", "could not read agent after set-model", error); return undefined; }),
+          runtime.defaultModel().catch((error: unknown) => { logError("feishu", "could not read default model after set-model", error); return undefined; }),
+        ]);
+        const view = buildModelCard({
+          catalog: runtime.models(),
+          conversationId: target,
+          provider,
+          modelId,
+          thinking: agent?.thinkingLevel ?? config.thinkingLevel,
+          defaultModelId: defaultModel?.modelId,
+        });
+        void patchCard(messageId, view.markdown, view.meta, view.buttons).catch((error: unknown) => logError("feishu", "could not patch model card", error));
+      }
       return { toast: { type: "success", content: `已切到 ${modelId}（下一轮生效）` } };
     }
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseModelCommand, pickModelChoices, resolveModelPick } from "../src/feishu/parsing.ts";
+import { buildModelCard, parseModelCommand, pickModelChoices, resolveModelPick } from "../src/feishu/parsing.ts";
 
 /**
  * `/model` in the Feishu chat. The line under an answer card used to be tested here too; it now
@@ -70,4 +70,49 @@ test("pickModelChoices keeps magpie routing groups ahead of concrete models but 
     ["vendor/deepseek-v3", "group/smart-split", "group/long-context", "vendor/glm-5.3"],
   );
   assert.ok(!picks.some((item) => item.id.startsWith("auto/")));
+});
+
+test("buildModelCard moves current label and primary highlight after switching models", () => {
+  const catalog = [
+    { provider: "magpie", id: "new-sitin-deepseek/deepseek-flash", thinkingLevels: ["low", "high"] },
+    { provider: "magpie", id: "group/smart-split", thinkingLevels: ["low", "high"] },
+    { provider: "magpie", id: "deepseek/deepseek-flash", thinkingLevels: ["low", "high"] },
+  ];
+
+  const before = buildModelCard({
+    catalog,
+    conversationId: 67,
+    provider: "magpie",
+    modelId: "new-sitin-deepseek/deepseek-flash",
+    thinking: "high",
+    defaultModelId: "new-sitin-deepseek/deepseek-flash",
+  });
+  assert.match(before.markdown, /当前：`magpie\/new-sitin-deepseek\/deepseek-flash`/);
+  assert.deepEqual(
+    before.buttons.map((b) => [b.label, b.type]),
+    [
+      ["new-sitin-deepseek/deepseek-flash", "primary"],
+      ["group/smart-split", "default"],
+      ["deepseek/deepseek-flash", "default"],
+    ],
+  );
+
+  const after = buildModelCard({
+    catalog,
+    conversationId: 67,
+    provider: "magpie",
+    modelId: "group/smart-split",
+    thinking: "high",
+    defaultModelId: "new-sitin-deepseek/deepseek-flash",
+  });
+  assert.equal(after.meta, "🤖 模型");
+  assert.match(after.markdown, /当前：`magpie\/group\/smart-split`/);
+  assert.deepEqual(
+    after.buttons.map((b) => [b.label, b.type]),
+    [
+      ["group/smart-split", "primary"],
+      ["new-sitin-deepseek/deepseek-flash", "default"],
+      ["deepseek/deepseek-flash", "default"],
+    ],
+  );
 });
