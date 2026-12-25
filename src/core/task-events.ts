@@ -1,6 +1,7 @@
 import type { Harness } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
 import { toConversationId } from "../ids.ts";
+import { logError } from "../log.ts";
 
 export const APPROVAL_EVENT = "app.approval";
 export const DONE_EVENT = "app.done";
@@ -14,6 +15,21 @@ export const DONE_EVENT = "app.done";
  * an approval is answered outside the task's commit scope, so `byTaskId` would be missing exactly
  * where it is needed.
  */
+let taskEventSink: { harness: Harness; context: Context } | undefined;
+
+export function setTaskEventSink(harness: Harness | undefined, context: Context | undefined): void {
+  taskEventSink = harness !== undefined && context !== undefined ? { harness, context } : undefined;
+}
+
+export async function recordTaskEvent(
+  conversationId: number | undefined,
+  taskId: number | undefined,
+  kind: typeof APPROVAL_EVENT | typeof DONE_EVENT,
+  text: string,
+): Promise<void> {
+  await noteTaskEvent(taskEventSink?.harness, taskEventSink?.context, conversationId, taskId, kind, text);
+}
+
 export async function noteTaskEvent(
   harness: Harness | undefined,
   context: Context | undefined,
@@ -32,5 +48,5 @@ export async function noteTaskEvent(
         data: { taskId, text: body.slice(0, 600), at: Date.now() } as never,
       });
     }, context)
-    .catch(() => undefined);
+    .catch((error: unknown) => logError("task-events", "could not append task event", error));
 }

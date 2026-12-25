@@ -4,8 +4,8 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 
 import { describeFindings, inspectDiff, type CheatFinding } from "../core/anticheat.ts";
-import { changedContracts, contractHashes, type ContractHashes } from "../extensions/contract.ts";
-import { log } from "../log.ts";
+import { changedContracts, contractHashes, type ContractHashes } from "../core/contract-hash.ts";
+import { log, logError } from "../log.ts";
 
 /**
  * A stage's verdict comes from a script, not from the paragraph the stage wrote about itself.
@@ -271,7 +271,12 @@ async function readIfPresent(cwd: string, path: string): Promise<{ size: number;
   try {
     const info = await stat(join(cwd, path));
     if (!info.isFile()) return undefined;
-    const text = await readFile(join(cwd, path), "utf8").catch(() => "");
+    let text = "";
+    try {
+      text = await readFile(join(cwd, path), "utf8");
+    } catch (error) {
+      logError("gate", `could not read ${path}`, error);
+    }
     return { size: info.size, text };
   } catch {
     return undefined;

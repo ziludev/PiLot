@@ -15,7 +15,7 @@ import { NodeExecutionEnv } from "@earendil-works/pi-durable/env/node";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { assertModelAvailable, createAgentModels, warnIfRoutingGroup } from "./runtime/models.ts";
 import { openTelemetry } from "./runtime/telemetry.ts";
-import { chooseName } from "./core/identity.ts";
+import { chooseName } from "./runtime/identity.ts";
 import { HandoffDoc, takeRequest } from "./extensions/handoff.ts";
 import { alertReport, reportLine } from "./core/alerts.ts";
 import { retryPolicy } from "./core/availability.ts";
@@ -28,9 +28,10 @@ import { UsageSampler, UsageDays, sampleUsage, usageCalendar } from "./extension
 import { applySuggestions, curateMemory } from "./runtime/curator.ts";
 import { connectMcp, type McpRuntime } from "./extensions/mcp.ts";
 import { checkBudget, type BudgetCheck } from "./runtime/budget.ts";
-import { notify, prewarmSurfaces, rememberSurface } from "./core/channel.ts";
+import { notify, prewarmSurfaces, rememberSurface, setSurfaceResolver } from "./core/channel.ts";
 import { note } from "./core/notes.ts";
 import { setWaitRecorder } from "./core/approvals.ts";
+import { setTaskEventSink } from "./core/task-events.ts";
 import { grantSession, loadGrants } from "./core/grants.ts";
 import { log, logError } from "./log.ts";
 import { acquireStorageLock } from "./runtime/storage-lock.ts";
@@ -194,6 +195,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
   await chooseName(harness, models, context).catch((error: unknown) => logError("identity", "name choice failed", error));
   setHarnessRef(harness);
   setSessionContext(context);
+  setTaskEventSink(harness, context);
   // Session grants are read by the guard on every tool call: load them once at boot.
   await loadGrants(harness, context).catch((error) => logError("approval", "could not load grants", error));
 
@@ -260,6 +262,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
 
   const { ensureCheckout, checkoutDir, conversationFor, newConversation, baseBranchOf, workflowFor, originBranchOf, cwdOf, extensions, setExtensionForChat, branchOf, setBranchName, setBaseBranch, switchProject, projectPathOf, strays, adoptWorktree, reclaimOrphans } = createProjectServices({ harness, registry, builtin, agentChangeNow });
   const { surfaceOf, attachSurface, turnPage, conversationForThread, recordMessage: recordMessageFor, turnSteps, answerText, answerBlocks } = createThreadServices({ harness, agentChangeNow, ensureCheckout, cwdOf, projectPathOf, conversationFor });
+  setSurfaceResolver(surfaceOf);
 
   log("agent", `mcp: ${mcp.serverCount} servers, ${mcp.toolCount} tools`);
 

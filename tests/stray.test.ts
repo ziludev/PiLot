@@ -83,3 +83,12 @@ test("adoptTarget refuses a detached head", async () => {
   await git(stray, ["checkout", "-q", head]);
   assert.deepEqual(await adoptTarget(root, stray), { error: "that checkout is on a detached head" });
 });
+
+test("listStrays never marks a checkout merged when the base branch does not exist", async () => {
+  const { root, clean } = await fixture();
+  const rows = await listStrays(root, "nonexistent-base");
+  const cleanRow = rows.find((row) => row.dir === clean);
+  assert.ok(cleanRow !== undefined);
+  assert.equal(cleanRow.dirty, false);
+  assert.equal(cleanRow.merged, false);
+});

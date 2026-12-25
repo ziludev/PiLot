@@ -11,8 +11,8 @@ import { idNumber } from "../ids.ts";
 import type { CardButton, CardHeader, CardExtras } from "./card-types.ts";
 import { WORKING_HEADER } from "./card-status.ts";
 import { collectStageProgress, patchBackoffMs, serializePatch, renderLive } from "./live-card.ts";
+import type { FeishuBridgeState } from "./state.ts";
 
-type LiveCardEntry = { cardId: string; at: number; setStatus(text: string): void; clearStatus(): void };
 type PatchCardFn = (
   messageId: string,
   markdown: string,
@@ -27,7 +27,7 @@ type PatchCardFn = (
 /** Live turn rendering: watches the transcript, paints the card and exposes its controls. */
 export function createLiveCard(
   runtime: AgentRuntime,
-  activeLiveCards: Map<number, LiveCardEntry>,
+  bridgeState: FeishuBridgeState,
   patchCard: PatchCardFn,
   conversation: Awaited<ReturnType<AgentRuntime["conversationFor"]>>,
   cardId: string,
@@ -207,7 +207,7 @@ export function createLiveCard(
     return {
       /** Open the tap: steps land as they happen, and the clock ticks even when nothing does. */
       async start(): Promise<void> {
-        activeLiveCards.set(conversationIdNum, { cardId, at: Date.now(), ...controls });
+        bridgeState.setActiveLiveCard(conversationIdNum, { cardId, at: Date.now(), ...controls });
         watcher = await watchLive(conversation, (live) => {
           if (phase !== "live") return;
           last = live;
@@ -235,7 +235,7 @@ export function createLiveCard(
         if (finished) return;
         finished = true;
         phase = "delivering";
-        if (activeLiveCards.get(conversationIdNum)?.cardId === cardId) activeLiveCards.delete(conversationIdNum);
+        bridgeState.clearActiveLiveCard(conversationIdNum, cardId);
         if (timer !== undefined) clearInterval(timer);
         if (watchdog !== undefined) clearTimeout(watchdog);
         if (pendingFrame !== undefined) clearTimeout(pendingFrame);

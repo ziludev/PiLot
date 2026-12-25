@@ -139,7 +139,10 @@ export function createNoticeSupport({ im, runtime, sendText }: NoticeSupportDeps
   ): Promise<string | undefined> {
     const projectId = await runtime.projectOfConversation(conversationId).catch((error: unknown) => { logError("feishu", "could not read project for context label", error); return undefined; });
     if (projectId !== undefined) {
-      const project = (await runtime.projects().catch(() => [])).find((item) => item.id === projectId);
+      const project = (await runtime.projects().catch((error: unknown) => {
+        logError("feishu", "could not list projects for context label", error);
+        return [];
+      })).find((item) => item.id === projectId);
       if (project !== undefined && !project.builtin) return project.name;
     }
     const folder = workDir === undefined ? "" : basename(/^conv-\d+$/.test(basename(workDir)) && basename(dirname(workDir)) === ".worktrees" ? dirname(dirname(workDir)) : workDir);

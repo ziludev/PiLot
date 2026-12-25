@@ -35,7 +35,10 @@ export async function runLeftoverCardRecovery({
     // Only cards from before this process started. A turn that begins while this loop runs creates a
     // placeholder card too, and treating it as a leftover delivered the same finished answer twice.
     const bootedAt = Date.now();
-    const leftovers = await leftoverCards(runtime.harness, context, bootedAt).catch(() => []);
+    const leftovers = await leftoverCards(runtime.harness, context, bootedAt).catch((error: unknown) => {
+      logError("feishu", "could not read leftover cards for recovery", error);
+      return [];
+    });
     for (const card of leftovers) {
       if ((card.attempts ?? 0) >= 3) {
         // Feishu rejects the card or the chat (a placeholder written while testing, a group
@@ -103,7 +106,10 @@ export async function runLeftoverCardRecovery({
       void (async () => {
         let shouldClear = false;
         try {
-          const attempts = await noteCardAttempt(runtime.harness, context, card.requestId).catch(() => 0);
+          const attempts = await noteCardAttempt(runtime.harness, context, card.requestId).catch((error: unknown) => {
+            logError("feishu", "could not increment card recovery attempts", error);
+            return 0;
+          });
           if (attempts > 3) {
             logError("feishu", `giving up on a card after ${attempts} recovery attempts`, {
               cardId: card.cardId,
@@ -159,7 +165,10 @@ export async function runLeftoverCardRecovery({
             if (conversation === undefined || settled.entry === undefined) return undefined;
             const steps = await runtime
               .turnSteps(conversation, idNumber(settled.entry), settled.answer as unknown as number)
-              .catch(() => []);
+              .catch((error: unknown) => {
+                logError("feishu", "could not read recovered turn steps", error);
+                return [];
+              });
             if (steps.length === 0) return undefined;
             return { steps, seconds: Math.round(elapsedMs / 100) / 10, costUsd: 0, decisions: [] };
           };

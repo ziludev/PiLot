@@ -353,14 +353,20 @@ export function createProjectServices({ harness, registry, builtin, agentChangeN
       if (owners === undefined) {
         owners = new Map();
         for (const id of live) {
-          const cwd = await cwdOf(id).catch(() => "");
+          const cwd = await cwdOf(id).catch((error: unknown) => {
+            logError("harness", "could not read conversation cwd for worktree owner map", error);
+            return "";
+          });
           if (cwd.length > 0) owners.set(resolve(cwd), id);
         }
       }
       return owners.get(resolve(dir));
     };
     for (const project of await listProjects(harness, context)) {
-      const result = await reclaimWorktrees(project.path, live, { idleDays: effectiveIdleDays, busy, ownerOf }).catch(() => empty);
+      const result = await reclaimWorktrees(project.path, live, { idleDays: effectiveIdleDays, busy, ownerOf }).catch((error: unknown) => {
+        logError("worktree", `could not reclaim worktrees for ${project.path}`, error);
+        return empty;
+      });
       removed.push(...result.removed);
       kept.push(...result.kept);
     }

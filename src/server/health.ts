@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import type { Context } from "@earendil-works/chord/context";
 import { getFeishuStatus } from "../feishu/bridge.ts";
 import { ChatsToken, type AgentRuntime } from "../harness.ts";
+import { logError } from "../log.ts";
 import { buildHealth } from "./wire.ts";
 
 /**
@@ -82,8 +83,8 @@ export async function healthReport(
   startedAt: number,
   now: number = Date.now(),
 ): Promise<Health> {
-  const inspection = await runtime.harness.inspect(context).catch(() => undefined);
-  const chats = (await runtime.harness.snapshot(ChatsToken, context).catch(() => undefined)) as
+  const inspection = await runtime.harness.inspect(context).catch((error: unknown) => { logError("http", "could not inspect harness for health", error); return undefined; });
+  const chats = (await runtime.harness.snapshot(ChatsToken, context).catch((error: unknown) => { logError("http", "could not read chats snapshot for health", error); return undefined; })) as
     | { chats: Record<string, number> }
     | undefined;
   // The shape itself is built in wire.ts, where the contract test can reach it

@@ -1,23 +1,18 @@
 import { defineDoc, type DocumentReader, type Harness } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
 import { config } from "../config.ts";
-import { ConversationProjectDoc, ProjectsDoc } from "../runtime/projects.ts";
+import { ConversationProjectDoc, ProjectsDoc } from "./project-docs.ts";
 import { log, logError } from "../log.ts";
-import { record } from "./audit.ts";
+import { record, type ChatLevel } from "./audit.ts";
 import { toConversationId } from "../ids.ts";
 
+export type { ChatLevel };
+
 /**
- * One state decides who may use a Feishu chat and at what level.
- *
- * - `closed` — nobody; a chat the bot was added to, or a person it has never met.
- * - `owner`  — only the owner. A chat listed in `.env`, and the owner's own DM.
- * - `group`  — everyone in it, with the same tool surface as the owner and the group's own memory.
- *
  * Gate, isolation and `/allow` all read this one value. Before, three docs (`.env` chat list,
  * `app.allowed-chats`, `app.guest-chats`) and a derived rule answered the same question, and
  * which one won depended on where you looked.
  */
-export type ChatLevel = "closed" | "owner" | "group";
 
 const ChatAccess = defineDoc<{ chats: Record<string, ChatLevel> }>({
   kind: "app.chat-access",

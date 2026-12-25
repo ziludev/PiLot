@@ -27,6 +27,7 @@ import { probeModel } from "../runtime/model-probe.ts";
 
 
 import { conversationIdOf, readJson, reply } from "./http-util.ts";
+import { buildProject } from "./wire.ts";
 import type { ServerRouteContext } from "./context.ts";
 import { toConversationId } from "../ids.ts";
 
@@ -51,7 +52,7 @@ if (req.method === "GET" && path === "/api/health") {
   return reply(res, 200, await healthReport(runtime, context, startedAt));
 }
 if (req.method === "GET" && path === "/api/projects") {
-  return reply(res, 200, { projects: await runtime.projects() });
+  return reply(res, 200, { projects: (await runtime.projects()).map(buildProject) });
 }
 if (req.method === "POST" && path === "/api/projects") {
   const body = await readJson(req);
@@ -84,22 +85,6 @@ if (req.method === "POST" && path === "/api/surface-meta") {
   await updateSurfaceMeta(runtime.harness, context, surfaceId, { title, archived });
   return reply(res, 200, { ok: true, surfaceId });
 }
-if (req.method === "GET" && path === "/api/extensions") {
-  const conversationId = Number(url.searchParams.get("conversationId"));
-  if (!Number.isFinite(conversationId)) return reply(res, 400, { error: "conversationId required" });
-  const rows = await runtime.extensions(conversationId);
-  return reply(res, 200, { extensions: rows });
-}
-if (req.method === "POST" && path === "/api/extensions") {
-  const body = await readJson(req);
-  const conversationId = conversationIdOf(body);
-  if (conversationId === undefined) return reply(res, 400, { error: "conversationId required" });
-  const name = typeof body["name"] === "string" ? (body["name"] as string) : "";
-  if (name.length === 0) return reply(res, 400, { error: "name required" });
-  const enabled = body["enabled"] === true;
-  const result = await runtime.setExtension(conversationId, name, enabled);
-  return reply(res, 200, result);
-}
 const checkModel = async (
   provider: string,
   modelId: string,
@@ -122,7 +107,7 @@ const checkModel = async (
 if (req.method === "GET" && path === "/api/models") {
   const [models, fallback, verdicts] = await Promise.all([
     Promise.resolve(runtime.models()),
-    runtime.defaultModel().catch(() => undefined),
+    runtime.defaultModel().catch((error: unknown) => { logError("http", "could not read default model", error); return undefined; }),
     modelVerdicts(runtime.harness, context).catch(() => new Map<string, ModelVerdict>()),
   ]);
   return reply(res, 200, {
@@ -179,7 +164,7 @@ if (req.method === "GET" && path === "/api/memory") {
   // A group topic reads the group's notes: the same list `/memo` edits and the model sees.
   const policy =
     Number.isFinite(id) && id > 0
-      ? await runtime.harness.snapshot(ChatPolicy, toConversationId(id), context).catch(() => undefined)
+      ? await runtime.harness.snapshot(ChatPolicy, toConversationId(id), context).catch((error: unknown) => { logError("http", "could not read chat policy for memory", error); return undefined; })
       : undefined;
   const owner = Number.isFinite(id) && id > 0 ? memoryOwnerOf(policy, id) : undefined;
   const chat =
@@ -228,11 +213,11 @@ if (req.method === "GET" && path === "/api/access") {
   // Who may use which chat, as the agent actually resolved it: one row per chat, with the
   // conversation it maps to and the title a person would recognise.
   const access = await chatAccess(runtime.harness, context);
-  const mapping = await runtime.harness.snapshot(ChatsToken, context).catch(() => undefined);
+  const mapping = await runtime.harness.snapshot(ChatsToken, context).catch((error: unknown) => { logError("http", "could not read chats snapshot for access", error); return undefined; });
   const meta: Record<string, { title?: string; chatName?: string; chatOwner?: string; members?: number }> = await surfaceMeta(
     runtime.harness,
     context,
-  ).catch(() => ({}));
+  ).catch((error: unknown) => { logError("http", "could not read surface meta for access", error); return {}; });
   const chats = Object.entries(access)
     .map(([chatId, level]) => ({
       chatId,
@@ -247,7 +232,7 @@ if (req.method === "GET" && path === "/api/access") {
   return reply(res, 200, {
     chats,
     envChats: config.feishu.allowedChatIds,
-    ownerChat: await ownerChatId(runtime.harness, context).catch(() => undefined),
+    ownerChat: await ownerChatId(runtime.harness, context).catch((error: unknown) => { logError("http", "could not read owner chat for access", error); return undefined; }),
   });
 }
 if (req.method === "POST" && path === "/api/access") {

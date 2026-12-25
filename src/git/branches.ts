@@ -10,6 +10,15 @@ async function git(dir: string, args: string[]): Promise<string> {
   return stdout;
 }
 
+async function refExists(projectPath: string, ref: string): Promise<boolean> {
+  try {
+    await git(projectPath, ["rev-parse", "--verify", "--quiet", ref]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** The checkout a branch is checked out in, when a conversation owns it. */
 export type BranchOwner = { conversationId: number; dir: string };
 
@@ -37,7 +46,10 @@ export type BranchList = { base: string; current: string; branches: BranchRow[] 
  */
 export async function worktreeOwners(projectPath: string): Promise<Map<string, BranchOwner>> {
   const owners = new Map<string, BranchOwner>();
-  const raw = await git(projectPath, ["worktree", "list", "--porcelain"]).catch(() => "");
+  const raw = await git(projectPath, ["worktree", "list", "--porcelain"]).catch((error: unknown) => {
+    logError("branches", "could not list worktrees", error);
+    return "";
+  });
   let dir = "";
   for (const line of raw.split("\n")) {
     if (line.startsWith("worktree ")) {
@@ -63,14 +75,24 @@ export async function listBranches(
   projectPath: string,
   options: { base?: string; current?: string; limit?: number } = {},
 ): Promise<BranchList> {
-  const base = (options.base ?? "").trim() || (await git(projectPath, ["rev-parse", "--abbrev-ref", "HEAD"]).catch(() => "")).trim();
+  const base =
+    (options.base ?? "").trim() ||
+    (
+      await git(projectPath, ["rev-parse", "--abbrev-ref", "HEAD"]).catch((error: unknown) => {
+        logError("branches", "could not read base branch", error);
+        return "";
+      })
+    ).trim();
   const current = (options.current ?? "").trim();
   const owners = await worktreeOwners(projectPath);
   const raw = await git(projectPath, [
     "for-each-ref",
     "--format=%(refname:short)\t%(upstream:short)\t%(upstream:track)",
     "refs/heads",
-  ]).catch(() => "");
+  ]).catch((error: unknown) => {
+    logError("branches", "could not list local refs", error);
+    return "";
+  });
 
   const names: string[] = [];
   const meta = new Map<string, { upstream?: string; track?: string }>();
@@ -88,7 +110,10 @@ export async function listBranches(
   const limit = Math.max(1, options.limit ?? 200);
   const rows: BranchRow[] = [];
   for (const name of names.slice(0, limit)) {
-    const counts = await git(projectPath, ["rev-list", "--left-right", "--count", `${base}...${name}`]).catch(() => "");
+    const counts = await git(projectPath, ["rev-list", "--left-right", "--count", `${base}...${name}`]).catch((error: unknown) => {
+      logError("branches", `could not count commits for ${name}`, error);
+      return "";
+    });
     const [behindRaw, aheadRaw] = counts.trim().split(/\s+/);
     const entry = meta.get(name) ?? {};
     rows.push({
@@ -147,8 +172,7 @@ export async function createBranch(
   if (!(await validBranchName(projectPath, clean))) {
     return { status: "invalid", name: clean, message: "not a branch name" };
   }
-  const exists = await git(projectPath, ["rev-parse", "--verify", "--quiet", `refs/heads/${clean}`]).catch(() => "");
-  if (exists.trim().length > 0) return { status: "exists", name: clean };
+  if (await refExists(projectPath, `refs/heads/${clean}`)) return { status: "exists", name: clean };
 
   const from = (options.from ?? "").trim() || (options.base ?? "").trim() || "HEAD";
   try {
@@ -173,7 +197,14 @@ export async function deleteBranch(
 ): Promise<BranchResult> {
   const clean = name.trim();
   const base = (options.base ?? "").trim();
-  const current = (options.current ?? "").trim() || (await git(projectPath, ["rev-parse", "--abbrev-ref", "HEAD"]).catch(() => "")).trim();
+  const current =
+    (options.current ?? "").trim() ||
+    (
+      await git(projectPath, ["rev-parse", "--abbrev-ref", "HEAD"]).catch((error: unknown) => {
+        logError("branches", "could not read current branch", error);
+        return "";
+      })
+    ).trim();
   if (clean.length === 0) return { status: "invalid", name: clean, message: "empty" };
   if (clean === base || clean === current) return { status: "protected", name: clean };
 
@@ -181,11 +212,18 @@ export async function deleteBranch(
   const owner = owners.get(clean);
   if (owner !== undefined) return { status: "in-use", name: clean, conversationId: owner.conversationId };
 
-  const exists = await git(projectPath, ["rev-parse", "--verify", "--quiet", `refs/heads/${clean}`]).catch(() => "");
-  if (exists.trim().length === 0) return { status: "absent", name: clean };
+  if (!(await refExists(projectPath, `refs/heads/${clean}`))) return { status: "absent", name: clean };
 
   if (base.length > 0) {
-    const ahead = Number((await git(projectPath, ["rev-list", "--count", `${base}..${clean}`]).catch(() => "0")).trim()) || 0;
+    const ahead =
+      Number(
+        (
+          await git(projectPath, ["rev-list", "--count", `${base}..${clean}`]).catch((error: unknown) => {
+            logError("branches", `could not count unmerged commits on ${clean}`, error);
+            return "0";
+          })
+        ).trim(),
+      ) || 0;
     if (ahead > 0) return { status: "unmerged", name: clean, commits: ahead };
   }
   try {

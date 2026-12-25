@@ -1,4 +1,5 @@
 import * as Lark from "@larksuiteoapi/node-sdk";
+import { logError } from "../log.ts";
 
 export type Check = { ok: boolean; level: "ok" | "warn" | "bad"; label: string; hint?: string };
 
@@ -70,7 +71,10 @@ export async function checkFeishu(appId: string, appSecret: string, ownerIds: st
       params: { lang: "zh_cn", page_size: 20 },
     })
     .then((response) => ((response?.data as { items?: Array<Record<string, unknown>> } | undefined)?.items ?? []))
-    .catch(() => []);
+    .catch((error: unknown) => {
+      logError("feishu-check", "could not list app versions", error);
+      return [];
+    });
   const onlineId = app?.["online_version_id"];
   const online = versions.find((version) => version["version_id"] === onlineId);
   if (online === undefined) {

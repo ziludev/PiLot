@@ -1,7 +1,6 @@
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import { bool, obj, str } from "@earendil-works/pi-schema";
-import { getHarness, getSessionContext } from "../runtime-ref.ts";
-import { DONE_EVENT, noteTaskEvent } from "../core/task-events.ts";
+import { DONE_EVENT, recordTaskEvent } from "../core/task-events.ts";
 import { onTurnFinally, onTurnStart } from "./turn-lifecycle.ts";
 import { idNumber } from "../ids.ts";
 
@@ -67,9 +66,7 @@ const reportDone = defineTool({
     const why = args.why.trim().slice(0, 200);
     claimDone(String(api.conversationId), { met: args.met, why, at: Date.now() });
     // The card says the verdict for an hour; the task dialog should keep it.
-    void noteTaskEvent(
-      getHarness(),
-      getSessionContext(),
+    void recordTaskEvent(
       idNumber(api.conversationId),
       idNumber(api.taskId),
       DONE_EVENT,

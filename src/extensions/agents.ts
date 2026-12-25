@@ -26,7 +26,7 @@ import { notify, surfaceForConversation } from "../core/channel.ts";
 import { reportSurface, ChatPolicy, isIsolatedPolicy } from "../core/access.ts";
 import { config } from "../config.ts";
 import { log, logError } from "../log.ts";
-import { ROLES, toolsFor, type RoleName } from "../core/roles.ts";
+import { ROLES, toolsFor, type RoleName } from "./roles.ts";
 import { settle } from "../core/settle.ts";
 import { idNumber, toConversationId, toTaskId } from "../ids.ts";
 

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   createChatInfoCache,
+  createFeishuBridgeState,
   createThreadReadGuard,
   markFeishuNotReady,
   markFeishuReady,
@@ -102,4 +103,57 @@ test("feishu status recovery clears the stale error and resets the connect time"
   assert.equal(status.connectedAt, 300);
   assert.equal(status.lastError, undefined);
   assert.equal(status.lastErrorAt, undefined);
+});
+
+test("bridge state guards active live card removal by cardId", () => {
+  const state = createFeishuBridgeState();
+  const seen: string[] = [];
+  state.setActiveLiveCard(1, {
+    cardId: "card-a",
+    at: 1,
+    setStatus: (t) => seen.push(`a:set:${t}`),
+    clearStatus: () => seen.push("a:clear"),
+  });
+  state.setActiveLiveCard(1, {
+    cardId: "card-b",
+    at: 2,
+    setStatus: (t) => seen.push(`b:set:${t}`),
+    clearStatus: () => seen.push("b:clear"),
+  });
+  state.clearActiveLiveCard(1, "card-a");
+  state.setActiveLiveCardStatus(1, "wait");
+  state.clearActiveLiveCardStatus(1);
+  assert.deepEqual(seen, ["b:set:wait", "b:clear"]);
+
+  state.clearActiveLiveCard(1, "card-b");
+  state.setActiveLiveCardStatus(1, "ignored");
+  assert.deepEqual(seen, ["b:set:wait", "b:clear"]);
+});
+
+test("bridge state evicts oldest pending chat cards and deduplicates unknown-thread logs", () => {
+  const state = createFeishuBridgeState({ pendingChatCardLimit: 2 });
+  state.rememberPendingChatCard("m1", "c1");
+  state.rememberPendingChatCard("m2", "c2");
+  state.rememberPendingChatCard("m3", "c3");
+  assert.equal(state.getPendingChatCard("m1"), undefined);
+  assert.equal(state.getPendingChatCard("m2"), "c2");
+  assert.equal(state.getPendingChatCard("m3"), "c3");
+
+  assert.equal(state.markUnknownThreadLogged("oc_x"), true);
+  assert.equal(state.markUnknownThreadLogged("oc_x"), false);
+  state.setTopicChat("oc_x", true);
+  assert.equal(state.hasTopicChat("oc_x"), true);
+  assert.equal(state.isTopicChat("oc_x"), true);
+  assert.equal(state.markUnknownThreadLogged("oc_x"), true);
+});
+
+test("bridge state runOnce blocks concurrent entries and releases on throw", async () => {
+  const state = createFeishuBridgeState();
+  await assert.rejects(
+    state.runOnce("k", async () => {
+      throw new Error("boom");
+    }),
+  );
+  const res = await state.runOnce("k", async () => 42);
+  assert.equal(res, 42);
 });

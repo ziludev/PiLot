@@ -1,3 +1,5 @@
+import { logError } from "../log.ts";
+
 /**
  * Outbound plumbing the extensions need but cannot own: sending a message to a surface
  * (Feishu chat) and asking a human to approve a tool call. The bridge installs both at
@@ -111,6 +113,24 @@ export function surfaceForConversation(conversationId: number): string | undefin
 /** The conversation a surface last ran in, for callers that hold a chat id and need its ledger. */
 export function conversationForSurface(surfaceId: string): number | undefined {
   return surfaceToLatestConv.get(surfaceId);
+}
+
+type SurfaceResolver = (conversationId: number) => Promise<string | undefined>;
+
+let surfaceResolver: SurfaceResolver | undefined;
+
+export function setSurfaceResolver(next: SurfaceResolver | undefined): void {
+  surfaceResolver = next;
+}
+
+export async function resolveSurface(conversationId: number): Promise<string | undefined> {
+  const cached = convToSurface.get(conversationId);
+  if (cached !== undefined) return cached;
+  if (surfaceResolver === undefined) return undefined;
+  return await surfaceResolver(conversationId).catch((error: unknown) => {
+    logError("channel", "could not resolve surface", error);
+    return undefined;
+  });
 }
 
 /** Seed the in-memory indexes from the durable app.chats mapping at boot. */

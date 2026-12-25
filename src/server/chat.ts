@@ -30,7 +30,7 @@ import { pendingPages } from "../extensions/pages.ts";
 
 import { topicTitle, type ThreadInfo } from "../core/threads.ts";
 
-import { buildEntry, buildSurface, cacheSummary } from "./wire.ts";
+import { buildEntry, buildProject, buildSurface, cacheSummary } from "./wire.ts";
 import { taskTitle } from "../core/task-title.ts";
 import { turnEnded, turnStarted } from "../extensions/turn-lifecycle.ts";
 import { conversationIdOf, entryText, readJson, reply } from "./http-util.ts";
@@ -54,7 +54,7 @@ if (req.method === "GET" && path === "/api/state") {
     runtime.harness.usage(context),
     runtime.projects(),
     runtime.harness.snapshot(ChatsToken, context).catch((error: unknown) => { logError("http", "chat token snapshot lookup failed", error); return undefined; }),
-    surfaceMeta(runtime.harness, context).catch(() => ({})),
+    surfaceMeta(runtime.harness, context).catch((error: unknown) => { logError("http", "could not read surface meta for state", error); return {}; }),
     runtime.threads().catch((error: unknown) => {
       logError("server", "could not read thread index", error);
       return {} as Record<string, ThreadInfo>;
@@ -91,9 +91,9 @@ if (req.method === "GET" && path === "/api/state") {
                 const first = page.items.find((entry) => entry.kind === "pi.user");
                 return first === undefined ? "" : topicTitle(entryText(first.model));
               })
-              .catch(() => "");
+              .catch((error: unknown) => { logError("http", "could not read first user entry for title", error); return ""; });
       const own = meta[surfaceId];
-      const spend = await usageOf(conversationId).catch(() => ({ cost: 0, tokens: 0 }));
+      const spend = await usageOf(conversationId).catch((error: unknown) => { logError("http", "could not read surface usage", error); return { cost: 0, tokens: 0 }; });
       const thread = threads[String(conversationId)];
       return buildSurface({
         surfaceId,
@@ -130,7 +130,7 @@ if (req.method === "GET" && path === "/api/state") {
     // before that fall back to their latest ask: a topic inherits its chat's history, so
     // its first user message would be the parent's question, not this topic's.
     const title = info.title ?? (await latestAsk(conversationId, conversation));
-    const spend = await usageOf(conversationId).catch(() => ({ cost: 0, tokens: 0 }));
+    const spend = await usageOf(conversationId).catch((error: unknown) => { logError("http", "could not read topic fork usage", error); return { cost: 0, tokens: 0 }; });
     const own = meta[info.surfaceId];
     surfaces.push(
       buildSurface({
@@ -153,7 +153,7 @@ if (req.method === "GET" && path === "/api/state") {
 
   return reply(res, 200, {
     feishu: getFeishuStatus(),
-    projects,
+    projects: projects.map(buildProject),
     surfaces,
     tasks: inspection.tasks.map((task) => ({
       id: task.record.id,
@@ -205,8 +205,8 @@ if (req.method === "GET" && path === "/api/conversation") {
   const newestFirst = [...page.items.slice(0, limit)].reverse();
   const conversationId = idNumber(conversation.id);
   const agent = await conversation.agent(context).catch((error: unknown) => { logError("http", "conversation agent lookup failed", error); return undefined; });
-  const waits = await runtime.approvalWaits(conversationId).catch(() => []);
-  const spend = await usageOf(conversationId).catch(() => ({ cost: 0, tokens: 0 }));
+  const waits = await runtime.approvalWaits(conversationId).catch((error: unknown) => { logError("http", "could not read approval waits", error); return []; });
+  const spend = await usageOf(conversationId).catch((error: unknown) => { logError("http", "could not read conversation usage", error); return { cost: 0, tokens: 0 }; });
   const [ledgerDoc, handoffDoc, agentsDoc] = await Promise.all([
     runtime.harness.snapshot(LedgerDoc, context).catch((error: unknown) => {
       logError("server", "could not read ledger snapshot", error);

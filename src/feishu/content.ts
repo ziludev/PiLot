@@ -153,7 +153,10 @@ export function createFeishuContent(deps: FeishuContentDeps) {
               who:
                 stored !== undefined || item?.sender?.sender_type === "app"
                   ? "bot"
-                  : ((await senderName(String(item?.sender?.id ?? "")).catch(() => undefined)) ??
+                  : ((await senderName(String(item?.sender?.id ?? "")).catch((error: unknown) => {
+                      logError("feishu", "could not resolve quoted sender name", error);
+                      return undefined;
+                    })) ??
                     `ou_${String(item?.sender?.id ?? "?").slice(-6)}`),
               text:
                 stored !== undefined

@@ -13,7 +13,7 @@
  * are left to the catalogue until there is a reason to do otherwise.
  */
 import { config } from "../config.ts";
-import { log } from "../log.ts";
+import { log, logError } from "../log.ts";
 
 export type ModelProbeResult = {
   ok: boolean;
@@ -62,7 +62,12 @@ export async function probeModel(
     });
     const ms = clock() - started;
     if (response.ok) return { ok: true, ms };
-    const body = (await response.text().catch(() => "")).trim();
+    const body = (
+      await response.text().catch((error: unknown) => {
+        logError("models", "could not read probe response body", error);
+        return "";
+      })
+    ).trim();
     const detail = body.length > 0 ? body.slice(0, MAX_ERROR) : response.statusText;
     log("models", "probe refused", { provider: input.provider, modelId: input.modelId, status: response.status });
     return { ok: false, ms, error: `${response.status} ${detail}`.trim() };

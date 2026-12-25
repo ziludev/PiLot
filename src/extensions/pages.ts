@@ -5,9 +5,8 @@ import { obj, opt, str } from "@earendil-works/pi-schema";
 import type { Context } from "@earendil-works/chord/context";
 
 import { publicBaseUrl } from "../config.ts";
-import { notify } from "../core/channel.ts";
+import { notify, resolveSurface } from "../core/channel.ts";
 import { log, logError } from "../log.ts";
-import { getRuntime } from "../runtime-ref.ts";
 import { idNumber } from "../ids.ts";
 
 /**
@@ -230,9 +229,7 @@ const askPage = defineTool({
   }),
   replay: "safe",
   execute: async (args, api, context: Context) => {
-    const runtime = getRuntime();
-    if (runtime === undefined) return { output: [{ type: "text" as const, text: "运行时还没就绪，稍后再试" }] };
-    const surface = await runtime.surfaceOf(idNumber(api.conversationId)).catch(() => undefined);
+    const surface = await resolveSurface(idNumber(api.conversationId));
     const request = openPage({
       title: args.title,
       hint: args.hint ?? "填好后派多多接着做；这个值不会进聊天记录。",

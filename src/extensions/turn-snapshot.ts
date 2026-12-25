@@ -144,9 +144,9 @@ async function walk(source: string, target: string, state: { files: number; byte
 
 /** Latest snapshot directory, newest first; `undefined` when none was taken yet. */
 export async function latestSnapshot(root = snapshotRoot()): Promise<string | undefined> {
-  const days = await safeList(root).catch(() => []);
+  const days = await safeList(root);
   for (const day of days.sort().reverse()) {
-    const times = await safeList(join(root, day)).catch(() => []);
+    const times = await safeList(join(root, day));
     const newest = times.sort().reverse()[0];
     if (newest !== undefined) return join(root, day, newest);
   }
@@ -154,7 +154,14 @@ export async function latestSnapshot(root = snapshotRoot()): Promise<string | un
 }
 
 async function safeList(path: string): Promise<string[]> {
-  return (await readdir(path)).filter((name) => !name.startsWith("."));
+  try {
+    return (await readdir(path)).filter((name) => !name.startsWith("."));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      logError("snapshot", `could not list ${path}`, error);
+    }
+    return [];
+  }
 }
 
 /**
@@ -173,12 +180,12 @@ export async function pruneSnapshots(
   perDay = KEEP_PER_DAY,
 ): Promise<void> {
   const cutoff = now.getTime() - days * 24 * 60 * 60 * 1000;
-  for (const name of await safeList(root).catch(() => [])) {
+  for (const name of await safeList(root)) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(name)) continue;
     const at = new Date(`${name}T00:00:00`).getTime();
     if (Number.isNaN(at) || at >= cutoff) {
       // Kept days still get trimmed: newest first is what a restore wants anyway.
-      const times = (await safeList(join(root, name)).catch(() => [])).sort().reverse();
+      const times = (await safeList(join(root, name))).sort().reverse();
       for (const stale of times.slice(Math.max(perDay, 1))) {
         const dir = join(root, name, stale);
         if (inFlightDirs.has(dir)) continue;

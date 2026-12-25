@@ -124,7 +124,10 @@ export async function collectChanges(dir: string): Promise<ChangesSnapshot> {
     }
 
     // numstat gives per-file line counts for the list, the patch gives the body.
-    const numstat = await git(dir, ["diff", "HEAD", "--numstat"]).catch(() => "");
+    const numstat = await git(dir, ["diff", "HEAD", "--numstat"]).catch((error: unknown) => {
+      logError("changes", "could not read diff numstat", error);
+      return "";
+    });
     for (const line of numstat.split("\n")) {
       const [added, removed, path] = line.split("\t");
       if (path === undefined) continue;
@@ -136,7 +139,10 @@ export async function collectChanges(dir: string): Promise<ChangesSnapshot> {
     }
 
     // Untracked files have no diff, so add them to the index-intent for display.
-    let patch = await git(dir, ["diff", "HEAD", "--no-color", "--unified=3"]).catch(() => "");
+    let patch = await git(dir, ["diff", "HEAD", "--no-color", "--unified=3"]).catch((error: unknown) => {
+      logError("changes", "could not read HEAD diff", error);
+      return "";
+    });
     const untracked = files.filter((file) => file.status === "untracked").map((file) => file.path);
     for (const path of untracked.slice(0, 20)) {
       const synthetic = await git(dir, ["diff", "--no-index", "--no-color", "--unified=3", "/dev/null", path]).catch(

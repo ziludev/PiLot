@@ -1,5 +1,5 @@
 import { createBashTool, createEditTool, createReadTool, createWriteTool } from "@earendil-works/pi-durable/tools";
-import { recall } from "../extensions/memory.ts";
+import { recall } from "./memory.ts";
 
 export type RoleName = "planner" | "designer" | "implementer" | "tester" | "reviewer";
 

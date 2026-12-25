@@ -20,6 +20,7 @@ import { type IncomingMessage, type CardAction, getBotOpenId, setBotOpenId, setL
 import { runLeftoverCardRecovery } from "./recovery.ts";
 import {
   createChatInfoCache,
+  createFeishuBridgeState,
   markFeishuDisconnected,
   markFeishuNotReady,
   markFeishuReady,
@@ -212,12 +213,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
       log("feishu", "bot identity", { openId: getBotOpenId() ?? "unknown" });
     })
     .catch((error: unknown) => logError("feishu", "could not read bot identity", error));
-  /** Active live cards keyed by conversationId so approvals can show waiting status on the main card. */
-  const activeLiveCards = new Map<
-    number,
-    { cardId: string; at: number; setStatus(text: string): void; clearStatus(): void }
-  >();
-  const topicChats = new Map<string, boolean>();
+  const bridgeState = createFeishuBridgeState();
   /** Names fetched successfully, with the fetch time; failures are retried on the next message. */
   const chatInfoCache = createChatInfoCache({
     ttlMs: CHAT_INFO_TTL_MS,
@@ -225,8 +221,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
     lookup: chatInfo,
     store: async (chatId, info) => {
       const meta = (await runtime.harness.snapshot(SurfaceMetaDoc, context).catch((error: unknown) => { logError("feishu", "could not snapshot surface meta", error); return undefined; }))?.surfaces[chatId];
-      topicChats.set(chatId, info.topic === true);
-      unknownThreadLogged.delete(chatId);
+      bridgeState.setTopicChat(chatId, info.topic === true);
       await updateSurfaceMeta(runtime.harness, context, chatId, {
         ...(info.topic === undefined ? {} : { topic: info.topic }),
         ...(info.chatType === undefined ? {} : { chatType: info.chatType }),
@@ -241,23 +236,20 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
       }).catch((error: unknown) => logError("feishu", "could not store the chat info", error));
     },
   });
-  const unknownThreadLogged = new Set<string>();
-  const continuing = new Set<string>();
   /** Resolve a chat's topic flag, fetching it on demand when the message path has not seen it yet. */
   const threadForChat = async (chatId: string): Promise<boolean> => {
-    if (chatId.length > 0 && !topicChats.has(chatId)) {
+    if (chatId.length > 0 && !bridgeState.hasTopicChat(chatId)) {
       await rememberChatInfo(chatId).catch((error: unknown) => logError("feishu", "could not fetch chat info", error));
     }
-    if (!topicChats.has(chatId)) {
-      if (chatId.length > 0 && !unknownThreadLogged.has(chatId)) {
-        unknownThreadLogged.add(chatId);
+    if (!bridgeState.hasTopicChat(chatId)) {
+      if (chatId.length > 0 && bridgeState.markUnknownThreadLogged(chatId)) {
         log("feishu", "chat topic is unknown; replying without a thread", { chatId });
       }
       return false;
     }
-    return topicChats.get(chatId) === true;
+    return bridgeState.isTopicChat(chatId);
   };
-  const feishuDelivery = createFeishuDelivery({ activeLiveCards, im, runtime, threadForChat });
+  const feishuDelivery = createFeishuDelivery({ bridgeState, im, runtime, threadForChat });
   const { sendText, sendTextDirect, patchCardContent, patchCard, pingDone, deliverAnswer, settleMark, sendNotice, turnContextLabel, runRoutineTurn, sendHeld, liveCard } = feishuDelivery;
 
 
@@ -352,7 +344,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
       ).catch((error) => logError("feishu", "could not send the approval fallback either", error));
     }
     log("feishu", "approval card sent", { cardId, callId: request.callId.slice(-12), tool: request.tool });
-    activeLiveCards.get(request.conversationId)?.setStatus(`⏸️ 等待 ${config.feishu.ownerName} 确认（${request.tool}）…`);
+    bridgeState.setActiveLiveCardStatus(request.conversationId, `⏸️ 等待 ${config.feishu.ownerName} 确认（${request.tool}）…`);
     // The turn's card should say it stopped to ask, not just lose two minutes with no explanation.
     const askedAt = Date.now();
     const trailKey = String(request.conversationId);
@@ -371,7 +363,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
         surfaceId: request.surfaceId,
         timeoutMs: request.timeoutMs,
         onSettled: (decision) => {
-          activeLiveCards.get(request.conversationId)?.clearStatus();
+          bridgeState.clearActiveLiveCardStatus(request.conversationId);
           const approved = decision.kind === "approved";
           const by = decision.kind === "timeout" || decision.kind === "shutdown" ? decision.kind : decision.by;
           const pick = decision.kind === "approved" ? decision.pick : undefined;
@@ -430,14 +422,6 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
   }
 
   /**
-   * Which chat a card that is still unanswered was about, keyed by the message that carries it.
-   *
-   * A submit button inside a form loses its own `value`, so a click on 「开通这个群」 arrives with
-   * the note text and nothing else — this is what the handler reads the chat back from.
-   */
-  const pendingChatCards = new Map<string, string>();
-
-  /**
    * The message that made us ask the owner for access, kept until the owner answers the card.
    *
    * Nothing else remembers it: a message into an unopened chat is dropped, and the person who
@@ -463,7 +447,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
     sendOwnerCard,
     openGroup,
   });
-  const feishuCardActions = createFeishuCardActions({ BOOT_ID, continuing, deliverAnswer, groupInstructions, handle, im, liveCard, patchCard, pendingAsks, pendingChatCards, pingDone, runtime, stopConversation, threadForChat, topicChats, turnContextLabel });
+  const feishuCardActions = createFeishuCardActions({ BOOT_ID, bridgeState, deliverAnswer, groupInstructions, handle, im, liveCard, patchCard, pendingAsks, pingDone, runtime, stopConversation, threadForChat, turnContextLabel });
   const { renderAnswerBody, handleCardAction } = feishuCardActions;
 
   /**
@@ -498,8 +482,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
       // Only cards that ask about one chat need remembering, and only a form-ish click needs it.
       const chatId = buttons.map((button) => button.value["chatId"]).find((id) => typeof id === "string");
       if (messageId.length > 0 && typeof chatId === "string") {
-        pendingChatCards.set(messageId, chatId);
-        if (pendingChatCards.size > 64) pendingChatCards.delete(pendingChatCards.keys().next().value as string);
+        bridgeState.rememberPendingChatCard(messageId, chatId);
       }
       return messageId.length > 0 ? messageId : undefined;
     } catch (error) {
@@ -518,7 +501,10 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
     const chatId = data.chat_id ?? "";
     // A p2p chat has no one to authorize; only groups are gated.
     if (!chatId.startsWith("oc_")) return;
-    const access = await chatAccess(runtime.harness, context).catch(() => ({}) as Record<string, ChatLevel>);
+    const access = await chatAccess(runtime.harness, context).catch((error: unknown) => {
+      logError("feishu", "could not read chat access on bot added", error);
+      return {} as Record<string, ChatLevel>;
+    });
     if (levelOf(chatId, access, config.feishu.allowedChatIds) !== "closed") {
       log("feishu", "added to a chat that is already open", { chatId });
       return;
@@ -677,7 +663,10 @@ async function chatInfo(
       log("feishu", "gateway still busy; restarting anyway", { pending: drain.pending, waitedMs: drain.waitedMs });
     }
     const dir = join(homedir(), "Library", "LaunchAgents");
-    const plist = (await readdir(dir).catch(() => [] as string[])).find((name) => name.endsWith("feishu-gw.plist"));
+    const plist = (await readdir(dir).catch((error: unknown) => {
+      logError("feishu", "could not read LaunchAgents directory", error);
+      return [] as string[];
+    })).find((name) => name.endsWith("feishu-gw.plist"));
     if (plist === undefined) return "no launchd job found";
     const label = plist.replace(/\.plist$/, "");
     return await new Promise<string>((resolve) => {

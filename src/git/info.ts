@@ -30,7 +30,12 @@ type RemoteInfo = {
 
 /** Current branch of a checkout, for defaulting a conversation's base. */
 export async function gitBranchOf(path: string): Promise<string> {
-  return (await git(path, ["rev-parse", "--abbrev-ref", "HEAD"]).catch(() => "")).trim();
+  return (
+    await git(path, ["rev-parse", "--abbrev-ref", "HEAD"]).catch((error: unknown) => {
+      logError("git", "could not read branch name", error);
+      return "";
+    })
+  ).trim();
 }
 
 /** The branch the project's main checkout is on: the base for a chat's work. */
@@ -56,7 +61,10 @@ export async function commitLog(
     "--shortstat",
     "--format=%x01%H%x02%h%x02%aI%x02%s",
     `${base}..HEAD`,
-  ]).catch(() => "");
+  ]).catch((error: unknown) => {
+    logError("git", "could not read commit log", error);
+    return "";
+  });
   if (raw.trim().length === 0) return [];
 
   const commits: CommitInfo[] = [];
@@ -83,7 +91,10 @@ export async function commitLog(
 
 /** One commit's patch, for the inline diff view. */
 export async function commitDiff(worktreePath: string, hash: string): Promise<string> {
-  return git(worktreePath, ["show", "--no-color", "--format=", "--unified=3", hash]).catch(() => "");
+  return git(worktreePath, ["show", "--no-color", "--format=", "--unified=3", hash]).catch((error: unknown) => {
+    logError("git", `could not read diff for ${hash}`, error);
+    return "";
+  });
 }
 
 export async function branches(projectPath: string): Promise<BranchInfo[]> {
@@ -91,7 +102,10 @@ export async function branches(projectPath: string): Promise<BranchInfo[]> {
     "for-each-ref",
     "--format=%(refname:short)\t%(HEAD)\t%(upstream:short)\t%(upstream:track)",
     "refs/heads",
-  ]).catch(() => "");
+  ]).catch((error: unknown) => {
+    logError("git", "could not list branches", error);
+    return "";
+  });
   return raw
     .split("\n")
     .filter((line) => line.trim().length > 0)
@@ -107,7 +121,12 @@ export async function branches(projectPath: string): Promise<BranchInfo[]> {
 }
 
 export async function remoteInfo(projectPath: string): Promise<RemoteInfo> {
-  const url = await git(projectPath, ["remote", "get-url", "origin"]).then((out) => out.trim()).catch(() => "");
+  let url = "";
+  try {
+    url = (await git(projectPath, ["remote", "get-url", "origin"])).trim();
+  } catch {
+    return { kind: "none" };
+  }
   if (url.length === 0) return { kind: "none" };
   const web = url
     .replace(/^git@([^:]+):/, "https://$1/")

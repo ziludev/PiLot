@@ -77,6 +77,79 @@ export function createChatInfoCache<T>(options: {
   return { remember, knownCount: () => known.size };
 }
 
+/** Live card controls registered while a turn streams, keyed by conversationId. */
+export type LiveCardEntry = {
+  cardId: string;
+  at: number;
+  setStatus(text: string): void;
+  clearStatus(): void;
+};
+
+/**
+ * Shared mutable containers for one Feishu bridge instance.
+ *
+ * Centralising these here keeps invariants (id-checked live-card removal, FIFO eviction for
+ * pending chat cards, guaranteed lock release on `runOnce`, and once-per-chat unknown-thread logs)
+ * in one testable module instead of scattering raw Maps and Sets through `Feishu*Deps`.
+ */
+export function createFeishuBridgeState(options: { pendingChatCardLimit?: number } = {}) {
+  const pendingChatCardLimit = options.pendingChatCardLimit ?? 64;
+  const activeLiveCards = new Map<number, LiveCardEntry>();
+  const topicChats = new Map<string, boolean>();
+  const unknownThreadLogged = new Set<string>();
+  const continuing = new Set<string>();
+  const pendingChatCards = new Map<string, string>();
+
+  return {
+    setActiveLiveCard(conversationId: number, entry: LiveCardEntry): void {
+      activeLiveCards.set(conversationId, entry);
+    },
+    clearActiveLiveCard(conversationId: number, cardId: string): void {
+      if (activeLiveCards.get(conversationId)?.cardId === cardId) activeLiveCards.delete(conversationId);
+    },
+    setActiveLiveCardStatus(conversationId: number, text: string): void {
+      activeLiveCards.get(conversationId)?.setStatus(text);
+    },
+    clearActiveLiveCardStatus(conversationId: number): void {
+      activeLiveCards.get(conversationId)?.clearStatus();
+    },
+    hasTopicChat(chatId: string): boolean {
+      return topicChats.has(chatId);
+    },
+    isTopicChat(chatId: string): boolean {
+      return topicChats.get(chatId) === true;
+    },
+    setTopicChat(chatId: string, topic: boolean): void {
+      topicChats.set(chatId, topic);
+      unknownThreadLogged.delete(chatId);
+    },
+    /** Returns true the first time a chat is logged as having an unknown topic flag (until known). */
+    markUnknownThreadLogged(chatId: string): boolean {
+      if (unknownThreadLogged.has(chatId)) return false;
+      unknownThreadLogged.add(chatId);
+      return true;
+    },
+    runOnce<T>(key: string, run: () => Promise<T>): Promise<T | undefined> {
+      return withKeyedOnce(continuing, key, run);
+    },
+    rememberPendingChatCard(messageId: string, chatId: string): void {
+      if (messageId.length === 0 || chatId.length === 0) return;
+      pendingChatCards.delete(messageId);
+      pendingChatCards.set(messageId, chatId);
+      while (pendingChatCards.size > pendingChatCardLimit) {
+        const oldest = pendingChatCards.keys().next().value;
+        if (oldest === undefined) break;
+        pendingChatCards.delete(oldest);
+      }
+    },
+    getPendingChatCard(messageId: string): string | undefined {
+      return pendingChatCards.get(messageId);
+    },
+  };
+}
+
+export type FeishuBridgeState = ReturnType<typeof createFeishuBridgeState>;
+
 /** Run `run` once per key at a time; the key is released even when the run rejects. */
 export function withKeyedOnce<T>(
   active: Set<string>,

@@ -1,6 +1,6 @@
 import type { Harness } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
-import { ChatMemory, GlobalMemory, isNoteExpired, MemoryTombstones, WorkMemory, type Note } from "../extensions/memory.ts";
+import { ChatMemory, GlobalMemory, isNoteExpired, MemoryTombstones, WorkMemory, type Note } from "../core/memory-docs.ts";
 import { ChatPolicy, isIsolatedPolicy } from "../core/access.ts";
 import { log, logError } from "../log.ts";
 import { isDuplicate } from "../core/similar.ts";

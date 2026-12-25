@@ -25,6 +25,11 @@ const LEAVES = [
   "core/card-text.ts",
   "core/claims.ts",
   "core/alerts.ts",
+  "core/contract-hash.ts",
+  "core/identity.ts",
+  "core/memory-docs.ts",
+  "core/project-docs.ts",
+  "core/turn-lifecycle.ts",
   "extensions/ledger.ts",
   "core/anticheat.ts",
 ];
@@ -103,7 +108,7 @@ test("no source file reaches outside src", () => {
  * File-size ratchet: new or normal files stay at or under MAX_FILE_LINES. Files listed in
  * LINE_CEILINGS carry an explicit ceiling that can only shrink until they drop below the cap.
  */
-const MAX_FILE_LINES = 850;
+const MAX_FILE_LINES = 800;
 const LINE_CEILINGS: Record<string, number> = {};
 
 /**
@@ -111,14 +116,10 @@ const LINE_CEILINGS: Record<string, number> = {};
  * modules may import it. Adding a module here is a deliberate design decision, not an accident.
  */
 const RUNTIME_REF_IMPORTERS = [
-  "extensions/approval.ts",
   "extensions/check-guard.ts",
-  "extensions/done.ts",
   "harness.ts",
   "extensions/history.ts",
-  "extensions/pages.ts",
   "extensions/project-tools.ts",
-  "extensions/retry-notice.ts",
   "extensions/routines.ts",
   "extensions/subagents.ts",
   "extensions/workflow.ts",
@@ -185,5 +186,84 @@ test("unsafe type casts stay within the ratchet", () => {
   assert.ok(
     total <= MAX_UNSAFE_CASTS,
     `src/ 中 as unknown as / as never 强转数 (${total}) 超过上限 ${MAX_UNSAFE_CASTS}，品牌 ID 请用 src/ids.ts`,
+  );
+});
+
+/** Non-type relative imports written relative to `file`, normalised to `src/`-relative paths. */
+function runtimeRelativeImports(file: string): string[] {
+  const text = readFileSync(join(SRC, file), "utf8");
+  const found = new Set<string>();
+  for (const match of text.matchAll(/^\s*(?:import|export)\s+([\s\S]*?)\s+from\s+"((?:\.\.?\/)[^"]+)"/gm)) {
+    const clause = (match[1] ?? "").trim();
+    if (clause.startsWith("type ")) continue;
+    const specifier = match[2] ?? "";
+    found.add(posix.normalize(posix.join(posix.dirname(file), specifier)));
+  }
+  return [...found].sort();
+}
+
+test("no runtime import cycles in src/", () => {
+  const adj = new Map<string, string[]>();
+  for (const file of FILES) adj.set(file, runtimeRelativeImports(file));
+  const visited = new Set<string>();
+  const active = new Set<string>();
+  const stack: string[] = [];
+  const cycles: string[] = [];
+
+  const visit = (node: string): void => {
+    visited.add(node);
+    active.add(node);
+    stack.push(node);
+    for (const next of adj.get(node) ?? []) {
+      if (active.has(next)) {
+        cycles.push([...stack.slice(stack.indexOf(next)), next].join(" -> "));
+      } else if (!visited.has(next) && adj.has(next)) {
+        visit(next);
+      }
+    }
+    stack.pop();
+    active.delete(node);
+  };
+
+  for (const file of FILES) {
+    if (!visited.has(file)) visit(file);
+  }
+  assert.deepEqual(cycles, [], `src/ 存在运行时循环依赖：${cycles.join(" | ")}`);
+});
+
+/**
+ * Strict layered DAG gate: zero cross-layer inversions allowed.
+ */
+const FORBIDDEN_LAYER_EDGES = new Set([
+  "core->extensions",
+  "core->feishu",
+  "core->runtime",
+  "core->server",
+  "extensions->feishu",
+  "extensions->server",
+  "runtime->extensions",
+  "runtime->feishu",
+  "runtime->server",
+]);
+
+function layerOf(relPath: string): string {
+  const slash = relPath.indexOf("/");
+  return slash === -1 ? "" : relPath.slice(0, slash);
+}
+
+test("layer import directions stay strictly acyclic and downward", () => {
+  const forbidden: string[] = [];
+  for (const file of FILES) {
+    const fromLayer = layerOf(file);
+    for (const target of new Set(relativeImports(file))) {
+      const toLayer = layerOf(target);
+      const edge = `${fromLayer}->${toLayer}`;
+      if (FORBIDDEN_LAYER_EDGES.has(edge)) forbidden.push(`${file} -> ${target}`);
+    }
+  }
+  assert.deepEqual(
+    forbidden.sort(),
+    [],
+    `禁止的跨层反向依赖（必须为 0）：${forbidden.sort().join(" | ")}`,
   );
 });

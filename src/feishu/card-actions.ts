@@ -15,8 +15,9 @@ import { continueButton, formMemo, card, shouldPingDone, renderDetails } from ".
 import { verdictHeader } from "./card-status.ts";
 import { type CardAction, settledModelCard, getBotOpenId, isOwnerOperator } from "./parsing.ts";
 import { enqueueTurn } from "./turn-queue.ts";
-import { CLARIFY_INPUT, forgetPendingClarify, settledClarifyCard, takeClarifyCard } from "../extensions/clarify.ts";
-import { withKeyedOnce } from "./state.ts";
+import { forgetPendingClarify, takeClarifyCard } from "../extensions/clarify.ts";
+import { CLARIFY_INPUT, settledClarifyCard } from "./clarify-card.ts";
+import type { FeishuBridgeState } from "./state.ts";
 import type { FeishuDelivery } from "./delivery.ts";
 import type { PendingAsks } from "../core/pending-ask.ts";
 import type { IncomingMessage } from "./parsing.ts";
@@ -26,7 +27,7 @@ import { idNumber, toConversationId } from "../ids.ts";
 
 export interface FeishuCardActionsDeps {
   BOOT_ID: string;
-  continuing: Set<string>;
+  bridgeState: FeishuBridgeState;
   deliverAnswer: FeishuDelivery["deliverAnswer"];
   groupInstructions: (topic?: string, viewer?: "owner" | "member") => string;
   handle: (event: IncomingMessage, options?: { replay?: boolean }) => Promise<void>;
@@ -34,7 +35,6 @@ export interface FeishuCardActionsDeps {
   liveCard: FeishuDelivery["liveCard"];
   patchCard: FeishuDelivery["patchCard"];
   pendingAsks: PendingAsks<IncomingMessage>;
-  pendingChatCards: Map<string, string>;
   pingDone: FeishuDelivery["pingDone"];
   runtime: Runtime;
   stopConversation: (
@@ -43,7 +43,6 @@ export interface FeishuCardActionsDeps {
     options?: { all?: boolean },
   ) => Promise<{ cancelled: number; aborted: boolean }>;
   threadForChat?: (chatId: string) => Promise<boolean>;
-  topicChats: Map<string, boolean>;
   turnContextLabel: FeishuDelivery["turnContextLabel"];
 }
 
@@ -51,7 +50,7 @@ export type FeishuCardActions = ReturnType<typeof createFeishuCardActions>;
 
 export function createFeishuCardActions({
   BOOT_ID,
-  continuing,
+  bridgeState,
   deliverAnswer,
   groupInstructions,
   handle,
@@ -59,12 +58,10 @@ export function createFeishuCardActions({
   liveCard,
   patchCard,
   pendingAsks,
-  pendingChatCards,
   pingDone,
   runtime,
   stopConversation,
   threadForChat,
-  topicChats,
   turnContextLabel,
 }: FeishuCardActionsDeps) {
   async function renderAnswerBody(
@@ -72,13 +69,16 @@ export function createFeishuCardActions({
     answerId: Parameters<AgentRuntime["answerBlocks"]>[1],
     fromId?: Parameters<AgentRuntime["answerBlocks"]>[2],
   ): Promise<string> {
-    const blocks = await runtime.answerBlocks(conversation, answerId, fromId).catch(() => [] as AnswerBlock[]);
+    const blocks = await runtime.answerBlocks(conversation, answerId, fromId).catch((error: unknown) => {
+      logError("feishu", "could not read answer blocks", error);
+      return [] as AnswerBlock[];
+    });
     if (blocks.length > 0) return composeAnswer(blocks);
     return (await runtime.answerText(conversation, answerId, fromId)) || "（模型没有返回文本）";
   }
 
   async function continueFromCard(chatId: string, cardId: string, messageId: string): Promise<void> {
-    await withKeyedOnce(continuing, cardId, () => runContinueFromCard(chatId, cardId, messageId));
+    await bridgeState.runOnce(cardId, () => runContinueFromCard(chatId, cardId, messageId));
   }
 
   async function runContinueFromCard(chatId: string, cardId: string, messageId: string): Promise<void> {
@@ -95,7 +95,7 @@ export function createFeishuCardActions({
       const conversation = indexed ?? (await runtime.conversationFor(chatId));
       const threads = await runtime.threads().catch(() => ({} as Record<string, { key?: string }>));
       const inThread =
-        (threadForChat === undefined ? topicChats.get(chatId) === true : await threadForChat(chatId)) ||
+        (threadForChat === undefined ? bridgeState.isTopicChat(chatId) : await threadForChat(chatId)) ||
         threads[String(conversation.id)] !== undefined;
       await markCardPending(runtime.harness, context, requestId, {
         cardId,
@@ -115,13 +115,17 @@ export function createFeishuCardActions({
         ownsPending = false;
         return;
       }
-      const access = await chatAccess(runtime.harness, context).catch(() => ({}) as Record<string, ChatLevel>);
+      const access = await chatAccess(runtime.harness, context).catch((error: unknown) => {
+        logError("feishu", "could not read chat access on card action", error);
+        return {} as Record<string, ChatLevel>;
+      });
       if (levelOf(chatId, access, config.feishu.allowedChatIds) === "group") {
         // A card continue is owner-only, so restore the owner turn state before resuming; otherwise
         // a previous member turn would leave the conversation on member instructions.
-        const topic = await chatTopicOf(runtime.harness, context, idNumber(conversation.id)).catch(
-          () => undefined,
-        );
+        const topic = await chatTopicOf(runtime.harness, context, idNumber(conversation.id)).catch((error: unknown) => {
+          logError("feishu", "could not read chat topic on card continue", error);
+          return undefined;
+        });
         await setIsolatedPolicy(runtime.harness, context, idNumber(conversation.id)).catch((error: unknown) => logError("feishu", "could not set isolated policy on card continue", error));
         await conversation
           .configure({ compaction: { reserveTokens: 8_192 } }, context)
@@ -316,7 +320,7 @@ export function createFeishuCardActions({
       const typed = typeof value["chatId"] === "string" ? value["chatId"] : "";
       // The note box swallowed the button's own value, so the chat comes from what was recorded
       // when the card went out — the card is about exactly one chat.
-      const chatId = typed.length > 0 ? typed : (pendingChatCards.get(cardMessageId) ?? "");
+      const chatId = typed.length > 0 ? typed : (bridgeState.getPendingChatCard(cardMessageId) ?? "");
       if (chatId.length === 0) return { toast: { type: "error", content: "缺少会话 id" } };
       // One button, one level: the chat becomes a group — everyone in it gets the same tools as
       // the owner — and isolation keeps the owner's memory out of it.
@@ -382,7 +386,10 @@ export function createFeishuCardActions({
       }
       // Permission follows the card's own conversation: a p2p chat stays owner-only, while an
       // opened group lets whoever pressed the button answer, using the same member rules as chat.
-      const access = await chatAccess(runtime.harness, context).catch(() => ({}) as Record<string, ChatLevel>);
+      const access = await chatAccess(runtime.harness, context).catch((error: unknown) => {
+        logError("feishu", "could not read chat access on card action", error);
+        return {} as Record<string, ChatLevel>;
+      });
       const level = levelOf(chatId, access, config.feishu.allowedChatIds);
       if (level === "closed") return { toast: { type: "warning", content: "这个会话还没开通" } };
       if (level === "owner" && !isOwnerOperator(operator)) {
@@ -401,7 +408,7 @@ export function createFeishuCardActions({
           : "p2p";
       const frozen = settledClarifyCard(question, options, choice);
       forgetPendingClarify(chatId);
-      const accepted = await withKeyedOnce(continuing, `clarify:${cardId}`, async () => {
+      const accepted = await bridgeState.runOnce(`clarify:${cardId}`, async () => {
         log("feishu", "clarify choice pressed", { chatId, cardId, choice });
         const botId = getBotOpenId();
         const event: IncomingMessage = {
@@ -443,7 +450,10 @@ export function createFeishuCardActions({
       if (chatId.length === 0 || cardId.length === 0 || operator.length === 0) {
         return { toast: { type: "error", content: "缺少会话信息" } };
       }
-      const access = await chatAccess(runtime.harness, context).catch(() => ({}) as Record<string, ChatLevel>);
+      const access = await chatAccess(runtime.harness, context).catch((error: unknown) => {
+        logError("feishu", "could not read chat access on card action", error);
+        return {} as Record<string, ChatLevel>;
+      });
       const level = levelOf(chatId, access, config.feishu.allowedChatIds);
       if (level === "closed") return { toast: { type: "warning", content: "这个会话还没开通" } };
       if (level === "owner" && !isOwnerOperator(operator)) {
@@ -451,7 +461,7 @@ export function createFeishuCardActions({
       }
       const chatType = cardContext?.chatType ?? (level === "group" ? "group" : "p2p");
       const frozen = settledClarifyCard(cardContext?.question ?? "", cardContext?.options ?? [], typed);
-      const accepted = await withKeyedOnce(continuing, `clarify:${cardId}`, async () => {
+      const accepted = await bridgeState.runOnce(`clarify:${cardId}`, async () => {
         log("feishu", "clarify free reply sent", { chatId, cardId, chars: typed.length });
         const botId = getBotOpenId();
         const parentId = cardContext?.messageId ?? cardId;

@@ -1,6 +1,16 @@
 import { defineDoc, type Harness, type Tx } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
-import type { ChatLevel } from "./access.ts";
+
+/**
+ * One state decides who may use a Feishu chat and at what level.
+ *
+ * - `closed` — nobody; a chat the bot was added to, or a person it has never met.
+ * - `owner`  — only the owner. A chat listed in `.env`, and the owner's own DM.
+ * - `group`  — everyone in it, with the same tool surface as the owner and the group's own memory.
+ *
+ * Defined alongside `AuditDoc` so access and audit stay acyclic.
+ */
+export type ChatLevel = "closed" | "owner" | "group";
 
 /**
  * Why a permission decision was made, kept where it can be read back instead of only grepped.

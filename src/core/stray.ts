@@ -3,7 +3,7 @@ import { readdir, realpath } from "node:fs/promises";
 import { basename, join, sep } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { log } from "../log.ts";
+import { log, logError } from "../log.ts";
 
 const run = promisify(execFile);
 
@@ -37,31 +37,55 @@ export async function listStrays(
 ): Promise<StrayRow[]> {
   const root = join(projectPath, ".worktrees");
   if (!existsSync(root)) return [];
-  const names = await readdir(root).catch(() => [] as string[]);
+  let names: string[];
+  try {
+    names = await readdir(root);
+  } catch (error) {
+    logError("worktree", "could not read .worktrees directory", error);
+    return [];
+  }
   const rows: StrayRow[] = [];
   for (const name of names.sort()) {
     const match = /^conv-(\d+)$/.exec(name);
     const dir = join(root, name);
     if (!existsSync(join(dir, ".git"))) continue;
-    const branch = (await git(dir, ["rev-parse", "--abbrev-ref", "HEAD"]).catch(() => "")).trim();
+    let branch = "";
+    try {
+      branch = (await git(dir, ["rev-parse", "--abbrev-ref", "HEAD"])).trim();
+    } catch (error) {
+      logError("worktree", "could not read worktree branch", error);
+      continue;
+    }
     if (branch.length === 0 || branch === "HEAD") continue;
-    const counts = (await git(dir, ["rev-list", "--left-right", "--count", `${base}...${branch}`]).catch(() => ""))
-      .trim()
-      .split(/\s+/);
+    let revListOk = true;
+    let countsText = "";
+    try {
+      countsText = (await git(dir, ["rev-list", "--left-right", "--count", `${base}...${branch}`])).trim();
+    } catch (error) {
+      revListOk = false;
+      logError("worktree", "could not compare worktree branch against base", error);
+    }
+    const counts = countsText.split(/\s+/);
     const behind = Number(counts[0] ?? 0) || 0;
     const ahead = Number(counts[1] ?? 0) || 0;
-    const status = (await git(dir, ["status", "--porcelain"]).catch(() => "")).trim();
-    // A branch missing from the base (fresh repo, or base renamed) counts as ahead:
-    // the work is not on the base either way, and pretending otherwise would let a
-    // later cleanup delete it.
-    const merged = ahead === 0 && status.length === 0;
+    let statusOk = true;
+    let status = "";
+    try {
+      status = (await git(dir, ["status", "--porcelain"])).trim();
+    } catch (error) {
+      statusOk = false;
+      logError("worktree", "could not read worktree status", error);
+    }
+    // A branch missing from the base (fresh repo, or base renamed) counts as unmerged:
+    // pretending otherwise would let a later cleanup delete work we never verified.
+    const merged = revListOk && statusOk && ahead === 0 && status.length === 0;
     rows.push({
       dir,
       conversationId: match !== null ? Number(match[1]) : undefined,
       branch,
       ahead,
       behind,
-      dirty: status.length > 0,
+      dirty: !statusOk || status.length > 0,
       merged,
       occupied: match !== null && known.has(Number(match[1])),
     });
@@ -80,14 +104,30 @@ export type AdoptCheck = AdoptTarget | { error: string };
  */
 export async function adoptTarget(projectPath: string, dir: string): Promise<AdoptCheck> {
   if (typeof dir !== "string" || dir.trim().length === 0) return { error: "dir required" };
-  const root = await realpath(join(projectPath, ".worktrees")).catch(() => "");
-  if (root.length === 0) return { error: "this project has no .worktrees" };
-  const real = await realpath(dir).catch(() => "");
-  if (real.length === 0) return { error: "that directory is gone" };
+  let root: string;
+  try {
+    root = await realpath(join(projectPath, ".worktrees"));
+  } catch (error) {
+    logError("worktree", "could not resolve .worktrees directory", error);
+    return { error: "this project has no .worktrees" };
+  }
+  let real: string;
+  try {
+    real = await realpath(dir);
+  } catch (error) {
+    logError("worktree", "could not resolve adopt target directory", error);
+    return { error: "that directory is gone" };
+  }
   if (!real.startsWith(root + sep) || real === root) return { error: "not a worktree of this project" };
   if (basename(real) === "") return { error: "not a worktree of this project" };
   if (!existsSync(join(real, ".git"))) return { error: "that directory is not a checkout" };
-  const branch = (await git(real, ["rev-parse", "--abbrev-ref", "HEAD"]).catch(() => "")).trim();
+  let branch = "";
+  try {
+    branch = (await git(real, ["rev-parse", "--abbrev-ref", "HEAD"])).trim();
+  } catch (error) {
+    logError("worktree", "could not read adopt target branch", error);
+    return { error: "that checkout is on a detached head" };
+  }
   if (branch.length === 0 || branch === "HEAD") return { error: "that checkout is on a detached head" };
   log("worktree", "adopt target checked", { dir: real, branch });
   return { dir: real, branch };

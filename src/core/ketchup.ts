@@ -2,6 +2,7 @@ import type { Harness } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
 import { listApprovals } from "./approvals.ts";
 import { recent, type AuditEvent } from "./audit.ts";
+import { logError } from "../log.ts";
 
 /**
  * `/ketchup`: what happened since the owner last looked, and everything waiting on them.
@@ -91,7 +92,10 @@ export async function collectKetchup(
   const now = options.now ?? Date.now();
   const hours = options.hours ?? 12;
 
-  const inspection = await harness.inspect(context).catch(() => ({ tasks: [] as never[] }));
+  const inspection = await harness.inspect(context).catch((error: unknown) => {
+    logError("ketchup", "could not inspect harness tasks", error);
+    return { tasks: [] as never[] };
+  });
   const tasks: KetchupTask[] = inspection.tasks.flatMap((task) => {
     const state = task.state as unknown as { kind?: string; status?: string; until?: number };
     const input = task.record.input as { text?: string; spec?: string } | undefined;

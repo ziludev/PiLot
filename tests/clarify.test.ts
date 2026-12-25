@@ -3,21 +3,19 @@ import { test } from "node:test";
 import {
   CLARIFY_CARD_MAX,
   CLARIFY_CARD_TTL_MS,
-  CLARIFY_INPUT,
   MAX_OPTION_CHARS,
   MAX_OPTIONS,
   MAX_QUESTION_CHARS,
   claimClarify,
-  clarifyButtons,
   clarifyExtension,
   getPendingClarify,
   normalizeClarify,
   rememberClarifyCard,
-  settledClarifyCard,
   takeClarify,
   takeClarifyCard,
   takePendingClarify,
 } from "../src/extensions/clarify.ts";
+import { CLARIFY_INPUT, clarifyButtons, settledClarifyCard } from "../src/feishu/clarify-card.ts";
 import { turnEnded, turnStarted } from "../src/extensions/turn-lifecycle.ts";
 import { card } from "../src/feishu/card-builder.ts";
 

@@ -11,9 +11,8 @@ import {
   namedWait,
   waitingLine,
 } from "../core/availability.ts";
-import { notify } from "../core/channel.ts";
+import { notify, resolveSurface } from "../core/channel.ts";
 import { log } from "../log.ts";
-import { getRuntime } from "../runtime-ref.ts";
 
 /**
  * The two things a retry owes the chat.
@@ -130,9 +129,7 @@ const outageSection = section("outage", (input) => {
 });
 
 async function say(conversationId: number, text: string): Promise<void> {
-  const runtime = getRuntime();
-  if (runtime === undefined) return;
-  const surface = await runtime.surfaceOf(conversationId).catch(() => undefined);
+  const surface = await resolveSurface(conversationId);
   if (surface === undefined) return;
   await notify(surface, text).catch((error: unknown) => {
     log("retry-notice", "could not say it", { error: String(error) });

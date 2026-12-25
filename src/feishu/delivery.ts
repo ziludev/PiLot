@@ -34,9 +34,10 @@ import { idNumber } from "../ids.ts";
 import { attachFullViewMeta } from "../extensions/views.ts";
 import { createNoticeSupport } from "./delivery-notice.ts";
 import { createLiveCard } from "./delivery-live.ts";
+import type { FeishuBridgeState } from "./state.ts";
 
 export interface FeishuDeliveryDeps {
-  activeLiveCards: Map<number, { cardId: string; at: number; setStatus(text: string): void; clearStatus(): void }>;
+  bridgeState: FeishuBridgeState;
   im: FeishuIm;
   runtime: AgentRuntime;
   threadForChat: (chatId: string) => Promise<boolean>;
@@ -44,7 +45,7 @@ export interface FeishuDeliveryDeps {
 
 export type FeishuDelivery = ReturnType<typeof createFeishuDelivery>;
 
-export function createFeishuDelivery({ activeLiveCards, im, runtime, threadForChat }: FeishuDeliveryDeps) {
+export function createFeishuDelivery({ bridgeState, im, runtime, threadForChat }: FeishuDeliveryDeps) {
   async function sendText(chatId: string, text: string): Promise<void> {
     await im.message.create({
       params: { receive_id_type: "chat_id" },
@@ -520,9 +521,15 @@ header?: CardHeader,
         const answer = await runtime.answerText(conversation, settled.answer, settled.entry);
         const blocks = await runtime
           .answerBlocks(conversation, settled.answer, settled.entry)
-          .catch(() => [] as AnswerBlock[]);
+          .catch((error: unknown) => {
+            logError("feishu", "could not read routine answer blocks", error);
+            return [] as AnswerBlock[];
+          });
         const text = blocks.length > 0 ? composeAnswer(blocks) : answer || "（模型没有返回文本）";
-        const touched = treeMark === undefined ? [] : await touchedSince(workDir, treeMark).catch(() => []);
+        const touched = treeMark === undefined ? [] : await touchedSince(workDir, treeMark).catch((error: unknown) => {
+          logError("feishu", "could not read touched files after routine", error);
+          return [];
+        });
         // One line under the card, and only when there is something to say: what changed on disk.
         // The tool count and the clock said nothing the reader could act on.
         const meta = touchedLine(touched);
@@ -640,7 +647,7 @@ header?: CardHeader,
     startedAt: number,
     subtitle?: string,
   ) {
-    return createLiveCard(runtime, activeLiveCards, patchCard, conversation, cardId, prompt, startedAt, subtitle);
+    return createLiveCard(runtime, bridgeState, patchCard, conversation, cardId, prompt, startedAt, subtitle);
   }
 
   return { sendText, sendTextDirect, sendMarkdown, replyOrSend, patchCardContent, patchCard, pingDone, deliverAnswer, replyCard, replyText, markWorking, settleMark, downloadResource, downloadImage, noticeIsRich, sendNotice, noticeMode, sendNoticeNow, turnContextLabel, turnModelInfo, runRoutineTurn, withUuid, sendHeld, liveCard };

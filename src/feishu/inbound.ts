@@ -13,7 +13,8 @@ import {
 import { record } from "../core/audit.ts";
 import { attachReaction, attachSubmission, claimForDelivery, clearCardPending, markCardDelivered, markCardPending } from "../core/cards.ts";
 import { markTree } from "../git/changes.ts";
-import { settledClarifyCard, takeClarify, takePendingClarify } from "../extensions/clarify.ts";
+import { takeClarify, takePendingClarify } from "../extensions/clarify.ts";
+import { settledClarifyCard } from "./clarify-card.ts";
 import { config } from "../config.ts";
 import { takeDecisions } from "../core/decisions.ts";
 import { takeDone } from "../extensions/done.ts";
@@ -214,7 +215,10 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
     const senderId = event.sender?.sender_id?.open_id ?? "";
     // The bridge refuses to start without an owner, so an empty list here means nobody is one.
     const isOwner = owner.length > 0 && owner.includes(senderId);
-    const access = await chatAccess(runtime.harness, context).catch(() => ({}) as Record<string, ChatLevel>);
+    const access = await chatAccess(runtime.harness, context).catch((error: unknown) => {
+      logError("feishu", "could not read chat access on inbound message", error);
+      return {} as Record<string, ChatLevel>;
+    });
     const level = levelOf(message.chat_id, access, config.feishu.allowedChatIds);
     // A group's own name belongs in the rail; the event never carries it, so ask once.
     if (level !== "closed" && message.chat_id.startsWith("oc_")) {
@@ -251,7 +255,10 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
         `**有人在你专属的会话里 @ 我**\n- 会话：\`${message.chat_id}\`\n- 发送者：${who}\n- 内容：${text.replace(/[\n`]/g, " ").slice(0, 200) || "（非文字消息）"}\n\n现在这个会话只对你开放，所以我没有回答他。`,
         "对方没有收到回复",
         [{ label: "开放给所有人", value: { kind: "open-chat", chatId: message.chat_id }, type: "primary" }, ignoreButton],
-      ).catch(() => false);
+      ).catch((error: unknown) => {
+        logError("feishu", "could not send owner-only access card", error);
+        return false;
+      });
       if (asked) pendingAsks.remember(message.chat_id, event, text);
     }
 
@@ -279,7 +286,10 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
         "你这条消息我没有处理",
         [{ label: "开通本群", value: { kind: "open-chat", chatId: message.chat_id }, type: "primary" }, ignoreButton],
         GROUP_MEMO_INPUT,
-      ).catch(() => false);
+      ).catch((error: unknown) => {
+        logError("feishu", "could not send group onboarding card", error);
+        return false;
+      });
       if (asked) pendingAsks.remember(message.chat_id, event, text);
       return undefined;
     }

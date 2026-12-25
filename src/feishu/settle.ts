@@ -1,7 +1,8 @@
 import { composeAnswer, type AnswerBlock } from "../core/answer.ts";
 import { markCardDelivered } from "../core/cards.ts";
 import { type markTree, touchedSince } from "../git/changes.ts";
-import { CLARIFY_INPUT, clarifyButtons, rememberClarifyCard, type takeClarify } from "../extensions/clarify.ts";
+import { rememberClarifyCard, type takeClarify } from "../extensions/clarify.ts";
+import { CLARIFY_INPUT, clarifyButtons } from "./clarify-card.ts";
 import { config } from "../config.ts";
 import { lastRequestMessages, lastRequestTokens } from "../extensions/context-guard.ts";
 import type { takeDecisions } from "../core/decisions.ts";
@@ -137,10 +138,16 @@ export function createFeishuSettler(deps: FeishuSettlerDeps) {
       if (answerEntry === undefined) return undefined;
       const taken = await runtime
         .turnSteps(conversation, idNumber(answerEntry), settled.answer as unknown as number)
-        .catch(() => []);
+        .catch((error: unknown) => {
+          logError("feishu", "could not read turn steps on settle", error);
+          return [];
+        });
       const stages = await collectStageProgress(config.dbPath, convId, startedAt, Date.now(), () =>
         runtime.harness.snapshot(LedgerDoc, context),
-      ).then((progress) => progress.lines).catch(() => []);
+      ).then((progress) => progress.lines).catch((error: unknown) => {
+        logError("feishu", "could not collect stage progress on settle", error);
+        return [];
+      });
       if (taken.length === 0 && decisions.length === 0 && stages.length === 0) return undefined;
       return {
         steps: taken,
@@ -170,7 +177,10 @@ export function createFeishuSettler(deps: FeishuSettlerDeps) {
       log("feishu", "answer read", { chars: answer.length });
       const after = await runtime.budget(chatId).catch((error: unknown) => { logError("feishu", "could not read budget after turn", error); return undefined; });
       const cost = after === undefined ? 0 : Math.max(0, after.spentToday - budget.spentToday);
-      const touched = treeMark === undefined ? [] : await touchedSince(workDir, treeMark).catch(() => []);
+      const touched = treeMark === undefined ? [] : await touchedSince(workDir, treeMark).catch((error: unknown) => {
+        logError("feishu", "could not read touched files on settle", error);
+        return [];
+      });
       // One line under the card, and only when it has something to say: what changed on disk.
       // "12 个工具" and "$0.31" were readable but not actionable, and the ping under the card
       // already says how long the turn took.
@@ -185,7 +195,10 @@ export function createFeishuSettler(deps: FeishuSettlerDeps) {
       }
       const blocks = await runtime
         .answerBlocks(conversation, settled.answer, answerEntry)
-        .catch(() => [] as AnswerBlock[]);
+        .catch((error: unknown) => {
+          logError("feishu", "could not read answer blocks on settle", error);
+          return [] as AnswerBlock[];
+        });
       const text = blocks.length > 0 ? composeAnswer(blocks) : answer || "（模型没有返回文本）";
       const replyCtx = { replyTo: replyTargetId, thread: replyOptions.thread === true };
       // A clarification is the card's question, so it gets its own blue header and the option buttons.

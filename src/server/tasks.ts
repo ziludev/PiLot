@@ -10,13 +10,6 @@ import { listApprovals, resolveApproval } from "../core/approvals.ts";
 import { dead as deadLetters, discard as discardDead, pending as pendingOutbox, redrive } from "../core/outbox.ts";
 import { sessionGrantKeys } from "../core/grants.ts";
 
-
-
-
-
-import { deriveStages } from "../core/stages.ts";
-
-
 import { activeToolCalls, interruptToolCall } from "../toolbox/client.ts";
 
 
@@ -27,7 +20,7 @@ import { TaskSpend } from "../core/spend.ts";
 import { Routine, parseSchedule } from "../extensions/routines.ts";
 import { buildTask } from "./wire.ts";
 import { taskTitle } from "../core/task-title.ts";
-import { execGit, readJson, reply } from "./http-util.ts";
+import { readJson, reply } from "./http-util.ts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -51,8 +44,8 @@ export async function handleTasksRoutes(c: ServerRouteContext): Promise<boolean>
   const { runtime, context, req, res, url, path, dirFor } = c;
 if (req.method === "GET" && path === "/api/outbox") {
   const [waiting, dead] = await Promise.all([
-    pendingOutbox(runtime.harness, context).catch(() => []),
-    deadLetters(runtime.harness, context).catch(() => []),
+    pendingOutbox(runtime.harness, context).catch((error: unknown) => { logError("http", "could not read pending outbox", error); return []; }),
+    deadLetters(runtime.harness, context).catch((error: unknown) => { logError("http", "could not read dead outbox letters", error); return []; }),
   ]);
   return reply(res, 200, { pending: waiting, dead });
 }
@@ -66,46 +59,6 @@ if (req.method === "POST" && (path === "/api/outbox/retry" || path === "/api/out
       ? await redrive(runtime.harness, context, id)
       : await discardDead(runtime.harness, context, id);
   return reply(res, moved === 0 ? 404 : 200, { moved });
-}
-if (req.method === "GET" && path === "/api/workflow") {
-  const conversationId = Number(url.searchParams.get("conversationId"));
-  if (!Number.isFinite(conversationId)) return reply(res, 400, { error: "conversationId required" });
-  return reply(res, 200, { conversationId, workflow: await runtime.workflowOf(conversationId) });
-}
-if (req.method === "POST" && path === "/api/workflow") {
-  const body = await readJson(req);
-  const projectId = typeof body["projectId"] === "string" ? (body["projectId"] as string) : "";
-  if (projectId.length === 0) return reply(res, 400, { error: "projectId required" });
-  const patch: Record<string, unknown> = {};
-  for (const key of ["origin", "testBase", "releaseTarget"]) {
-    if (typeof body[key] === "string") patch[key] = (body[key] as string).trim();
-  }
-  if (typeof body["roundLimit"] === "number" && (body["roundLimit"] as number) > 0) patch["roundLimit"] = body["roundLimit"];
-  const workflow = await runtime.setWorkflow(projectId, patch);
-  return reply(res, 200, { projectId, workflow });
-}
-if (req.method === "GET" && path === "/api/stages") {
-  const conversationId = Number(url.searchParams.get("conversationId"));
-  if (!Number.isFinite(conversationId)) return reply(res, 400, { error: "conversationId required" });
-  const projectPath = await runtime.projectPathOf(conversationId);
-  const worktree = await dirFor(conversationId);
-  // 提测 goes to the project's test branch, not to the branch the work was
-  // cut from: the two being the same is what made a fresh branch look
-  // already released.
-  const flow = await runtime.workflowOf(conversationId);
-  const origin = (await runtime.baseBranchOf(conversationId)).trim();
-  const current = (await execGit(worktree, ["rev-parse", "--abbrev-ref", "HEAD"]).catch(() => "")).trim();
-  const base = (url.searchParams.get("testBase") ?? flow.testBase).trim();
-  const target = (url.searchParams.get("target") ?? flow.releaseTarget).trim();
-  const limit = Number(url.searchParams.get("roundLimit") ?? String(flow.roundLimit));
-  const report = await deriveStages(projectPath, worktree, {
-    origin: origin.length > 0 ? origin : flow.origin,
-    base: base.length > 0 ? base : "release/test",
-    branch: current,
-    target,
-    roundLimit: Number.isFinite(limit) && limit > 0 ? limit : flow.roundLimit,
-  });
-  return reply(res, 200, { project: projectPath, worktree, ...report });
 }
 if (req.method === "GET" && path === "/api/approvals") {
   return reply(res, 200, { approvals: listApprovals() });
@@ -131,7 +84,7 @@ if (req.method === "POST" && path === "/api/approvals") {
 }
 if (req.method === "GET" && path === "/api/tasks") {
   const inspection = await runtime.harness.inspect(context);
-  const spend = (await runtime.harness.snapshot(TaskSpend, context).catch(() => undefined))?.tasks ?? {};
+  const spend = (await runtime.harness.snapshot(TaskSpend, context).catch((error: unknown) => { logError("http", "could not read task spend snapshot", error); return undefined; }))?.tasks ?? {};
   return reply(res, 200, {
     tasks: inspection.tasks.map((task) =>
       buildTask({

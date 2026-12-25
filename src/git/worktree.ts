@@ -37,13 +37,19 @@ export async function branchNameOK(repoRoot: string, name: string): Promise<bool
 
 /** Whether the branch exists in this repository already, here or in another worktree. */
 export async function localBranchExists(repoRoot: string, branch: string): Promise<boolean> {
-  const known = await git(repoRoot, ["branch", "--list", branch]).catch(() => "");
+  const known = await git(repoRoot, ["branch", "--list", branch]).catch((error: unknown) => {
+    logError("worktree", `could not check branch ${branch}`, error);
+    return "";
+  });
   return known.trim().length > 0;
 }
 
 /** Whether the branch already exists on a remote, which makes renaming unsafe. */
 export async function isPushed(repoRoot: string, branch: string): Promise<boolean> {
-  const refs = await git(repoRoot, ["for-each-ref", "--format=%(refname:short)", "refs/remotes"]).catch(() => "");
+  const refs = await git(repoRoot, ["for-each-ref", "--format=%(refname:short)", "refs/remotes"]).catch((error: unknown) => {
+    logError("worktree", "could not list remote refs", error);
+    return "";
+  });
   const names = refs
     .split("\n")
     .map((line) => line.trim())
@@ -70,9 +76,15 @@ export async function renameWorktreeBranch(worktree: string, from: string, to: s
   try {
     if (from === to) return { status: "unchanged", branch: to };
     if (worktree.length === 0) return { status: "error", message: "no checkout" };
-    const known = await git(worktree, ["branch", "--list", to]).catch(() => "");
+    const known = await git(worktree, ["branch", "--list", to]).catch((error: unknown) => {
+      logError("worktree", `could not check target branch ${to}`, error);
+      return "";
+    });
     if (known.trim().length > 0) return { status: "exists", branch: to };
-    const dirt = await git(worktree, ["status", "--porcelain"]).catch(() => "");
+    const dirt = await git(worktree, ["status", "--porcelain"]).catch((error: unknown) => {
+      logError("worktree", "could not read worktree status before rename", error);
+      return "";
+    });
     if (dirt.trim().length > 0) return { status: "dirty", branch: from };
     await git(worktree, ["branch", "-m", to]);
     log("worktree", "renamed", { from, to });
@@ -99,7 +111,10 @@ export async function attachBranch(
     if (base !== undefined && base.length > 0 && branch === base) {
       return { status: "base", message: `${branch} is the base branch` };
     }
-    const dirt = await git(worktree, ["status", "--porcelain"]).catch(() => "");
+    const dirt = await git(worktree, ["status", "--porcelain"]).catch((error: unknown) => {
+      logError("worktree", "could not read worktree status before attach", error);
+      return "";
+    });
     if (dirt.trim().length > 0) return { status: "dirty" };
     await git(worktree, ["checkout", branch]);
     log("worktree", "attached", { dir: worktree, branch });
@@ -123,7 +138,12 @@ async function git(repoRoot: string, args: string[]): Promise<string> {
  * turns into "no such branch" instead of a merge.
  */
 export async function branchIn(dir: string, fallback: string): Promise<string> {
-  const real = (await git(dir, ["rev-parse", "--abbrev-ref", "HEAD"]).catch(() => "")).trim();
+  const real = (
+    await git(dir, ["rev-parse", "--abbrev-ref", "HEAD"]).catch((error: unknown) => {
+      logError("worktree", "could not read checked-out branch", error);
+      return "";
+    })
+  ).trim();
   return real.length > 0 && real !== "HEAD" ? real : fallback;
 }
 
@@ -150,7 +170,10 @@ export async function ensureWorktree(
     const from = base ?? ((await git(repoRoot, ["rev-parse", "--abbrev-ref", "HEAD"])).trim() || "HEAD");
 
     // Branch may already exist from an earlier session: attach instead of creating.
-    const known = await git(repoRoot, ["branch", "--list", target.branch]).catch(() => "");
+    const known = await git(repoRoot, ["branch", "--list", target.branch]).catch((error: unknown) => {
+      logError("worktree", `could not check branch ${target.branch}`, error);
+      return "";
+    });
     const args = known.trim().length > 0
       ? ["worktree", "add", target.dir, target.branch]
       : ["worktree", "add", "-b", target.branch, target.dir, from];
@@ -201,7 +224,10 @@ export async function removeWorktree(
     }
     await git(repoRoot, ["worktree", "remove", "--force", dir]);
     await git(repoRoot, ["worktree", "prune"]);
-    await git(repoRoot, ["branch", "-D", branch]).catch(() => "");
+    await git(repoRoot, ["branch", "-D", branch]).catch((error: unknown) => {
+      logError("worktree", `could not delete branch ${branch} after removal`, error);
+      return "";
+    });
     log("worktree", "removed", { conversationId, branch, discardedCommits: ahead });
     return { status: "removed", branch };
   } catch (error) {
@@ -224,9 +250,15 @@ export type ReclaimResult = {
  * submodule's own working tree has lying around, and a removal takes those with it.
  */
 async function unsaved(target: string): Promise<string | undefined> {
-  const top = await git(target, ["status", "--porcelain", "--ignore-submodules=none"]).catch(() => undefined);
+  const top = await git(target, ["status", "--porcelain", "--ignore-submodules=none"]).catch((error: unknown) => {
+    logError("worktree", "could not read worktree status", error);
+    return undefined;
+  });
   if (top === undefined || top.trim().length > 0) return top;
-  const sub = await git(target, ["submodule", "foreach", "--recursive", "--quiet", "git status --porcelain"]).catch(() => "");
+  const sub = await git(target, ["submodule", "foreach", "--recursive", "--quiet", "git status --porcelain"]).catch((error: unknown) => {
+    logError("worktree", "could not read submodule status", error);
+    return "";
+  });
   return sub.trim().length > 0 ? sub : "";
 }
 
@@ -239,7 +271,14 @@ async function lastTouchMs(dir: string): Promise<number | undefined> {
   try {
     const committed = Number((await git(dir, ["log", "-1", "--format=%ct"])).trim()) * 1000;
     const gitDir = (await git(dir, ["rev-parse", "--absolute-git-dir"])).trim();
-    const indexMs = gitDir.length > 0 ? await stat(join(gitDir, "index")).then((s) => s.mtimeMs).catch(() => 0) : 0;
+    let indexMs = 0;
+    if (gitDir.length > 0) {
+      try {
+        indexMs = (await stat(join(gitDir, "index"))).mtimeMs;
+      } catch {
+        indexMs = 0;
+      }
+    }
     const dirMs = (await stat(dir)).mtimeMs;
     return Math.max(Number.isFinite(committed) ? committed : 0, indexMs, dirMs);
   } catch {
@@ -280,7 +319,14 @@ export async function reclaimWorktrees(
 ): Promise<ReclaimResult> {
   const root = join(repoRoot, ".worktrees");
   if (!existsSync(root)) return { removed: [], kept: [] };
-  const base = (options.base ?? (await git(repoRoot, ["rev-parse", "--abbrev-ref", "HEAD"]).catch(() => "")).trim());
+  const base =
+    options.base ??
+    (
+      await git(repoRoot, ["rev-parse", "--abbrev-ref", "HEAD"]).catch((error: unknown) => {
+        logError("worktree", "could not read base branch for reclaim", error);
+        return "";
+      })
+    ).trim();
   // Detached HEAD has no name to compare against, and `HEAD..branch` is not a range.
   if (base === "" || base === "HEAD") return { removed: [], kept: [], skipped: "no-base" };
 
@@ -288,7 +334,10 @@ export async function reclaimWorktrees(
   const nowMs = options.nowMs ?? Date.now();
   const removed: ReclaimResult["removed"] = [];
   const kept: ReclaimResult["kept"] = [];
-  const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
+  const entries = await readdir(root, { withFileTypes: true }).catch((error: unknown) => {
+    logError("worktree", "could not read .worktrees for reclaim", error);
+    return [];
+  });
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
     const dir = join(root, entry.name);
@@ -303,7 +352,10 @@ export async function reclaimWorktrees(
     const branch = await branchIn(dir, worktreePaths(repoRoot, conversationId).branch);
     const ahead = await git(repoRoot, ["rev-list", "--count", `${base}..${branch}`])
       .then((out) => Number(out.trim()))
-      .catch(() => undefined);
+      .catch((error: unknown) => {
+        logError("worktree", `could not count commits on ${branch}`, error);
+        return undefined;
+      });
     if (ahead === undefined || !Number.isFinite(ahead)) {
       kept.push({ conversationId, branch, reason: "unknown", detail: `no branch ${branch}` });
       continue;
@@ -327,13 +379,19 @@ export async function reclaimWorktrees(
       // own refusals that have nothing to do with whether the work is safe to drop: a checkout
       // with submodules is refused outright, and those have been checked separately above.
       await git(repoRoot, ["worktree", "remove", "--force", dir]);
-      await git(repoRoot, ["branch", "-D", branch]).catch(() => "");
+      await git(repoRoot, ["branch", "-D", branch]).catch((error: unknown) => {
+        logError("worktree", `could not delete reclaimed branch ${branch}`, error);
+        return "";
+      });
       removed.push({ conversationId, branch });
     } catch (error) {
       kept.push({ conversationId, branch, reason: "unknown", detail: (error as Error).message });
     }
   }
-  await git(repoRoot, ["worktree", "prune"]).catch(() => "");
+  await git(repoRoot, ["worktree", "prune"]).catch((error: unknown) => {
+    logError("worktree", "could not prune worktrees", error);
+    return "";
+  });
   if (removed.length > 0 || kept.length > 0) {
     log("worktree", "reclaimed orphaned checkouts", {
       repoRoot,
@@ -396,7 +454,10 @@ export async function mergeWorktree(
       log("worktree", "merged", { conversationId, branch, base, commits: ahead });
       return { status: "merged", branch, base, commits: ahead };
     } catch (error) {
-      const unmerged = await git(repoRoot, ["diff", "--name-only", "--diff-filter=U"]).catch(() => "");
+      const unmerged = await git(repoRoot, ["diff", "--name-only", "--diff-filter=U"]).catch((error: unknown) => {
+        logError("worktree", "could not list conflicted files", error);
+        return "";
+      });
       await git(repoRoot, ["merge", "--abort"]).catch(() => { /* abort is best-effort after a failed merge */ });
       const conflicts = unmerged
         .split("\n")

@@ -15,7 +15,7 @@ export type DecisionNote = {
   text: string;
 };
 
-import { onTurnFinally } from "../extensions/turn-lifecycle.ts";
+import { onTurnFinally } from "./turn-lifecycle.ts";
 
 const TRAILS = new Map<string, DecisionNote[]>();
 const MAX_NOTES = 12;

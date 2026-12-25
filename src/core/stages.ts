@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { classify, glab } from "../git/glab.ts";
 
-import { log } from "../log.ts";
+import { log, logError } from "../log.ts";
 
 // The pipeline a chat's work walks through, derived from what git and GitLab
 // already know: commits, the base branch, the MR, its review rounds. The bridge
@@ -187,7 +187,10 @@ export async function deriveStages(
     nextAction: devDone ? undefined : "在这个分支上改代码并提交",
   });
 
-  const baseRequest = await openRequest(projectPath, branch, base).catch(() => undefined);
+  const baseRequest = await openRequest(projectPath, branch, base).catch((error: unknown) => {
+    logError("stages", "could not look up base MR", error);
+    return undefined;
+  });
   stages.push({
     key: "test",
     label: `提测到 ${base}`,
@@ -208,11 +211,17 @@ export async function deriveStages(
   // The merge into the release target is a maintainer's, not this chat's: what a
   // person does at this step is ask — an MR from the branch they own, plus an
   // 上线申请 — so the step is named for the ask, not for the merge it hopes for.
-  const releaseMr = await openRequest(projectPath, branch, target).catch(() => undefined);
+  const releaseMr = await openRequest(projectPath, branch, target).catch((error: unknown) => {
+    logError("stages", "could not look up release MR", error);
+    return undefined;
+  });
   let rounds = 0;
   let reviewers: string[] = [];
   if (releaseMr !== undefined) {
-    const counted = await reviewRounds(projectPath, releaseMr).catch(() => ({ rounds: 0, reviewers: [] as string[] }));
+    const counted = await reviewRounds(projectPath, releaseMr).catch((error: unknown) => {
+      logError("stages", "could not count MR review rounds", error);
+      return { rounds: 0, reviewers: [] as string[] };
+    });
     rounds = counted.rounds;
     reviewers = counted.reviewers;
   }

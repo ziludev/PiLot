@@ -7,8 +7,8 @@ import { config } from "../config.ts";
 import { requestApproval, surfaceForConversation } from "../core/channel.ts";
 import { backupFile } from "../git/checkpoint.ts";
 import { hasGrant } from "../core/grants.ts";
-import { getHarness, getSessionContext } from "../runtime-ref.ts";
-import { APPROVAL_EVENT, noteTaskEvent } from "../core/task-events.ts";
+import { APPROVAL_EVENT, recordTaskEvent } from "../core/task-events.ts";
+import { logError } from "../log.ts";
 import { appendRule } from "./rules.ts";
 import { idNumber } from "../ids.ts";
 
@@ -422,15 +422,16 @@ export const guardExtension = defineExtension({
         // 群里的人查得到东西，但改不了东西：写操作和密钥一律当场拒绝，不弹卡。
         // 缺省（没写过 turn 的会话，比如客户端里的）不按成员处理——宁可放过，也不能让 alex
         // 自己在客户端里被挡在门外。
-        const policy = await api.snapshot(ChatPolicy, api.conversationId, context).catch(() => undefined);
+        const policy = await api.snapshot(ChatPolicy, api.conversationId, context).catch((error: unknown) => {
+          logError("approval", "could not read chat policy", error);
+          return undefined;
+        });
         if (policy?.turn === "member") {
           const denied = memberRefusal(call.name, args);
           if (denied !== undefined) {
             const owner = config.feishu.ownerName;
             console.log(`[guard] refused on a member turn: ${call.name} ${denied}`);
-            void noteTaskEvent(
-              getHarness(),
-              getSessionContext(),
+            void recordTaskEvent(
               idNumber(api.conversationId),
               idNumber(api.taskId),
               APPROVAL_EVENT,
@@ -501,9 +502,7 @@ export const guardExtension = defineExtension({
                 : "被拒绝";
         console.log(`[guard] ${call.name} ${decision.kind}`);
         // The card is gone in a day; the task dialog should still say it waited for a yes.
-        void noteTaskEvent(
-          getHarness(),
-          getSessionContext(),
+        void recordTaskEvent(
           idNumber(api.conversationId),
           idNumber(api.taskId),
           APPROVAL_EVENT,

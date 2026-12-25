@@ -1,5 +1,7 @@
 # 隐式状态机清单：`src/feishu.ts`
 
+> **状态更新（2026-12-25）**：原 `src/feishu.ts`（4802 行）已按职责拆分到 `src/feishu/`（`state.ts`、`bridge.ts`、`delivery-live.ts`、`inbound.ts`、`card-actions.ts`、`turn-queue.ts` 等），下文行号仅作为拆分前的历史审计记录。当前活跃的共享内存状态容器与不变量守卫已收敛到 `src/feishu/state.ts`（`createFeishuBridgeState`、`createChatInfoCache`、`createThreadReadGuard`、`withKeyedOnce`）。
+
 这份文档回答一个问题：**哪些东西其实是状态机，但代码里只是一个字段或一个 Map，所以没人拦得住它走到不该到的状态。**
 
 为什么值得单独列：状态错位的 bug 不会在出错的那一行报错。`topicChats` 里查不到就是 `false`，看起来和"这是个普通群"完全一样；`continuing` 里留着一条记录，看起来和"这张卡正在继续"完全一样。它们只在用户那一侧表现为"回错地方了""点了没反应"，从日志里看是正常的。

@@ -393,7 +393,10 @@ export async function runCommands({
     if (steerText !== undefined) {
       // Nothing running: the words are just a message. Starting a run from a steer would need its
       // own card and its own answer delivery, which is the path below — so take that path.
-      if (await runInFlight(conversation).catch(() => false)) {
+      if (await runInFlight(conversation).catch((error: unknown) => {
+        logError("feishu", "could not check whether turn is in flight", error);
+        return false;
+      })) {
         const speaker =
           message.chat_type === "p2p"
             ? undefined
