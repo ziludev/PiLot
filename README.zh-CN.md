@@ -40,12 +40,18 @@ git clone https://github.com/ziludev/PiLot.git && cd PiLot && ./bin/durable setu
 
 **三个入口、三个进程、一份 SQLite 单写者存储。**
 
-![三个入口、三个进程、一份 SQLite 单写者存储](assets/readme/architecture-v2.jpg)
+![三个入口、三个进程、一份 SQLite 单写者存储](assets/readme/architecture.png)
 
 - **Bridge（`src/`，Node + TypeScript）：** 负责 Pi Durable 调度、SQLite 单写者存储（带 PID 锁）、消息队列、审批、记忆、子 Agent 与本地 HTTP/WS 接口（`127.0.0.1:8787`）。
 - **飞书网关（`feishu-gw/`，Go）：** 独立 `launchd` 进程承接飞书长连接（`127.0.0.1:8788`）。消息事件立即 ack 后异步投递，卡片按钮回调保持同步响应，重连和死 Token 自愈与主进程彻底解耦。
 - **工具箱（`toolbox-go/`，Go）：** 通过 Unix Socket 独立执行 `bash`、`read`、`write`、`edit`，避免耗时或失控命令拖垮桥接层事件循环。
-- **桌面客户端（`client-go/`，Go）：** 基于 `mygo/ui` 的原生 macOS 窗口，通过 WebSocket 实时同步对话帧，内置会话/任务栏、Git Diff/提交/分支/MR/CI 抽屉、记忆抽屉与 ⌘K/⌘P 快捷面板。
+- **桌面客户端（`client-go/`，Go）：** 基于 `mygo/ui` 的原生 macOS **Architectural Cockpit** 工作台，通过 WebSocket 实时同步对话帧，内置会话视图、Mission Control（Live Task Flow 矢量流程图）、Session Inspector（改动 Diff/全文与记忆）、Memory & Ops 工作区与 ⌘K 命令面板。
+
+### 模块分层与架构护栏
+
+![严格单向分层 DAG：零循环依赖、零跨层倒挂](assets/readme/layers.png)
+
+`src/` 强制保持严格单向分层 DAG（`feishu/` 与 `server/` → `extensions/` → `runtime/` → `core/`）。`bash scripts/check.sh` 统一锁死：**0 运行时循环依赖**、**0 跨层反向依赖**、TS/Go 双端 **800 行单文件上限**、`NON_CLIENT_ROUTES` 路由白名单，以及 **`quietCatchFallback = 0`**。
 
 ---
 
@@ -53,7 +59,7 @@ git clone https://github.com/ziludev/PiLot.git && cd PiLot && ./bin/durable setu
 
 每次模型请求、工具调用和上下文压缩都在执行前先写检查点。即使中途 `kill -9`，重启后也会自动接管未完成的任务、重试被中断的调用，并在不重复发送答案的前提下收尾飞书卡片。
 
-![持久化回合生命周期：每步执行前先写检查点](assets/readme/turn-v2.jpg)
+![持久化回合生命周期：每步执行前先写检查点](assets/readme/turn.png)
 
 - **结构化进度与结论：** 工具步骤在桌面端和飞书卡片里折叠展示；模型可通过 `report_done({ met, why })` 声明目标是否达成，或通过 `ask_clarify` 发出带按钮和输入框的澄清卡。
 - **长任务连续性：** 支持有序任务台账（`plan` / `tick`）、翻页交接笔记（`handoff`），以及每个会话独立的 Git Worktree（`.worktrees/conv-<id>`）。
@@ -65,7 +71,7 @@ git clone https://github.com/ziludev/PiLot.git && cd PiLot && ./bin/durable setu
 
 权限控制全部写在代码层（`beforeTool` 钩子与存储隔离策略），不依赖提示词口头约束。
 
-![代码级三档权限与默认拒绝私聊审批路径](assets/readme/access-v2.jpg)
+![代码级三档权限与默认拒绝私聊审批路径](assets/readme/access.png)
 
 - **三档会话权限（`closed` / `owner` / `group`）：** 未授权会话静默不回复，只向主人私聊发一张开通确认卡；已开通的共享群对同事仅开放只读能力（含只读 `bash` 与日志/库查询）和独立群记忆，禁止写文件与读取私密记忆。
 - **默认拒绝的私聊审批：** 删除、强推、越界写入等高危调用会暂停并推送审批卡到主人私聊与桌面端；仅配置的主人 `open_id` 可点击，10 分钟无人处理自动按**拒绝**结算。
@@ -77,7 +83,7 @@ git clone https://github.com/ziludev/PiLot.git && cd PiLot && ./bin/durable setu
 | 模块 | 能力 |
 |---|---|
 | **飞书桥接** | 话题群自动跟帖、Card 2.0 流式刷新、`ask_clarify` 澄清卡、图片与本地 Whisper 语音识别，支持 `/steer`、`/stop`、`/model`、`/memo`、`/ketchup`、`/digest` |
-| **桌面客户端** | 原生 Go 桌面应用（`client-go/`），会话/任务分栏、步骤折叠时间线、Git Diff/提交/分支/MR/CI 抽屉、记忆管理、⌘K 命令面板、⌘P 跳文件、Markdown/HTML 导出 |
+| **桌面客户端** | 原生 Go 工作台（`client-go/`），会话视图与 Mission Control（Live Task Flow 矢量图）、Session Inspector（改动 Diff/全文与记忆）、Memory & Ops 工作区、⌘K 命令面板、Markdown/HTML 导出 |
 | **三层记忆** | `global` / `chat` / `work` 分层记忆，支持墓碑防复活、双字相似度去重、来源标注与审阅式夜间整理 |
 | **定时与自动化** | 持久化提醒 `remind`、周期例行任务 `routine`、`POST /api/hook/<name>` Webhook 触发、每日过夜早报 |
 | **子 Agent 与扩展** | `delegate` / `delegate_parallel` / `build_feature`（带独立 Reviewer 读 Diff）、常驻命名 Agent（`spawn_agent`）、Skills、MCP 与 `lark-cli` 飞书原生工具 |
@@ -134,7 +140,8 @@ durable approvals           # 查看待审批列表（支持命令行直接 appr
 ./scripts/agentctl backup           # SQLite 热备份
 
 # 测试与契约校验
-npm test                    # 单元测试与架构约束测试
+bash scripts/check.sh       # 全量门禁：tsc + npm test + 3 个 Go 模块 + contract eval
+npm test                    # 单元测试、协议契约与架构分层测试
 npm run eval                # 审批守卫与配置/文档契约评测
 ```
 
@@ -151,6 +158,10 @@ npm run eval                # 审批守卫与配置/文档契约评测
 | [docs/operations.md](docs/operations.md) | `launchd` 守护、写锁、备份、日志轮转与排障手册 |
 | [docs/loop-ledger.md](docs/loop-ledger.md) | 会话有序任务台账（`plan` / `tick`）设计 |
 | [docs/wire-contract-guard.md](docs/wire-contract-guard.md) | TS ↔ Go 跨语言协议契约守卫 |
+| [docs/thread-stream-ledger.md](docs/thread-stream-ledger.md) | 跨端 `pi.live` 流式投影与事件序列 Golden 契约 |
+| [docs/magpie-routing.md](docs/magpie-routing.md) | 辅助模型回退与 Magpie 路由组说明 |
+| [docs/harness-usage.md](docs/harness-usage.md) | Pi Durable 能力取舍清单 |
+| [DESIGN.md](DESIGN.md) | 桌面端与飞书 Card 2.0 统一设计系统（Architectural Cockpit） |
 | [client-go/README.md](client-go/README.md) | 桌面客户端界面、快捷键与构建说明 |
 | [evals/README.md](evals/README.md) | 离线守卫与契约评测说明 |
 

@@ -132,8 +132,8 @@ def architecture():
     y = 156
     h1 = bh("SURFACE", 1)
     for i, (tag, name, lines) in enumerate([
-        ("SURFACE", "Feishu app", ["custom app · long connection"]),
-        ("SURFACE", "Desktop app", ["Go + mygo/ui · Metal, no webview"]),
+        ("SURFACE", "Feishu app", ["Card 2.0 · long connection"]),
+        ("SURFACE", "Desktop app", ["Go + mygo/ui · Cockpit"]),
         ("SURFACE", "CLI", ["durable ask | chat | doctor"]),
     ]):
         b, _ = box(60 + i * 290, y, 260, tag, name, lines)
@@ -154,7 +154,7 @@ def architecture():
     hb = bh("PROCESS · NODE", 2)
     b, _ = box(60, y, 860, "PROCESS · NODE", "Bridge",
                ["127.0.0.1:8787 · HTTP + WS, local only",
-                "one writer · one conversation · every surface reads the same state"])
+                "strict layered DAG · single writer · shared wire contracts"])
     body += b
     y += hb + 38
 
@@ -182,22 +182,102 @@ def architecture():
     body += b
     y += bh("STORE", 1) + 30
 
-    body += note(960, 480, "AFTER A KILL -9", [
+    body += note(960, 460, "AFTER A KILL -9", [
         "The turn does not start over.",
         "The next process reads the last",
         "checkpoint and carries on.",
     ])
-    body += note(960, 596, "WHY A GATEWAY", [
+    body += note(960, 566, "WHY A GATEWAY", [
         "A turn runs for minutes. The",
         "socket has to be free the",
         "moment the next event lands.",
     ])
-    body += note(960, 712, "WHY A TOOLBOX", [
+    body += note(960, 672, "WHY A TOOLBOX", [
         "Coding tools live in Go, behind",
         "the names and result shapes the",
         "model already knew.",
     ])
+    body += note(960, 778, "WIRE CONTRACTS", [
+        "contract/fixtures/ pins HTTP",
+        "shapes and pi.live stream",
+        "projections across TS & Go.",
+    ])
+    y = max(y, 854)
     return "pilot-architecture.html", s, y, body
+
+
+# --------------------------------------------------------------------- layers
+def layers():
+    w = 1240
+    s = head("Layering", w)
+
+    body = eyebrow(60, 48, "MODULE LAYERING")
+    body += title(60, 88, "Strict downward DAG — zero cycles, zero inversions")
+    body += sub(60, 116, "Automated gates in scripts/check.sh enforce dependency direction, "
+                         "file size, route ownership, and silent-catch hygiene.")
+
+    y = 160
+    h_ad = bh("ADAPTERS", 2)
+    b, _ = box(60, y, 390, "ADAPTERS", "src/feishu/",
+               ["Card 2.0 · FeishuBridgeState", "inbound · settle · delivery · clarify-card"])
+    body += b
+    b, _ = box(480, y, 390, "ADAPTERS", "src/server/",
+               ["HTTP/WS · wire.ts · allowlisted routes", "chat · tasks · admin · git · health"])
+    body += b
+    y += h_ad + 46
+
+    h_ex = bh("EXTENSIONS", 2)
+    body += arrow(255, y - 46, 255, y - 4)
+    body += arrow(675, y - 46, 675, y - 4)
+    b, _ = box(60, y, 810, "EXTENSIONS", "src/extensions/",
+               ["hooks · tools · subagents-pipeline · roles · memory · approval · clarify · ledger",
+                "may import runtime/ and core/ — never feishu/ or server/"])
+    body += b
+    y += h_ex + 46
+
+    h_rt = bh("RUNTIME", 2)
+    body += arrow(465, y - 46, 465, y - 4)
+    b, _ = box(60, y, 810, "RUNTIME", "src/runtime/",
+               ["models · projects · gate · curator · identity · budget · telemetry",
+                "may import core/ — never extensions/, feishu/, or server/"])
+    body += b
+    y += h_rt + 46
+
+    h_co = bh("CORE", 2)
+    body += arrow(465, y - 46, 465, y - 4)
+    b, _ = box(60, y, 810, "CORE", "src/core/",
+               ["access · audit · channel · turn-lifecycle · live · task-events · stray",
+                "project-docs · memory-docs · contract-hash — zero upward edges"],
+               accent=True)
+    body += b
+    # Side-channel arrows showing adapters also read core directly without bypassing extensions
+    body += elbow([(60, 160 + h_ad / 2), (32, 160 + h_ad / 2),
+                   (32, y + h_co / 2), (56, y + h_co / 2)], marker="ar-a", color=ACCENT)
+    y += h_co + 34
+
+    body += note(920, 178, "0 RUNTIME CYCLES", [
+        "DFS cycle check across",
+        "src/ on every npm test.",
+    ])
+    body += note(920, 272, "0 LAYER INVERSIONS", [
+        "9 forbidden upward edges",
+        "in tests/architecture.test.ts.",
+    ])
+    body += note(920, 366, "800-LINE CAP", [
+        "Shared ceiling across both",
+        "TS and Go source files.",
+    ])
+    body += note(920, 460, "0 SILENT FALLBACKS", [
+        "quietCatchFallback = 0;",
+        "explicit NON_CLIENT_ROUTES",
+        "allowlist guards /api/*.",
+    ])
+    body += note(920, 578, "GATE COMMAND", [
+        "bash scripts/check.sh",
+        "tsc · npm test · 3 Go mods",
+        "· contract eval suite.",
+    ])
+    return "pilot-layers.html", s, y, body
 
 
 # ----------------------------------------------------------------------- turn
@@ -239,8 +319,8 @@ def turn():
     body += (f'<rect x="{cx+128}" y="{y+hd/2-15}" width="30" height="16" rx="2" fill="{PAPER}"/>\n'
              f'<text x="{cx+143}" y="{y+hd/2-3}" fill="{MUTED}" font-size="9.5" font-family="{MONO}" '
              f'text-anchor="middle" letter-spacing="1">NO</text>\n')
-    b, ha = box(596, y - hd / 2 - 14, 300, "", "Answer",
-                ["the card says how it ended:", "Done · Goal met · Goal missed"])
+    b, ha = box(596, y + hd / 2 - bh("", 2) / 2, 310, "", "Answer",
+                ["report_done: Done · Met · Missed", "or ask_clarify option card"])
     body += b
     y += hd + 38
 
@@ -271,26 +351,33 @@ def turn():
                    (x, 160 + hm + 40 + ht + 40 + hmo / 2)], marker="ar-a", color=ACCENT)
     y += he + 34
 
-    body += note(950, 300, "WHERE A CRASH LANDS", [
+    body += note(950, 270, "WHERE A CRASH LANDS", [
         "Kill the process mid-call and",
         "the next one marks that call",
         "interrupted, the model retries it,",
         "and the turn ends where it would",
         "have ended anyway.",
     ])
-    body += note(950, 470, "WHY THE WAIT IS DRAWN", [
+    body += note(950, 430, "CHECK-GUARD", [
+        "If files were edited and",
+        "scripts/check.sh exists, it runs",
+        "before yielding — red output",
+        "feeds back up to 3 rounds.",
+    ])
+    body += note(950, 580, "WHY THE WAIT IS DRAWN", [
         "Approval is a step, not a modal.",
         "A twelve-second turn can be",
         "twelve seconds of waiting — the",
         "timeline says so instead of",
         "hiding it.",
     ])
-    body += note(950, 720, "WHEN IT RUNS AWAY", [
+    body += note(950, 740, "WHEN IT RUNS AWAY", [
         "240 tool calls stops the turn as",
         "Stopped at 240 steps, not as a",
         "failure: the transcript stays and",
         "a Continue picks it up.",
     ])
+    y = max(y, 845)
     return "pilot-turn.html", s, y, body
 
 
@@ -313,8 +400,8 @@ def trust():
             "Answers only when @-mentioned,",
             "inside a topic — the main",
             "timeline stays clean.",
-        ], ["read · skill · recall · remind", "project_search · logs_query · db_query",
-            "this chat's memory only"], False),
+        ], ["read · read-only bash · recall", "writes & secrets blocked in code",
+            "this group's isolated memory only"], False),
         (840, "CLOSED", "nobody", "until you authorise the chat", [
             "No reply at all. You get one",
             "card with a single button, and",
@@ -390,7 +477,7 @@ def trust():
 
 if __name__ == "__main__":
     out = pathlib.Path(__file__).parent
-    for fn in (architecture, turn, trust):
+    for fn in (architecture, layers, turn, trust):
         name, shell, h, body = fn()
         # inject the body just before </svg>, and size the svg to the computed height
         html = (shell + body + FOOT).replace("{H}", str(round(h)))

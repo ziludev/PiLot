@@ -29,12 +29,12 @@
 <rect x="76" y="170" width="59" height="15" rx="2" fill="none" stroke="#5C6B85" stroke-opacity="0.45" stroke-width="0.9"/>
 <text x="105" y="181.5" fill="#5C6B85" font-size="8" font-family="Geist Mono, ui-monospace, monospace" text-anchor="middle" letter-spacing="1">SURFACE</text>
 <text x="76" y="214" fill="#182235" font-size="16" font-family="Geist, system-ui, sans-serif" font-weight="600">Feishu app</text>
-<text x="76" y="236" fill="#46536B" font-size="11.5" font-family="Geist Mono, ui-monospace, monospace">custom app · long connection</text>
+<text x="76" y="236" fill="#46536B" font-size="11.5" font-family="Geist Mono, ui-monospace, monospace">Card 2.0 · long connection</text>
 <rect x="350" y="156" width="260" height="111" rx="7" fill="#FFFFFF" stroke="#5C6B85" stroke-width="1"/>
 <rect x="366" y="170" width="59" height="15" rx="2" fill="none" stroke="#5C6B85" stroke-opacity="0.45" stroke-width="0.9"/>
 <text x="395" y="181.5" fill="#5C6B85" font-size="8" font-family="Geist Mono, ui-monospace, monospace" text-anchor="middle" letter-spacing="1">SURFACE</text>
 <text x="366" y="214" fill="#182235" font-size="16" font-family="Geist, system-ui, sans-serif" font-weight="600">Desktop app</text>
-<text x="366" y="236" fill="#46536B" font-size="11.5" font-family="Geist Mono, ui-monospace, monospace">Go + mygo/ui · Metal, no webview</text>
+<text x="366" y="236" fill="#46536B" font-size="11.5" font-family="Geist Mono, ui-monospace, monospace">Go + mygo/ui · Cockpit</text>
 <rect x="640" y="156" width="260" height="111" rx="7" fill="#FFFFFF" stroke="#5C6B85" stroke-width="1"/>
 <rect x="656" y="170" width="59" height="15" rx="2" fill="none" stroke="#5C6B85" stroke-opacity="0.45" stroke-width="0.9"/>
 <text x="685" y="181.5" fill="#5C6B85" font-size="8" font-family="Geist Mono, ui-monospace, monospace" text-anchor="middle" letter-spacing="1">SURFACE</text>
@@ -55,7 +55,7 @@
 <text x="128" y="498.5" fill="#5C6B85" font-size="8" font-family="Geist Mono, ui-monospace, monospace" text-anchor="middle" letter-spacing="1">PROCESS · NODE</text>
 <text x="76" y="531" fill="#182235" font-size="16" font-family="Geist, system-ui, sans-serif" font-weight="600">Bridge</text>
 <text x="76" y="553" fill="#46536B" font-size="11.5" font-family="Geist Mono, ui-monospace, monospace">127.0.0.1:8787 · HTTP + WS, local only</text>
-<text x="76" y="572" fill="#46536B" font-size="11.5" font-family="Geist Mono, ui-monospace, monospace">one writer · one conversation · every surface reads the same state</text>
+<text x="76" y="572" fill="#46536B" font-size="11.5" font-family="Geist Mono, ui-monospace, monospace">strict layered DAG · single writer · shared wire contracts</text>
 <line x1="190" y1="603" x2="190" y2="637" stroke="#46536B" stroke-width="1.3" marker-end="url(#ar)"/>
 <rect x="60" y="641" width="280" height="130" rx="7" fill="#FFFFFF" stroke="#5C6B85" stroke-width="1"/>
 <rect x="76" y="655" width="104" height="15" rx="2" fill="none" stroke="#5C6B85" stroke-opacity="0.45" stroke-width="0.9"/>
@@ -84,18 +84,22 @@
 <text x="99" y="834.5" fill="#5C6B85" font-size="8" font-family="Geist Mono, ui-monospace, monospace" text-anchor="middle" letter-spacing="1">STORE</text>
 <text x="76" y="867" fill="#182235" font-size="16" font-family="Geist, system-ui, sans-serif" font-weight="600">SQLite</text>
 <text x="76" y="889" fill="#46536B" font-size="11" font-family="Geist Mono, ui-monospace, monospace">.data/agent.sqlite — conversations · memory · approvals · audit · checkpoints</text>
-<text x="960" y="480" fill="#5C6B85" font-size="8.5" font-family="Geist Mono, ui-monospace, monospace" letter-spacing="2">AFTER A KILL -9</text>
-<text x="960" y="502" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">The turn does not start over.</text>
-<text x="960" y="520" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">The next process reads the last</text>
-<text x="960" y="538" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">checkpoint and carries on.</text>
-<text x="960" y="596" fill="#5C6B85" font-size="8.5" font-family="Geist Mono, ui-monospace, monospace" letter-spacing="2">WHY A GATEWAY</text>
-<text x="960" y="618" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">A turn runs for minutes. The</text>
-<text x="960" y="636" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">socket has to be free the</text>
-<text x="960" y="654" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">moment the next event lands.</text>
-<text x="960" y="712" fill="#5C6B85" font-size="8.5" font-family="Geist Mono, ui-monospace, monospace" letter-spacing="2">WHY A TOOLBOX</text>
-<text x="960" y="734" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">Coding tools live in Go, behind</text>
-<text x="960" y="752" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">the names and result shapes the</text>
-<text x="960" y="770" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">model already knew.</text>
+<text x="960" y="460" fill="#5C6B85" font-size="8.5" font-family="Geist Mono, ui-monospace, monospace" letter-spacing="2">AFTER A KILL -9</text>
+<text x="960" y="482" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">The turn does not start over.</text>
+<text x="960" y="500" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">The next process reads the last</text>
+<text x="960" y="518" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">checkpoint and carries on.</text>
+<text x="960" y="566" fill="#5C6B85" font-size="8.5" font-family="Geist Mono, ui-monospace, monospace" letter-spacing="2">WHY A GATEWAY</text>
+<text x="960" y="588" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">A turn runs for minutes. The</text>
+<text x="960" y="606" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">socket has to be free the</text>
+<text x="960" y="624" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">moment the next event lands.</text>
+<text x="960" y="672" fill="#5C6B85" font-size="8.5" font-family="Geist Mono, ui-monospace, monospace" letter-spacing="2">WHY A TOOLBOX</text>
+<text x="960" y="694" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">Coding tools live in Go, behind</text>
+<text x="960" y="712" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">the names and result shapes the</text>
+<text x="960" y="730" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">model already knew.</text>
+<text x="960" y="778" fill="#5C6B85" font-size="8.5" font-family="Geist Mono, ui-monospace, monospace" letter-spacing="2">WIRE CONTRACTS</text>
+<text x="960" y="800" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">contract/fixtures/ pins HTTP</text>
+<text x="960" y="818" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">shapes and pi.live stream</text>
+<text x="960" y="836" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">projections across TS & Go.</text>
 </svg>
 </body>
 </html>

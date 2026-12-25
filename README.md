@@ -40,12 +40,18 @@ git clone https://github.com/ziludev/PiLot.git && cd PiLot && ./bin/durable setu
 
 **Three surfaces, three processes, one SQLite writer.**
 
-![Three surfaces, three processes, one SQLite writer](assets/readme/architecture-v2.jpg)
+![Three surfaces, three processes, one SQLite writer](assets/readme/architecture.png)
 
 - **Bridge (`src/`, Node + TypeScript):** Owns the Pi Durable harness, SQLite storage (single writer with PID lock), turn queues, approvals, memory, sub-agents, and the local HTTP/WS API (`127.0.0.1:8787`).
 - **Feishu Gateway (`feishu-gw/`, Go):** Holds the Feishu WebSocket long connection on its own `launchd` job (`127.0.0.1:8788`). Acks message events immediately and forwards asynchronously, while keeping card action callbacks synchronous.
 - **Toolbox (`toolbox-go/`, Go):** Executes `bash`, `read`, `write`, and `edit` in a separate process over a Unix socket so tool execution stays isolated from the bridge event loop.
-- **Desktop Client (`client-go/`, Go):** Native macOS window rendered with `mygo/ui` over Metal, streaming live frames over WebSocket with full chat, task, git diff/branch/merge, memory, and ⌘K/⌘P drawers.
+- **Desktop Client (`client-go/`, Go):** Native macOS Architectural Cockpit rendered with `mygo/ui` over Metal, streaming live frames over WebSocket with Chats, Mission Control (Live Task Flow Bezier graph), Session Inspector (diff/full-file + memory), Memory & Ops workspace, and a ⌘K command palette.
+
+### Module Layering & Guardrails
+
+![Strict downward DAG — zero cycles, zero inversions](assets/readme/layers.png)
+
+`src/` enforces a strict downward DAG (`feishu/` & `server/` → `extensions/` → `runtime/` → `core/`). Automated gates in `bash scripts/check.sh` pin **0 runtime import cycles**, **0 cross-layer inversions**, an **800-line file cap** across both TS and Go, an explicit `NON_CLIENT_ROUTES` allowlist, and **`quietCatchFallback = 0`**.
 
 ---
 
@@ -53,7 +59,7 @@ git clone https://github.com/ziludev/PiLot.git && cd PiLot && ./bin/durable setu
 
 Every model request, tool call, and compaction is persisted **before** it executes. Kill the process mid-turn (`kill -9`) and the next boot recovers the in-flight submission, resumes or retries the interrupted call, and settles the Feishu card without posting duplicate answers.
 
-![Durable turn lifecycle — checkpoint before every step](assets/readme/turn-v2.jpg)
+![Durable turn lifecycle — checkpoint before every step](assets/readme/turn.png)
 
 - **Structured progress & verdicts:** Tool steps fold cleanly in both the desktop transcript and Feishu Card 2.0 panels. Models can file an explicit `report_done({ met, why })` verdict or pause with an interactive `ask_clarify` option/free-text card.
 - **Long-task continuity:** Ordered session checklists (`plan` / `tick`), seamless page-turn handoffs (`handoff`), and isolated per-conversation git worktrees (`.worktrees/conv-<id>`).
@@ -65,7 +71,7 @@ Every model request, tool call, and compaction is persisted **before** it execut
 
 Permissions are enforced in code (`beforeTool` hooks and storage policies), never left to prompt instructions.
 
-![Access control and fail-closed DM approvals](assets/readme/access-v2.jpg)
+![Access control and fail-closed DM approvals](assets/readme/access.png)
 
 - **Three chat levels (`closed` / `owner` / `group`):** Unknown chats stay silent and send an authorization card to the owner's DM. Opened groups give teammates read-only tools (including read-only `bash` and diagnostics) and isolated per-group memory, while blocking writes and private data.
 - **Fail-closed DM approvals:** Dangerous calls (`rm`, `force-push`, writes outside workspace, etc.) pause and send an approval card to the owner's DM and desktop client. Only listed owner `open_id`s can approve; no response within 10 minutes defaults to **deny**.
@@ -77,7 +83,7 @@ Permissions are enforced in code (`beforeTool` hooks and storage policies), neve
 | Area | Highlights |
 |---|---|
 | **Feishu Bridge** | Topic-aware replies, streaming Card 2.0, interactive `ask_clarify` cards, image & local Whisper voice input, `/steer`, `/stop`, `/model`, `/memo`, `/ketchup`, `/digest` |
-| **Desktop Client** | Native Go UI (`client-go/`), Chats & Tasks rail, folded tool timelines, Git diff/commit/branch/MR/CI drawers, Memory drawer, ⌘K palette, ⌘P file jump, Markdown/HTML export |
+| **Desktop Client** | Native Go Architectural Cockpit (`client-go/`), Chats & Mission Control (Live Task Flow graph), Session Inspector (changed files diff/full-file + memory), Memory & Ops workspace, ⌘K palette, Markdown/HTML export |
 | **Memory** | Three layers (`global`, `chat`, `work`) with tombstone deletion, bigram deduplication, source attribution, and review-before-apply curation |
 | **Automation** | Durable `remind` tasks, recurring `routine` turns, `POST /api/hook/<name>` webhook trigger, and overnight morning digests |
 | **Sub-Agents & Tools** | `delegate`, `delegate_parallel`, `build_feature` (staged pipeline with diff-reading reviewer), long-lived named agents (`spawn_agent`), Skills, MCP servers, and native Feishu tools via `lark-cli` |
@@ -134,7 +140,8 @@ durable approvals           # list pending approvals (approve / deny from termin
 ./scripts/agentctl backup           # hot SQLite backup
 
 # Verification
-npm test                    # unit & architecture tests
+bash scripts/check.sh       # full gate: tsc + npm test + 3 Go modules + contract eval
+npm test                    # unit, wire-contract & architecture DAG tests
 npm run eval                # guard & config/doc contract evals
 ```
 
@@ -151,6 +158,10 @@ npm run eval                # guard & config/doc contract evals
 | [docs/operations.md](docs/operations.md) | `launchd`, storage lock, backups, log rotation, and troubleshooting |
 | [docs/loop-ledger.md](docs/loop-ledger.md) | Ordered session checklists (`plan` / `tick`) |
 | [docs/wire-contract-guard.md](docs/wire-contract-guard.md) | Cross-language TS ↔ Go wire contract tests |
+| [docs/thread-stream-ledger.md](docs/thread-stream-ledger.md) | Cross-runtime `pi.live` projection & stream sequence golden tests |
+| [docs/magpie-routing.md](docs/magpie-routing.md) | Auxiliary model fallback and Magpie routing groups |
+| [docs/harness-usage.md](docs/harness-usage.md) | Which Pi Durable capabilities are used vs deliberately skipped |
+| [DESIGN.md](DESIGN.md) | Architectural Cockpit design system for desktop & Card 2.0 |
 | [client-go/README.md](client-go/README.md) | Desktop client screens, shortcuts, and build notes |
 | [evals/README.md](evals/README.md) | Offline guard and contract evaluation harness |
 

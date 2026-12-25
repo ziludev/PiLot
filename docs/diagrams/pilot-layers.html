@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Layering · PiLot</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *,*::before,*::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #F7F7F4; }
+  body { width: 1240px; height: 852px; overflow: hidden; }
+  svg { display: block; }
+</style>
+</head>
+<body>
+<svg width="1240" height="852" viewBox="0 0 1240 852" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <marker id="ar" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
+    <polygon points="0 0, 9 3.5, 0 7" fill="#46536B"/>
+  </marker>
+  <marker id="ar-a" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
+    <polygon points="0 0, 9 3.5, 0 7" fill="#1069EB"/>
+  </marker>
+</defs>
+<rect width="1240" height="852" fill="#F7F7F4"/>
+<text x="60" y="48" fill="#5C6B85" font-size="10" font-family="Geist Mono, ui-monospace, monospace" letter-spacing="2.6">MODULE LAYERING</text>
+<text x="60" y="88" fill="#182235" font-size="33" font-family="Instrument Serif, Georgia, serif" letter-spacing="-0.4">Strict downward DAG — zero cycles, zero inversions</text>
+<text x="60" y="116" fill="#46536B" font-size="13" font-family="Geist, system-ui, sans-serif">Automated gates in scripts/check.sh enforce dependency direction, file size, route ownership, and silent-catch hygiene.</text>
+<rect x="60" y="160" width="390" height="130" rx="7" fill="#FFFFFF" stroke="#5C6B85" stroke-width="1"/>
+<rect x="76" y="174" width="65" height="15" rx="2" fill="none" stroke="#5C6B85" stroke-opacity="0.45" stroke-width="0.9"/>
+<text x="109" y="185.5" fill="#5C6B85" font-size="8" font-family="Geist Mono, ui-monospace, monospace" text-anchor="middle" letter-spacing="1">ADAPTERS</text>
+<text x="76" y="218" fill="#182235" font-size="16" font-family="Geist, system-ui, sans-serif" font-weight="600">src/feishu/</text>
+<text x="76" y="240" fill="#46536B" font-size="11.5" font-family="Geist Mono, ui-monospace, monospace">Card 2.0 · FeishuBridgeState</text>
+<text x="76" y="259" fill="#46536B" font-size="11.5" font-family="Geist Mono, ui-monospace, monospace">inbound · settle · delivery · clarify-card</text>
+<rect x="480" y="160" width="390" height="130" rx="7" fill="#FFFFFF" stroke="#5C6B85" stroke-width="1"/>
+<rect x="496" y="174" width="65" height="15" rx="2" fill="none" stroke="#5C6B85" stroke-opacity="0.45" stroke-width="0.9"/>
+<text x="529" y="185.5" fill="#5C6B85" font-size="8" font-family="Geist Mono, ui-monospace, monospace" text-anchor="middle" letter-spacing="1">ADAPTERS</text>
+<text x="496" y="218" fill="#182235" font-size="16" font-family="Geist, system-ui, sans-serif" font-weight="600">src/server/</text>
+<text x="496" y="240" fill="#46536B" font-size="11.5" font-family="Geist Mono, ui-monospace, monospace">HTTP/WS · wire.ts · allowlisted routes</text>
+<text x="496" y="259" fill="#46536B" font-size="11.5" font-family="Geist Mono, ui-monospace, monospace">chat · tasks · admin · git · health</text>
+<line x1="255" y1="290" x2="255" y2="332" stroke="#46536B" stroke-width="1.3" marker-end="url(#ar)"/>
+<line x1="675" y1="290" x2="675" y2="332" stroke="#46536B" stroke-width="1.3" marker-end="url(#ar)"/>
+<rect x="60" y="336" width="810" height="130" rx="7" fill="#FFFFFF" stroke="#5C6B85" stroke-width="1"/>
+<rect x="76" y="350" width="78" height="15" rx="2" fill="none" stroke="#5C6B85" stroke-opacity="0.45" stroke-width="0.9"/>
+<text x="115" y="361.5" fill="#5C6B85" font-size="8" font-family="Geist Mono, ui-monospace, monospace" text-anchor="middle" letter-spacing="1">EXTENSIONS</text>
+<text x="76" y="394" fill="#182235" font-size="16" font-family="Geist, system-ui, sans-serif" font-weight="600">src/extensions/</text>
+<text x="76" y="416" fill="#46536B" font-size="11.5" font-family="Geist Mono, ui-monospace, monospace">hooks · tools · subagents-pipeline · roles · memory · approval · clarify · ledger</text>
+<text x="76" y="435" fill="#46536B" font-size="11.5" font-family="Geist Mono, ui-monospace, monospace">may import runtime/ and core/ — never feishu/ or server/</text>
+<line x1="465" y1="466" x2="465" y2="508" stroke="#46536B" stroke-width="1.3" marker-end="url(#ar)"/>
+<rect x="60" y="512" width="810" height="130" rx="7" fill="#FFFFFF" stroke="#5C6B85" stroke-width="1"/>
+<rect x="76" y="526" width="59" height="15" rx="2" fill="none" stroke="#5C6B85" stroke-opacity="0.45" stroke-width="0.9"/>
+<text x="105" y="537.5" fill="#5C6B85" font-size="8" font-family="Geist Mono, ui-monospace, monospace" text-anchor="middle" letter-spacing="1">RUNTIME</text>
+<text x="76" y="570" fill="#182235" font-size="16" font-family="Geist, system-ui, sans-serif" font-weight="600">src/runtime/</text>
+<text x="76" y="592" fill="#46536B" font-size="11.5" font-family="Geist Mono, ui-monospace, monospace">models · projects · gate · curator · identity · budget · telemetry</text>
+<text x="76" y="611" fill="#46536B" font-size="11.5" font-family="Geist Mono, ui-monospace, monospace">may import core/ — never extensions/, feishu/, or server/</text>
+<line x1="465" y1="642" x2="465" y2="684" stroke="#46536B" stroke-width="1.3" marker-end="url(#ar)"/>
+<rect x="60" y="688" width="810" height="130" rx="7" fill="rgba(16,105,235,0.07)" stroke="#1069EB" stroke-width="1.5"/>
+<rect x="76" y="702" width="40" height="15" rx="2" fill="none" stroke="#1069EB" stroke-opacity="0.45" stroke-width="0.9"/>
+<text x="96" y="713.5" fill="#1069EB" font-size="8" font-family="Geist Mono, ui-monospace, monospace" text-anchor="middle" letter-spacing="1">CORE</text>
+<text x="76" y="746" fill="#182235" font-size="16" font-family="Geist, system-ui, sans-serif" font-weight="600">src/core/</text>
+<text x="76" y="768" fill="#46536B" font-size="11.5" font-family="Geist Mono, ui-monospace, monospace">access · audit · channel · turn-lifecycle · live · task-events · stray</text>
+<text x="76" y="787" fill="#46536B" font-size="11.5" font-family="Geist Mono, ui-monospace, monospace">project-docs · memory-docs · contract-hash — zero upward edges</text>
+<path d="M 60,225.0 L 32,225.0 L 32,753.0 L 56,753.0" fill="none" stroke="#1069EB" stroke-width="1.3" stroke-linejoin="round" marker-end="url(#ar-a)"/>
+<text x="920" y="178" fill="#5C6B85" font-size="8.5" font-family="Geist Mono, ui-monospace, monospace" letter-spacing="2">0 RUNTIME CYCLES</text>
+<text x="920" y="200" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">DFS cycle check across</text>
+<text x="920" y="218" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">src/ on every npm test.</text>
+<text x="920" y="272" fill="#5C6B85" font-size="8.5" font-family="Geist Mono, ui-monospace, monospace" letter-spacing="2">0 LAYER INVERSIONS</text>
+<text x="920" y="294" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">9 forbidden upward edges</text>
+<text x="920" y="312" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">in tests/architecture.test.ts.</text>
+<text x="920" y="366" fill="#5C6B85" font-size="8.5" font-family="Geist Mono, ui-monospace, monospace" letter-spacing="2">800-LINE CAP</text>
+<text x="920" y="388" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">Shared ceiling across both</text>
+<text x="920" y="406" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">TS and Go source files.</text>
+<text x="920" y="460" fill="#5C6B85" font-size="8.5" font-family="Geist Mono, ui-monospace, monospace" letter-spacing="2">0 SILENT FALLBACKS</text>
+<text x="920" y="482" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">quietCatchFallback = 0;</text>
+<text x="920" y="500" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">explicit NON_CLIENT_ROUTES</text>
+<text x="920" y="518" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">allowlist guards /api/*.</text>
+<text x="920" y="578" fill="#5C6B85" font-size="8.5" font-family="Geist Mono, ui-monospace, monospace" letter-spacing="2">GATE COMMAND</text>
+<text x="920" y="600" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">bash scripts/check.sh</text>
+<text x="920" y="618" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">tsc · npm test · 3 Go mods</text>
+<text x="920" y="636" fill="#46536B" font-size="12" font-family="Geist, system-ui, sans-serif">· contract eval suite.</text>
+</svg>
+</body>
+</html>
