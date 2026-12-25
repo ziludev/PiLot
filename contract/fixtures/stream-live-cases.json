@@ -1,0 +1,290 @@
+[
+  {
+    "name": "idle_empty",
+    "view": {
+      "docs": {}
+    },
+    "expect": {
+      "busy": false,
+      "text": "",
+      "thinking": "",
+      "activeTool": "",
+      "hint": ""
+    }
+  },
+  {
+    "name": "empty_live_object",
+    "view": {
+      "docs": {
+        "pi.live": {}
+      }
+    },
+    "expect": {
+      "busy": false,
+      "text": "",
+      "thinking": "",
+      "activeTool": "",
+      "hint": ""
+    }
+  },
+  {
+    "name": "streaming_text_with_whitespace_chunks",
+    "view": {
+      "docs": {
+        "pi.live": {
+          "run": {
+            "taskId": 7
+          },
+          "generation": {
+            "message": {
+              "content": [
+                {
+                  "type": "text",
+                  "text": "你好"
+                },
+                {
+                  "type": "text",
+                  "text": "\n\n"
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "text",
+                  "text": "世界"
+                }
+              ]
+            }
+          },
+          "tools": []
+        }
+      }
+    },
+    "expect": {
+      "busy": true,
+      "text": "你好\n\n 世界",
+      "thinking": "",
+      "activeTool": "",
+      "hint": ""
+    }
+  },
+  {
+    "name": "thinking_and_redacted",
+    "view": {
+      "docs": {
+        "pi.live": {
+          "run": {
+            "taskId": 8
+          },
+          "generation": {
+            "message": {
+              "content": [
+                {
+                  "type": "thinking",
+                  "thinking": "先查日志"
+                },
+                {
+                  "type": "redacted_thinking",
+                  "data": "opaque"
+                },
+                {
+                  "type": "text",
+                  "text": "最终答案"
+                }
+              ]
+            }
+          },
+          "tools": []
+        }
+      }
+    },
+    "expect": {
+      "busy": true,
+      "text": "最终答案",
+      "thinking": "先查日志",
+      "activeTool": "",
+      "hint": ""
+    }
+  },
+  {
+    "name": "tool_running_details_beats_output",
+    "view": {
+      "docs": {
+        "pi.live": {
+          "run": {
+            "taskId": 42
+          },
+          "generation": {
+            "message": {
+              "content": []
+            }
+          },
+          "tools": [
+            {
+              "callId": "c1",
+              "name": "bash",
+              "status": "running",
+              "output": "ok line\n",
+              "details": {
+                "command": "  go   test\n ./...  "
+              }
+            }
+          ]
+        }
+      }
+    },
+    "expect": {
+      "busy": true,
+      "text": "",
+      "thinking": "",
+      "activeTool": "bash",
+      "hint": "go test ./..."
+    }
+  },
+  {
+    "name": "tool_running_output_tail",
+    "view": {
+      "docs": {
+        "pi.live": {
+          "run": {
+            "taskId": 43
+          },
+          "generation": null,
+          "tools": [
+            {
+              "callId": "c2",
+              "name": "bash",
+              "status": "running",
+              "output": "building\n# pass 321\n\n  \n"
+            }
+          ]
+        }
+      }
+    },
+    "expect": {
+      "busy": true,
+      "text": "",
+      "thinking": "",
+      "activeTool": "bash",
+      "hint": "# pass 321"
+    }
+  },
+  {
+    "name": "tool_running_last_slot_wins",
+    "view": {
+      "docs": {
+        "pi.live": {
+          "run": {
+            "taskId": 44
+          },
+          "generation": {
+            "message": {
+              "content": []
+            }
+          },
+          "tools": [
+            {
+              "callId": "c1",
+              "name": "read",
+              "status": "running",
+              "output": "old\n",
+              "details": {
+                "path": "a.ts"
+              }
+            },
+            {
+              "callId": "c2",
+              "name": "bash",
+              "status": "running",
+              "output": "second\n"
+            }
+          ]
+        }
+      }
+    },
+    "expect": {
+      "busy": true,
+      "text": "",
+      "thinking": "",
+      "activeTool": "bash",
+      "hint": "second"
+    }
+  },
+  {
+    "name": "tool_running_last_slot_without_hint_clears_activity",
+    "view": {
+      "docs": {
+        "pi.live": {
+          "run": {
+            "taskId": 45
+          },
+          "generation": {
+            "message": {
+              "content": []
+            }
+          },
+          "tools": [
+            {
+              "callId": "c1",
+              "name": "read",
+              "status": "running",
+              "output": "old\n"
+            },
+            {
+              "callId": "c2",
+              "name": "bash",
+              "status": "running"
+            }
+          ]
+        }
+      }
+    },
+    "expect": {
+      "busy": true,
+      "text": "",
+      "thinking": "",
+      "activeTool": "bash",
+      "hint": ""
+    }
+  },
+  {
+    "name": "run_finished_clears_live",
+    "view": {
+      "docs": {
+        "pi.live": {
+          "run": null,
+          "generation": {
+            "message": {
+              "content": [
+                {
+                  "type": "thinking",
+                  "thinking": "残留思考"
+                },
+                {
+                  "type": "text",
+                  "text": "残留文本"
+                }
+              ]
+            }
+          },
+          "tools": [
+            {
+              "callId": "c9",
+              "name": "bash",
+              "status": "running",
+              "output": "still\n"
+            }
+          ]
+        }
+      }
+    },
+    "expect": {
+      "busy": false,
+      "text": "",
+      "thinking": "",
+      "activeTool": "",
+      "hint": ""
+    }
+  }
+]
