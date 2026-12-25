@@ -129,7 +129,14 @@ export function createFeishuContent(deps: FeishuContentDeps) {
     // `im` goes through feishu-gw, which answers with the sender only — no type, no body — so every
     // quote used to arrive as "（没有可读的文字）". Message history is the one call the SDK keeps.
     const response = await client.im.message
-      .get({ path: { message_id: parentId } })
+      .get({
+        path: { message_id: parentId },
+        // Without `user_card_content` Feishu hands back the 2.0 placeholder
+        // ("请升级至最新版本客户端"): the card's words are lost on every quote of somebody
+        // else's card. With it the body is the card as the reader sees it (elements[].content +
+        // header.title), which quoteText() already walks.
+        params: { card_msg_content_type: "user_card_content" },
+      })
       .catch((error: unknown) => {
         logError("feishu", "could not read the quoted message", error);
         return undefined;

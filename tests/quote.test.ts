@@ -75,6 +75,28 @@ test("a quoted card keeps the words inside it", () => {
   assert.equal(quoteText("interactive", card), "上线通知 example-service 已部署到测试环境");
 });
 
+// `im.message.get` with card_msg_content_type=user_card_content: the card as the reader sees it.
+test("a quoted 2.0 card read back with user_card_content keeps its text", () => {
+  const card = JSON.stringify({
+    schema: "2.0",
+    header: { title: { tag: "plain_text", content: "已完成" } },
+    body: {
+      direction: "vertical",
+      elements: [{ tag: "markdown", content: "处理完了：三条待确认" }],
+    },
+  });
+  assert.match(quoteText("interactive", card), /已完成/);
+  assert.match(quoteText("interactive", card), /处理完了：三条待确认/);
+  // The legacy placeholder is still not fed to the model.
+  const placeholder = JSON.stringify({
+    title: "已完成",
+    elements: [[{ tag: "text", text: "请升级至最新版本客户端，以查看内容" }]],
+  });
+  const quoted = quoteText("interactive", placeholder);
+  assert.match(quoted, /已完成/);
+  assert.doesNotMatch(quoted, /请升级至最新版本客户端/);
+});
+
 test("a topic group always answers inside the topic, whatever the mention", () => {
   const plain = { chat_type: "group", message_id: "om_1", mentions: [] } as never;
   assert.equal(wantsThread(plain, true), true);
