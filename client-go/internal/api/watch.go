@@ -174,6 +174,12 @@ func decodeFrame(data []byte, tree any) (protocol.Frame, any, error) {
 	return protocol.Frame{Value: &value}, root, nil
 }
 
+// ApplyWireFrame applies one raw WS frame JSON message to tree and returns
+// the projected frame plus the updated baseline tree.
+func ApplyWireFrame(data []byte, tree any) (protocol.Frame, any, error) {
+	return decodeFrame(data, tree)
+}
+
 func (c *Client) watchURL(conversationID int) string {
 	base := c.baseURL
 	if rest, ok := strings.CutPrefix(base, "https://"); ok {

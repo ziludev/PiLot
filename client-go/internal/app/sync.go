@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"hash/fnv"
+	"reflect"
 	"strconv"
 	"sync"
 	"time"
@@ -497,9 +498,15 @@ func (a *App) applyFrame(result *frameResult) {
 		changed = true
 	}
 	if result.frame.Value.Docs != nil {
-		th.live = result.frame.Value.Docs["pi.live"]
-		th.inbox = result.frame.Value.Docs["pi.inbox"].Items
-		changed = true
+		live := result.frame.Value.Docs["pi.live"]
+		inbox := result.frame.Value.Docs["pi.inbox"].Items
+		// A frame repeating the same live docs must not bump the version: the
+		// bridge sends the docs map on every value frame, changed or not.
+		if !reflect.DeepEqual(live, th.live) || !reflect.DeepEqual(inbox, th.inbox) {
+			th.live = live
+			th.inbox = inbox
+			changed = true
+		}
 	}
 	if changed {
 		th.version++

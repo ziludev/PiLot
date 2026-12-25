@@ -6,7 +6,9 @@ export type LiveSnapshot = {
   text: string;
   /** Human-readable label of the tool round currently running. */
   tools: string[];
-  /** Tail of the running tool's output: this is what makes progress visible. */
+  /** Name of the last tool slot that is still running, if any. */
+  activeTool?: string;
+  /** What the running tool is doing: reported details first, else its output tail. */
   activity?: string;
   /** Identities of the calls in this round: two `bash` rounds in a row differ here, not by name. */
   callIds?: string[];
@@ -48,11 +50,45 @@ function partsOfMessage(message: unknown, type: string, key: string): string {
   return text;
 }
 
+/** Collapses runs of whitespace so a hint stays on one line. */
+function oneLine(text: string): string {
+  return text
+    .split(/\s+/u)
+    .filter((part) => part.length > 0)
+    .join(" ");
+}
+
+const HINT_KEYS = ["command", "path", "file", "query", "url"] as const;
+const LIVE_HINT_CHARS = 120;
+
+/** What a running tool slot reports, else the newest non-empty line of its output. */
+function slotHint(slot: Json): string | undefined {
+  const details = asRecord(slot["details"]);
+  if (details !== undefined) {
+    for (const key of HINT_KEYS) {
+      const value = details[key];
+      if (typeof value !== "string") continue;
+      const hint = oneLine(value);
+      if (hint.length > 0) return hint.slice(0, LIVE_HINT_CHARS);
+    }
+  }
+  const output = slot["output"];
+  if (typeof output !== "string") return undefined;
+  const lines = output.split("\n");
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const hint = oneLine(lines[i] as string);
+    if (hint.length > 0) return hint.slice(0, LIVE_HINT_CHARS);
+  }
+  return undefined;
+}
+
 /** Reads `pi.live` out of a conversation view. */
-function readLive(view: unknown): LiveSnapshot {
+export function readLive(view: unknown): LiveSnapshot {
   const docs = asRecord(asRecord(view)?.["docs"]);
   const live = asRecord(docs?.["pi.live"]);
   if (live === undefined) return { text: "", tools: [], busy: false };
+  const run = asRecord(live["run"]);
+  if (run === undefined) return { text: "", tools: [], busy: false };
 
   const generation = asRecord(live["generation"]);
   const text = textOfMessage(generation?.["message"]);
@@ -60,6 +96,7 @@ function readLive(view: unknown): LiveSnapshot {
 
   const tools: string[] = [];
   const callIds: string[] = [];
+  let activeTool: string | undefined;
   let activity: string | undefined;
   const slots = live["tools"];
   if (Array.isArray(slots)) {
@@ -71,27 +108,23 @@ function readLive(view: unknown): LiveSnapshot {
       const callId = record?.["callId"];
       if (typeof callId === "string") callIds.push(callId);
       if (record?.["status"] !== "running") continue;
-      const output = record?.["output"];
-      if (typeof output !== "string") continue;
-      const tail = output
-        .split("\n")
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0)
-        .pop();
-      if (tail !== undefined) activity = tail.slice(0, 120);
+      // The last running slot is the one to name; reset activity so an earlier
+      // slot's hint cannot leak into it.
+      activeTool = name;
+      activity = slotHint(record);
     }
   }
 
-  const run = asRecord(live["run"]);
-  const turns = run?.["turns"];
+  const turns = run["turns"];
   return {
     text,
     tools,
     callIds,
     ...(thinking.length === 0 ? {} : { thinking }),
     ...(typeof turns === "number" ? { turns } : {}),
+    ...(activeTool === undefined ? {} : { activeTool }),
     activity,
-    busy: run !== undefined,
+    busy: true,
   };
 }
 

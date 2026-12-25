@@ -419,7 +419,9 @@ func (a *App) liveRow() (threadRow, bool) {
 	if json.Unmarshal(th.live.Generation, &generation) == nil {
 		var said, thought []string
 		for _, part := range generation.Message.Content {
-			if part.Type == "text" && strings.TrimSpace(part.Text) != "" {
+			// Keep whitespace-only chunks: streamed text arrives a piece at a time and
+			// dropping a "\n\n" would glue the surrounding words together.
+			if part.Type == "text" && part.Text != "" {
 				said = append(said, part.Text)
 			}
 			if part.Type == "thinking" && strings.TrimSpace(part.Thinking) != "" {
