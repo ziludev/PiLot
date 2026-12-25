@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { cliFailure, expandHome, nearestLogstores, parseDbQuery, parseLogsQuery, searchRoot } from "../src/extensions/diagnostics.ts";
+import { cliFailure, expandHome, isTransientLogsFailure, nearestLogstores, parseDbQuery, parseLogsQuery, searchRoot } from "../src/extensions/diagnostics.ts";
 
 /**
  * The two read-only tools exist so a colleague can search the code and look at logs without a
@@ -129,4 +129,17 @@ test("a failing CLI call carries psql's own words, not just the command line", (
 test("a failure that is not the CLI's JSON envelope keeps the original error", () => {
   assert.equal(cliFailure("not json"), undefined);
   assert.equal(cliFailure('{"ok":false,"error":{"code":"AUTH"}}'), "AUTH");
+});
+
+/**
+ * SLS OAuth token refresh races (invalid_grant / 401) and dropped connections (EOF) were logged
+ * 11 times across 12-23~25; each was followed by a manual retry a few seconds later that worked.
+ * A read-only query should retry once itself instead of spending a model round on it.
+ */
+test("only the transient SLS failures are retried", () => {
+  assert.equal(isTransientLogsFailure("failed to refresh token, status code: 400, error: invalid_grant, description: refresh token is invalid."), true);
+  assert.equal(isTransientLogsFailure("status code: 401, Code: Unauthorized"), true);
+  assert.equal(isTransientLogsFailure("Post \"https://sls…\": EOF"), true);
+  assert.equal(isTransientLogsFailure("LogStoreNotExist: logstore app-prod-stdout does not exist"), false);
+  assert.equal(isTransientLogsFailure("query is too long"), false);
 });
