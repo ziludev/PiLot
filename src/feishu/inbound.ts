@@ -11,7 +11,7 @@ import {
   type ChatLevel,
 } from "../core/access.ts";
 import { record } from "../core/audit.ts";
-import { attachReaction, attachSubmission, claimForDelivery, clearCardPending, markCardPending } from "../core/cards.ts";
+import { attachReaction, attachSubmission, claimForDelivery, clearCardPending, markCardDelivered, markCardPending } from "../core/cards.ts";
 import { markTree } from "../git/changes.ts";
 import { settledClarifyCard, takeClarify, takePendingClarify } from "../extensions/clarify.ts";
 import { config } from "../config.ts";
@@ -22,6 +22,7 @@ import { type CardButton, type CardExtras } from "./card-types.ts";
 import { WORKING_HEADER, verdictHeader } from "./card-status.ts";
 import { runCommands, runEarlyCommands } from "./commands.ts";
 import { createFeishuContent } from "./content.ts";
+import { beginHandler } from "./handlers.ts";
 import type { FeishuDelivery } from "./delivery.ts";
 import type { FeishuIm } from "./gw.ts";
 import {
@@ -691,6 +692,15 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
   }
 
   async function handle(event: IncomingMessage, options: { replay?: boolean } = {}): Promise<void> {
+    const end = beginHandler();
+    try {
+      await handleEvent(event, options);
+    } finally {
+      end();
+    }
+  }
+
+  async function handleEvent(event: IncomingMessage, options: { replay?: boolean } = {}): Promise<void> {
     const raw = event.message;
     if (raw?.message_id === undefined || raw.chat_id === undefined) return;
     const message: FeishuMessage = { ...raw, message_id: raw.message_id, chat_id: raw.chat_id };
@@ -735,6 +745,9 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
         undefined,
         undefined,
         { callout: "red-50", ...(prepared.burst.length > 1 && prepared.rawPrompt.length > 0 ? { prompt: prepared.rawPrompt } : {}) },
+      );
+      await markCardDelivered(runtime.harness, context, prepared.requestId, false).catch((error: unknown) =>
+        logError("feishu", "could not mark failed card delivered", error),
       );
     } finally {
       prepared.slot.done();

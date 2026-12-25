@@ -2,6 +2,7 @@ import { config, requireFeishuOwner } from "./config.ts";
 import { openRuntime } from "./harness.ts";
 import { startFeishuBridge } from "./feishu/bridge.ts";
 import { drainGateway } from "./feishu/gw.ts";
+import { drainHandlers } from "./feishu/handlers.ts";
 import { startAgentServer } from "./server/index.ts";
 import { bootNews, clearBoot, hasRestartNote, markBoot } from "./runtime/restart.ts";
 import { startHeartbeat } from "./runtime/heartbeat.ts";
@@ -109,6 +110,11 @@ async function shutdown(signal: string): Promise<void> {
   bridge.stop();
   await server.close().catch((error: unknown) => { console.error("[agent] server close failed", error); });
   try {
+    // A submission settles (and `restart-later` sees "idle") before its answer is on the card, so
+    // SIGTERM can land mid-delivery. Closing the harness under it fails the pending-card clear and
+    // the next boot posts the already-completed answer again as 「重启后补发」 (12-25 14:54).
+    const handlers = await drainHandlers({ timeoutMs: 15_000 });
+    if (!handlers.drained) console.error(`[agent] ${handlers.pending} inbound handler(s) still open at exit`);
     // Waits for running task code to return, so in-flight turns settle cleanly.
     await runtime.close();
     // `runtime.close()` covers the turn, not the HTTP it left behind: a card patch fired while the

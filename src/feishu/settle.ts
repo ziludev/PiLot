@@ -1,4 +1,5 @@
 import { composeAnswer, type AnswerBlock } from "../core/answer.ts";
+import { markCardDelivered } from "../core/cards.ts";
 import { type markTree, touchedSince } from "../git/changes.ts";
 import { CLARIFY_INPUT, clarifyButtons, rememberClarifyCard, type takeClarify } from "../extensions/clarify.ts";
 import { config } from "../config.ts";
@@ -101,6 +102,14 @@ export function createFeishuSettler(deps: FeishuSettlerDeps) {
     const { inbound, chatId, conversation, convId, budget, replyOptions, rawPrompt, burst, startedAt, contextLabel, cardId, card } = prepared;
     const { message, replyTargetId } = inbound;
     const { settled, answerEntry, autoContinued, decisions, claim, clarify, turnSeconds, turnAgent, workDir, treeMark } = execution;
+
+    // The answer is on the wire: record it before ping / page-turn / compaction. Without this a
+    // restart in between leaves the record at `delivering` and the next boot posts the same
+    // finished answer again as 「已完成（重启后补发）」 (12-25 10:43 / 14:54).
+    const markDelivered = (answered: boolean): Promise<void> =>
+      markCardDelivered(runtime.harness, context, prepared.requestId, answered).catch((error: unknown) =>
+        logError("feishu", "could not mark card delivered", error),
+      );
 
     // Freeze live output first, then write the answer.
     await card.finish();
@@ -226,6 +235,7 @@ export function createFeishuSettler(deps: FeishuSettlerDeps) {
           ...promptExtra,
         },
       );
+      await markDelivered(true);
       await ping(autoContinued ? `✅ 答完了（自动续跑一次） · ${turnSeconds}s` : `✅ 答完了 · ${turnSeconds}s`);
       // A conversation this long makes every step cost about a minute, and the tokens still fit the
       // window, so threshold compaction never fires. Compact on message count instead, after the
@@ -272,6 +282,7 @@ export function createFeishuSettler(deps: FeishuSettlerDeps) {
         undefined,
         { callout: "orange-50", ...promptExtra },
       );
+      await markDelivered(false);
       await ping(`⏸️ 这轮到了 ${config.maxTurns} 步上限，续跑后仍未收尾 · ${turnSeconds}s`);
       return false;
     }
@@ -297,6 +308,7 @@ export function createFeishuSettler(deps: FeishuSettlerDeps) {
         undefined,
         { callout: "grey-50", ...promptExtra },
       );
+      await markDelivered(false);
       await ping(`⏹️ 已中断 · ${turnSeconds}s`);
       return false;
     }
@@ -332,6 +344,7 @@ export function createFeishuSettler(deps: FeishuSettlerDeps) {
       undefined,
       { callout: "grey-50", ...promptExtra },
     );
+    await markDelivered(false);
     await ping(`⚠️ 这轮没跑完（${stopReason(reason)}）· ${turnSeconds}s`);
     return false;
   }
