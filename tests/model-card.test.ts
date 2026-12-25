@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildModelCard, parseModelCommand, pickModelChoices, resolveModelPick } from "../src/feishu/parsing.ts";
+import { buildModelCard, parseModelCommand, pickModelChoices, resolveModelPick, settledModelCard } from "../src/feishu/parsing.ts";
 
 /**
  * `/model` in the Feishu chat. The line under an answer card used to be tested here too; it now
@@ -115,4 +115,24 @@ test("buildModelCard moves current label and primary highlight after switching m
       ["deepseek/deepseek-flash", "default"],
     ],
   );
+});
+
+test("settledModelCard drops buttons and confirms the chosen model", () => {
+  const settled = settledModelCard({
+    provider: "magpie",
+    modelId: "group/smart-split",
+    thinking: "high",
+    defaultModelId: "new-sitin-deepseek/deepseek-flash",
+  });
+  assert.equal(settled.meta, "🤖 模型 · 如需再换请发 /model");
+  assert.match(settled.markdown, /^✅ 已切到 `magpie\/group\/smart-split` · thinking \*\*high\*\*（下一轮生效）/m);
+  assert.match(settled.markdown, /默认：`new-sitin-deepseek\/deepseek-flash`/);
+  assert.equal("buttons" in settled, false);
+
+  const withoutDefault = settledModelCard({
+    provider: "magpie",
+    modelId: "group/smart-split",
+    thinking: "high",
+  });
+  assert.doesNotMatch(withoutDefault.markdown, /默认：/);
 });

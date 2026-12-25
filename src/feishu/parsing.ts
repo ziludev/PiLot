@@ -261,6 +261,24 @@ export function buildModelCard(input: {
   };
 }
 
+/** Terminal `/model` card after a button click: removes buttons so the choice is one-shot. */
+export function settledModelCard(input: {
+  provider: string;
+  modelId: string;
+  thinking: string;
+  defaultModelId?: string;
+}): { markdown: string; meta: string } {
+  const { provider, modelId, thinking, defaultModelId } = input;
+  const lines = [
+    `✅ 已切到 \`${provider}/${modelId}\` · thinking **${thinking}**（下一轮生效）`,
+    defaultModelId === undefined || defaultModelId.length === 0 ? "" : `默认：\`${defaultModelId}\`（新会话用它）`,
+  ].filter((line) => line.length > 0);
+  return {
+    markdown: lines.join("\n"),
+    meta: "🤖 模型 · 如需再换请发 /model",
+  };
+}
+
 /**
  * What the finished card says about files: three names and a count. On a phone
  * this is the one fact the client would otherwise be opened for — "did it actually touch anything,
