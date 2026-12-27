@@ -4,7 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { approvalReason } from "../src/extensions/approval.ts";
-import { allowedCorsOrigin, resolveWorkspaceFile } from "../src/server/index.ts";
+import {
+  allowedCorsOrigin,
+  isAllowedHost,
+  isAllowedWsOrigin,
+  isBlockedCrossSite,
+  resolveWorkspaceFile,
+} from "../src/server/index.ts";
 
 test("allowedCorsOrigin accepts loopback / WebView null origins and rejects external sites", () => {
   assert.equal(allowedCorsOrigin("http://localhost:3000"), "http://localhost:3000");
@@ -17,6 +23,45 @@ test("allowedCorsOrigin accepts loopback / WebView null origins and rejects exte
   assert.equal(allowedCorsOrigin("mygo://evil.example"), undefined);
   assert.equal(allowedCorsOrigin("https://evil.example"), undefined);
   assert.equal(allowedCorsOrigin(undefined), undefined);
+});
+
+test("isAllowedHost blocks DNS rebinding and accepts loopback or configured hosts", () => {
+  assert.equal(isAllowedHost("127.0.0.1:8787"), true);
+  assert.equal(isAllowedHost("localhost:8787"), true);
+  assert.equal(isAllowedHost("[::1]:8787"), true);
+  assert.equal(isAllowedHost("evil.example"), false);
+  assert.equal(isAllowedHost("evil.example:8787"), false);
+  assert.equal(isAllowedHost("127.0.0.1.evil.example"), false);
+  assert.equal(isAllowedHost(""), false);
+  assert.equal(isAllowedHost(undefined), false);
+  assert.equal(isAllowedHost("pilot.tailnet.ts.net:8787", ["pilot.tailnet.ts.net"]), true);
+});
+
+test("isBlockedCrossSite rejects cross-site web page requests while allowing native clients and share navigation", () => {
+  assert.equal(isBlockedCrossSite({}, "POST"), false);
+  assert.equal(isBlockedCrossSite({ "sec-fetch-site": "same-origin" }, "POST"), false);
+  assert.equal(isBlockedCrossSite({ "sec-fetch-site": "none" }, "GET"), false);
+  assert.equal(isBlockedCrossSite({ "sec-fetch-site": "cross-site", "sec-fetch-mode": "cors" }, "POST"), true);
+  assert.equal(isBlockedCrossSite({ "sec-fetch-site": "cross-site", "sec-fetch-mode": "no-cors" }, "GET"), true);
+  assert.equal(
+    isBlockedCrossSite({ "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate" }, "GET", {
+      allowTopLevelNavigate: true,
+    }),
+    false,
+  );
+  assert.equal(
+    isBlockedCrossSite({ "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate" }, "POST", {
+      allowTopLevelNavigate: true,
+    }),
+    true,
+  );
+});
+
+test("isAllowedWsOrigin permits native clients and loopback/mygo origins, rejecting external web pages", () => {
+  assert.equal(isAllowedWsOrigin(undefined), true);
+  assert.equal(isAllowedWsOrigin("mygo://localhost"), true);
+  assert.equal(isAllowedWsOrigin("http://127.0.0.1:8787"), true);
+  assert.equal(isAllowedWsOrigin("https://evil.example"), false);
 });
 
 test("resolveWorkspaceFile allows normal files and blocks traversal or symlink escapes", async () => {

@@ -14,8 +14,25 @@ import { dirname, join } from "node:path";
 
 import { topicTitle } from "../core/threads.ts";
 
-import { allowedCorsOrigin, bearer, entryText, PayloadTooLargeError, send, tokenMatches, MAX_JSON_BYTES } from "./http-util.ts";
-export { allowedCorsOrigin, resolveWorkspaceFile } from "./http-util.ts";
+import {
+  allowedCorsOrigin,
+  bearer,
+  configuredExtraHosts,
+  entryText,
+  isAllowedHost,
+  isBlockedCrossSite,
+  PayloadTooLargeError,
+  send,
+  tokenMatches,
+  MAX_JSON_BYTES,
+} from "./http-util.ts";
+export {
+  allowedCorsOrigin,
+  isAllowedHost,
+  isAllowedWsOrigin,
+  isBlockedCrossSite,
+  resolveWorkspaceFile,
+} from "./http-util.ts";
 import type { ServerRouteContext } from "./context.ts";
 import { handleChatRoutes } from "./chat.ts";
 import { handleTasksRoutes } from "./tasks.ts";
@@ -171,8 +188,12 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
   };
 
 
+  const extraHosts = configuredExtraHosts();
   const server = createServer(async (req, res) => {
     try {
+      if (!isAllowedHost(req.headers.host, extraHosts)) {
+        return send(res, 403, { error: "forbidden host" });
+      }
       const corsOrigin = allowedCorsOrigin(req.headers.origin);
       if (corsOrigin !== undefined) {
         res.setHeader("access-control-allow-origin", corsOrigin);
@@ -185,41 +206,48 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
       const path = url.pathname;
 
       // A one-time page carries its own credential in the path, so it is answered before the API
-      // token: the person opening the link has no token and should not need one.
-      const page = await routePage(req.method ?? "GET", path, async () => {
-        let body = "";
-        let total = 0;
-        for await (const chunk of req) {
-          total += Buffer.byteLength(chunk as Buffer | string);
-          if (total > MAX_JSON_BYTES) throw new PayloadTooLargeError();
-          body += String(chunk);
+      // token: the person opening the link has no token and should not need one. Top-level browser
+      // navigation from Feishu/chat is allowed, while cross-site XHR/fetch from arbitrary web pages
+      // is still rejected.
+      if (!isBlockedCrossSite(req.headers, req.method, { allowTopLevelNavigate: true })) {
+        const page = await routePage(req.method ?? "GET", path, async () => {
+          let body = "";
+          let total = 0;
+          for await (const chunk of req) {
+            total += Buffer.byteLength(chunk as Buffer | string);
+            if (total > MAX_JSON_BYTES) throw new PayloadTooLargeError();
+            body += String(chunk);
+          }
+          return body;
+        });
+        if (page !== undefined) {
+          res.writeHead(page.status, {
+            "content-type": page.type,
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-frame-options": "DENY",
+          });
+          res.end(page.body);
+          return;
         }
-        return body;
-      });
-      if (page !== undefined) {
-        res.writeHead(page.status, {
-          "content-type": page.type,
-          "cache-control": "no-store",
-          "referrer-policy": "no-referrer",
-          "x-frame-options": "DENY",
-        });
-        res.end(page.body);
-        return;
+
+        const view = routeView(req.method ?? "GET", path);
+        if (view !== undefined) {
+          res.writeHead(view.status, {
+            "content-type": view.type,
+            "cache-control": "no-store",
+            "referrer-policy": "no-referrer",
+            "x-frame-options": "DENY",
+            "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'",
+          });
+          res.end(req.method === "HEAD" ? "" : view.body);
+          return;
+        }
       }
 
-      const view = routeView(req.method ?? "GET", path);
-      if (view !== undefined) {
-        res.writeHead(view.status, {
-          "content-type": view.type,
-          "cache-control": "no-store",
-          "referrer-policy": "no-referrer",
-          "x-frame-options": "DENY",
-          "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'",
-        });
-        res.end(req.method === "HEAD" ? "" : view.body);
-        return;
+      if (isBlockedCrossSite(req.headers, req.method)) {
+        return send(res, 403, { error: "cross-site request blocked" });
       }
-
       if (!tokenMatches(bearer(req))) return send(res, 401, { error: "unauthorized" });
 
       // One Feishu event, forwarded by feishu-gw when it owns the long connection. The answer is

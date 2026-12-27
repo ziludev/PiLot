@@ -2,7 +2,7 @@ import type { Server } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { Conversation } from "@earendil-works/pi-durable";
 import { type context as HarnessContext } from "../runtime-types.ts";
-import { bearer, tokenMatches } from "./http-util.ts";
+import { bearer, configuredExtraHosts, isAllowedHost, isAllowedWsOrigin, isBlockedCrossSite, tokenMatches } from "./http-util.ts";
 import { log, logError } from "../log.ts";
 import { idNumber } from "../ids.ts";
 
@@ -18,9 +18,17 @@ export function attachWebSocketServer(
   const { context, resolveConversation } = deps;
   const wss = new WebSocketServer({ noServer: true });
   const watches = new Map<WebSocket, () => Promise<void>>();
+  const extraHosts = configuredExtraHosts();
 
   server.on("upgrade", async (req, socket, head) => {
     try {
+      if (
+        !isAllowedHost(req.headers.host, extraHosts) ||
+        !isAllowedWsOrigin(req.headers.origin) ||
+        isBlockedCrossSite(req.headers, req.method)
+      ) {
+        return socket.destroy();
+      }
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
       if (url.pathname !== "/ws") return socket.destroy();
       if (!tokenMatches(bearer(req) || url.searchParams.get("token") || "")) return socket.destroy();
