@@ -74,7 +74,6 @@ import {
   type RemoveProjectResult,
   type Project,
 } from "./runtime/projects.ts";
-import { setHarnessRef, setRuntimeRef, setSessionContext } from "./runtime-ref.ts";
 import {
   forkAt,
   lookupMessage,
@@ -87,14 +86,13 @@ import { config } from "./config.ts";
 import { paths } from "./paths.ts";
 import { installExtensions, writeManifest } from "./extensions.ts";
 import { compactionPolicy } from "./extensions/compaction.ts";
-import { context, ChatsToken, type AgentRuntime, type BranchNameResult } from "./runtime-types.ts";
+import { context, ChatsToken, type AgentRuntime, type BranchNameResult, type ExtensionHost } from "./runtime-types.ts";
 import { idNumber, toConversationId } from "./ids.ts";
 import { createProjectServices } from "./harness-projects.ts";
 import { createThreadServices } from "./harness-threads.ts";
 
 export { context, ChatsToken };
 export type { AgentRuntime, BranchNameResult };
-/** chat surface id (Feishu chat_id, "cli", ...) -> conversation id. Session-scoped, so it survives restarts. */
 /** How long each approval made a run wait, so the turn timeline can show it. */
 const ApprovalWaits = defineDoc<{
   waits: Array<{ conversationId: number; tool: string; start: number; end: number }>;
@@ -139,12 +137,21 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
   // boot rather than halving a turn between Go and Node.
   const toolbox = await startToolbox();
 
+  // Local late-bound host closure scoped to this runtime instance (no process-global singleton).
+  let harnessRef: Harness | undefined;
+  let runtimeRef: AgentRuntime | undefined;
+  const host: ExtensionHost = {
+    getHarness: () => harnessRef,
+    getSessionContext: () => context,
+    getRuntime: () => runtimeRef,
+  };
+
   // Before the first install: every tool, including MCP's, becomes a span of the turn that called it.
   const registry = createRegistry();
   instrumentRegistry(registry);
   // The boot order lives in extensions.ts; this call also refuses a catalog with a name or tool
   // claimed twice, and leaves the list on disk for `durable extensions`.
-  const installed = installExtensions(registry, { toolbox, mcp });
+  const installed = installExtensions(registry, { toolbox, mcp, host });
   writeManifest(paths.data, installed);
 
   // Spans into their own file: `durable trace` reads it read-only while the agent runs.
@@ -193,8 +200,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
   harness.resume();
   // One cheap call, once in the life of the storage: the agent picks the name it answers to.
   await chooseName(harness, models, context).catch((error: unknown) => logError("identity", "name choice failed", error));
-  setHarnessRef(harness);
-  setSessionContext(context);
+  harnessRef = harness;
   setTaskEventSink(harness, context);
   // Session grants are read by the guard on every tool call: load them once at boot.
   await loadGrants(harness, context).catch((error) => logError("approval", "could not load grants", error));
@@ -419,6 +425,8 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
         // Drain and close the span store last: closing the harness settles the final spans.
         await telemetry?.close().catch((error: unknown) => logError("harness", "could not close telemetry", error));
       } finally {
+        harnessRef = undefined;
+        runtimeRef = undefined;
         // Release only after storage is closed so a successor cannot open it concurrently.
         releaseStorageLock();
       }
@@ -430,7 +438,7 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
   prewarmSurfaces(
     Object.entries(chats?.chats ?? {}).map(([surfaceId, id]) => [surfaceId, idNumber(id)]),
   );
-  setRuntimeRef(runtime);
+  runtimeRef = runtime;
   return runtime;
 }
 

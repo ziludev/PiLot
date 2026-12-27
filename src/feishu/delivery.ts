@@ -453,8 +453,8 @@ header?: CardHeader,
     const slot = enqueueTurn(idNumber(conversation.id));
     if (slot.queued) {
       card.setStatus("⏸️ 排队中 · 上一条还在跑");
-      await slot.wait;
-      if (slot.cancelled()) {
+      const turnLock = await slot.acquire();
+      if (turnLock.status === "cancelled") {
         // Dropped on purpose: a routine has a next period, so skipping this fire loses nothing.
         slot.done();
         await card.finish();

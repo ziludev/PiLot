@@ -1,7 +1,7 @@
 import { defineExtension, defineTool, section } from "@earendil-works/pi-durable";
 import { obj, opt, str } from "@earendil-works/pi-schema";
 import type { Context } from "@earendil-works/chord/context";
-import { getRuntime } from "../runtime-ref.ts";
+import type { ExtensionHost } from "../runtime-types.ts";
 import { ConversationProjectDoc, ProjectsDoc } from "../runtime/projects.ts";
 import { log } from "../log.ts";
 import { idNumber } from "../ids.ts";
@@ -11,69 +11,71 @@ import { idNumber } from "../ids.ts";
  * to say "work in example-service" and get a worktree there. The client has UI for this;
  * in chat the tool is the only surface.
  */
-const openProject = defineTool({
-  name: "open_project",
-  deferred: true,
-  description:
-    "切换工作仓库。当 alex 让你改/查另一个 git 仓库（如「看看 example-service 的日志」「修一下 flicker」）时先调用它：会切到该仓库并为本会话建独立 worktree 与分支，之后 bash/read/write 都作用在新仓库里，对话上下文保留。不带 project 则列出可用项目。",
-  parameters: obj({
-    project: opt(str({ description: "项目名、id 或路径片段" })),
-    base: opt(str({ description: "从这个分支开 worktree，默认仓库的当前分支" })),
-  }),
-  replay: "safe",
-  execute: async (args, api, context: Context) => {
-    const runtime = getRuntime();
-    if (runtime === undefined) {
-      return { output: [{ type: "text" as const, text: "运行时还没就绪，稍后再试" }] };
-    }
-    const projects = await runtime.projects();
-    const currentId = await runtime.projectOfConversation(idNumber(api.conversationId));
+function createOpenProjectTool(host: Pick<ExtensionHost, "getRuntime">) {
+  return defineTool({
+    name: "open_project",
+    deferred: true,
+    description:
+      "切换工作仓库。当 alex 让你改/查另一个 git 仓库（如「看看 example-service 的日志」「修一下 flicker」）时先调用它：会切到该仓库并为本会话建独立 worktree 与分支，之后 bash/read/write 都作用在新仓库里，对话上下文保留。不带 project 则列出可用项目。",
+    parameters: obj({
+      project: opt(str({ description: "项目名、id 或路径片段" })),
+      base: opt(str({ description: "从这个分支开 worktree，默认仓库的当前分支" })),
+    }),
+    replay: "safe",
+    execute: async (args, api, context: Context) => {
+      const runtime = host.getRuntime();
+      if (runtime === undefined) {
+        return { output: [{ type: "text" as const, text: "运行时还没就绪，稍后再试" }] };
+      }
+      const projects = await runtime.projects();
+      const currentId = await runtime.projectOfConversation(idNumber(api.conversationId));
 
-    if (args.project === undefined || args.project.trim().length === 0) {
-      const lines = projects.map(
-        (project) =>
-          `- ${project.name}（id \`${project.id}\`）${project.id === currentId ? " ← 当前" : ""} — ${project.path}`,
+      if (args.project === undefined || args.project.trim().length === 0) {
+        const lines = projects.map(
+          (project) =>
+            `- ${project.name}（id \`${project.id}\`）${project.id === currentId ? " ← 当前" : ""} — ${project.path}`,
+        );
+        return {
+          output: [
+            {
+              type: "text" as const,
+              text: lines.length > 0 ? `可用项目：\n${lines.join("\n")}` : "还没有任何项目",
+            },
+          ],
+        };
+      }
+
+      const result = await runtime.switchProject(
+        idNumber(api.conversationId),
+        args.project,
+        args.base,
       );
+      if ("error" in result) {
+        return {
+          output: [
+            {
+              type: "text" as const,
+              text: `${result.error}\n可选：${result.candidates.join("、") || "（无）"}`,
+            },
+          ],
+        };
+      }
+      log("project", "open_project", {
+        conversationId: idNumber(api.conversationId),
+        project: result.project.id,
+        dir: result.dir,
+      });
       return {
         output: [
           {
             type: "text" as const,
-            text: lines.length > 0 ? `可用项目：\n${lines.join("\n")}` : "还没有任何项目",
+            text: `已切到项目 ${result.project.name}，工作目录 ${result.dir}，分支 ${result.branch}。之后的命令都在这里执行。`,
           },
         ],
       };
-    }
-
-    const result = await runtime.switchProject(
-      idNumber(api.conversationId),
-      args.project,
-      args.base,
-    );
-    if ("error" in result) {
-      return {
-        output: [
-          {
-            type: "text" as const,
-            text: `${result.error}\n可选：${result.candidates.join("、") || "（无）"}`,
-          },
-        ],
-      };
-    }
-    log("project", "open_project", {
-      conversationId: idNumber(api.conversationId),
-      project: result.project.id,
-      dir: result.dir,
-    });
-    return {
-      output: [
-        {
-          type: "text" as const,
-          text: `已切到项目 ${result.project.name}，工作目录 ${result.dir}，分支 ${result.branch}。之后的命令都在这里执行。`,
-        },
-      ],
-    };
-  },
-});
+    },
+  });
+}
 
 /** Tells the model which repos exist, so it can offer them instead of guessing paths. */
 const projectSection = section("projects", async (input, context) => {
@@ -95,11 +97,13 @@ const projectSection = section("projects", async (input, context) => {
   ].join("\n");
 });
 
-/** Deferred per conversation: opening a project is rare, and the schema is not free. */
-export const PROJECT_TOOLS = [openProject];
+/** Static deferred metadata so deferred-tools does not depend on a runtime closure. */
+export const PROJECT_TOOL_META = [{ name: "open_project", deferred: true }] as const;
 
-export const projectExtension = defineExtension({
-  name: "projects",
-  tools: PROJECT_TOOLS,
-  sections: [projectSection],
-});
+export function createProjectExtension(host: Pick<ExtensionHost, "getRuntime">) {
+  return defineExtension({
+    name: "projects",
+    tools: [createOpenProjectTool(host)],
+    sections: [projectSection],
+  });
+}

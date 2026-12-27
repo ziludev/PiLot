@@ -91,7 +91,9 @@ export async function requestApproval(request: ApprovalRequest): Promise<Approva
  * conversation -> surface map, kept in memory only. The durable copy lives in the
  * session document `app.chats`; this is the fast lookup the extensions use to answer
  * "where do I send this?" without touching storage in a hot path.
+ * Bounded by FIFO eviction so a long-lived process never accumulates unbounded entries.
  */
+export const MAX_SURFACE_CACHE = 2_000;
 const convToSurface = new Map<number, string>();
 const surfaceToLatestConv = new Map<string, number>();
 
@@ -100,10 +102,36 @@ export function rememberSurface(conversationId: number, surfaceId: string): void
   if (previousSurface !== undefined && previousSurface !== surfaceId && surfaceToLatestConv.get(previousSurface) === conversationId) {
     surfaceToLatestConv.delete(previousSurface);
   }
+  convToSurface.delete(conversationId);
   convToSurface.set(conversationId, surfaceId);
+  while (convToSurface.size > MAX_SURFACE_CACHE) {
+    const oldest = convToSurface.keys().next().value;
+    if (oldest === undefined) break;
+    const oldSurface = convToSurface.get(oldest);
+    convToSurface.delete(oldest);
+    if (oldSurface !== undefined && surfaceToLatestConv.get(oldSurface) === oldest) {
+      surfaceToLatestConv.delete(oldSurface);
+    }
+  }
+  surfaceToLatestConv.delete(surfaceId);
   const current = surfaceToLatestConv.get(surfaceId);
   // Conversation ids are monotonic; never regress a surface to an older conversation.
   if (current === undefined || conversationId >= current) surfaceToLatestConv.set(surfaceId, conversationId);
+  while (surfaceToLatestConv.size > MAX_SURFACE_CACHE) {
+    const oldestSurface = surfaceToLatestConv.keys().next().value;
+    if (oldestSurface === undefined) break;
+    surfaceToLatestConv.delete(oldestSurface);
+  }
+}
+
+/** Reset callbacks and in-memory surface caches (tests and orderly shutdown). */
+export function resetChannelState(): void {
+  notifier = undefined;
+  turnStarter = undefined;
+  decider = undefined;
+  surfaceResolver = undefined;
+  convToSurface.clear();
+  surfaceToLatestConv.clear();
 }
 
 export function surfaceForConversation(conversationId: number): string | undefined {

@@ -19,6 +19,7 @@ import { forgetPendingClarify, takeClarifyCard } from "../extensions/clarify.ts"
 import { CLARIFY_INPUT, settledClarifyCard } from "./clarify-card.ts";
 import type { FeishuBridgeState } from "./state.ts";
 import type { FeishuDelivery } from "./delivery.ts";
+import type { FeishuChatMeta } from "./inbound.ts";
 import type { PendingAsks } from "../core/pending-ask.ts";
 import type { IncomingMessage } from "./parsing.ts";
 import type { AgentRuntime as Runtime } from "../runtime-types.ts";
@@ -28,22 +29,18 @@ import { idNumber, toConversationId } from "../ids.ts";
 export interface FeishuCardActionsDeps {
   BOOT_ID: string;
   bridgeState: FeishuBridgeState;
-  deliverAnswer: FeishuDelivery["deliverAnswer"];
+  delivery: Pick<FeishuDelivery, "deliverAnswer" | "liveCard" | "patchCard" | "pingDone" | "turnContextLabel">;
+  chatMeta?: Pick<FeishuChatMeta, "threadForChat">;
   groupInstructions: (topic?: string, viewer?: "owner" | "member") => string;
   handle: (event: IncomingMessage, options?: { replay?: boolean }) => Promise<void>;
   im: FeishuIm;
-  liveCard: FeishuDelivery["liveCard"];
-  patchCard: FeishuDelivery["patchCard"];
   pendingAsks: PendingAsks<IncomingMessage>;
-  pingDone: FeishuDelivery["pingDone"];
   runtime: Runtime;
   stopConversation: (
     runtime: Runtime,
     conversationId: number,
     options?: { all?: boolean },
   ) => Promise<{ cancelled: number; aborted: boolean }>;
-  threadForChat?: (chatId: string) => Promise<boolean>;
-  turnContextLabel: FeishuDelivery["turnContextLabel"];
 }
 
 export type FeishuCardActions = ReturnType<typeof createFeishuCardActions>;
@@ -51,19 +48,17 @@ export type FeishuCardActions = ReturnType<typeof createFeishuCardActions>;
 export function createFeishuCardActions({
   BOOT_ID,
   bridgeState,
-  deliverAnswer,
+  delivery,
+  chatMeta,
   groupInstructions,
   handle,
   im,
-  liveCard,
-  patchCard,
   pendingAsks,
-  pingDone,
   runtime,
   stopConversation,
-  threadForChat,
-  turnContextLabel,
 }: FeishuCardActionsDeps) {
+  const { deliverAnswer, liveCard, patchCard, pingDone, turnContextLabel } = delivery;
+  const threadForChat = chatMeta?.threadForChat;
   async function renderAnswerBody(
     conversation: Awaited<ReturnType<AgentRuntime["conversationFor"]>>,
     answerId: Parameters<AgentRuntime["answerBlocks"]>[1],
@@ -93,7 +88,10 @@ export function createFeishuCardActions({
       const indexed =
         hit === undefined ? undefined : await runtime.harness.conversation(toConversationId(hit.conversationId), context);
       const conversation = indexed ?? (await runtime.conversationFor(chatId));
-      const threads = await runtime.threads().catch(() => ({} as Record<string, { key?: string }>));
+      const threads = await runtime.threads().catch((error: unknown) => {
+        logError("feishu", "could not read threads on card continue", error);
+        return {} as Record<string, { key?: string }>;
+      });
       const inThread =
         (threadForChat === undefined ? bridgeState.isTopicChat(chatId) : await threadForChat(chatId)) ||
         threads[String(conversation.id)] !== undefined;
@@ -107,8 +105,8 @@ export function createFeishuCardActions({
       ownsPending = true;
       const slot = enqueueTurn(idNumber(conversation.id));
       try {
-      if (slot.queued) await slot.wait;
-      if (slot.cancelled()) {
+      const turnLock = await slot.acquire();
+      if (turnLock.status === "cancelled") {
         log("feishu", "queued card continue cancelled", { chatId, cardId });
         slot.done();
         await clearCardPending(runtime.harness, context, requestId).catch((error: unknown) => logError("feishu", "could not clear cancelled card continue", error));

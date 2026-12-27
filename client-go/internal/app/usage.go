@@ -41,6 +41,53 @@ type usagePanel struct {
 	days   []api.UsageDay
 }
 
+// beginLoad marks the panel as loading and returns the request sequence token.
+func (p *usagePanel) beginLoad() int {
+	p.busy = true
+	return p.seq
+}
+
+// apply stores a fetch result unless it belongs to an older sequence token.
+func (p *usagePanel) apply(seq int, days []api.UsageDay, err error) bool {
+	if seq != p.seq {
+		return false
+	}
+	p.busy = false
+	if err != nil {
+		p.failed = err.Error()
+		return true
+	}
+	p.failed = ""
+	p.days = days
+	return true
+}
+
+// byDateAndPeak indexes sampled days by YYYY-MM-DD and returns the highest daily cost.
+func (p *usagePanel) byDateAndPeak() (map[string]api.UsageDay, float64) {
+	byDate := make(map[string]api.UsageDay, len(p.days))
+	peak := 0.0
+	for _, day := range p.days {
+		byDate[day.Date] = day
+		if day.Cost > peak {
+			peak = day.Cost
+		}
+	}
+	return byDate, peak
+}
+
+// totals summarizes total cost, token count, and the peak cost day.
+func (p *usagePanel) totals() (float64, int64, api.UsageDay) {
+	total, tokens, best := 0.0, int64(0), api.UsageDay{}
+	for _, day := range p.days {
+		total += day.Cost
+		tokens += day.Tokens
+		if day.Cost > best.Cost {
+			best = day
+		}
+	}
+	return total, tokens, best
+}
+
 // toggleUsage opens the calendar, or closes it; opening reads the numbers.
 func (a *App) toggleUsage() {
 	a.toggleModal(modalUsage)
@@ -56,30 +103,13 @@ func (a *App) loadUsage() {
 	if a.api == nil {
 		return
 	}
-	a.panels.usage.busy = true
-	seq := a.panels.usage.seq
+	seq := a.panels.usage.beginLoad()
 	go func() {
 		ctx, cancel := context.WithTimeout(a.sync.ctx, 15*time.Second)
 		defer cancel()
 		days, err := a.api.UsageCalendar(ctx, usageDays)
 		a.post(usageEvent{seq: seq, usage: days, err: err})
 	}()
-}
-
-// applyUsage fills the calendar, unless the panel moved on.
-func (a *App) applyUsage(seq int, days []api.UsageDay, err error) {
-	if seq != a.panels.usage.seq || !(a.panels.modal == modalUsage || (a.workspace.workspace == wsMemory && a.panels.opsTab == opsUsage)) {
-		return
-	}
-	a.panels.usage.busy = false
-	if err != nil {
-		a.panels.usage.failed = err.Error()
-		a.invalidate()
-		return
-	}
-	a.panels.usage.failed = ""
-	a.panels.usage.days = days
-	a.invalidate()
 }
 
 // usageDialog draws the calendar while it is up.
@@ -117,14 +147,7 @@ func (a *App) usageDialog(t theme.Tokens) {
 // usageGrid is the heat map: 7 rows of weeks, oldest week on the left, so a
 // column reads as one week Monday to Sunday.
 func (a *App) usageGrid(t theme.Tokens) {
-	byDate := make(map[string]api.UsageDay, len(a.panels.usage.days))
-	peak := 0.0
-	for _, day := range a.panels.usage.days {
-		byDate[day.Date] = day
-		if day.Cost > peak {
-			peak = day.Cost
-		}
-	}
+	byDate, peak := a.panels.usage.byDateAndPeak()
 	start, _ := usageWindow(a.workspace.now)
 
 	ui.Row().Style(s.Width(s.Fill), s.Gap(4)).Children(func() {
@@ -195,24 +218,17 @@ func (a *App) usageCell(t theme.Tokens, date time.Time, cost float64, ok bool, p
 // usageTotals is the summary under the grid: what the window cost, what it
 // bought, and the day that stands out.
 func (a *App) usageTotals(t theme.Tokens) {
-	total, tokens, best := 0.0, int64(0), api.UsageDay{}
-	for _, day := range a.panels.usage.days {
-		total += day.Cost
-		tokens += day.Tokens
-		if day.Cost > best.Cost {
-			best = day
-		}
-	}
+	total, tokens, best := a.panels.usage.totals()
 	ui.Row().Style(s.Width(s.Fill), s.Gap(20), s.Padding(0, 0, 0, 4)).Children(func() {
-		a.usageStat(t, i18n.T("usageCost"), dollars(total))
-		a.usageStat(t, i18n.T("usageTokens"), compactTokens(tokens))
+		drawUsageStat(t, i18n.T("usageCost"), dollars(total))
+		drawUsageStat(t, i18n.T("usageTokens"), compactTokens(tokens))
 		if best.Date != "" {
-			a.usageStat(t, i18n.T("usagePeak"), best.Date[5:]+" · "+dollars(best.Cost))
+			drawUsageStat(t, i18n.T("usagePeak"), best.Date[5:]+" · "+dollars(best.Cost))
 		}
 	})
 }
 
-func (a *App) usageStat(t theme.Tokens, label, value string) {
+func drawUsageStat(t theme.Tokens, label, value string) {
 	ui.Column().Style(s.Gap(4)).Children(func() {
 		ui.Text(label).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3))
 		ui.Text(value).Style(s.FontSize(theme.TextSmall), s.FontWeight(600), s.TextColor(t.Ink))

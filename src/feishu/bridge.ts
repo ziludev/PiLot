@@ -13,7 +13,7 @@ import { card, type ApprovalOutcome, approvalVerdict, approvalCard } from "./car
 import { type CardButton, type CardExtras } from "./card-types.ts";
 import { createFeishuDelivery } from "./delivery.ts";
 import { drainGateway, gatewayClient, gatewayEndpoint, type FeishuIm } from "./gw.ts";
-import { createFeishuInbound } from "./inbound.ts";
+import { createFeishuInbound, type FeishuChatMeta } from "./inbound.ts";
 import { isWithdrawnError } from "./live-card.ts";
 import { gatewayWatchStep } from "./metadata.ts";
 import { type IncomingMessage, type CardAction, getBotOpenId, setBotOpenId, setLarkClient, senderLabel, ownerDmTarget, botAddedCard, senderName } from "./parsing.ts";
@@ -83,16 +83,11 @@ export async function stopConversation(
 
 
 /**
- * What a shared group is told. There is one text because there is one tool surface: everyone in
- * the group — owner or not — gets the same tools, and what a colleague is not allowed to see is
- * a memory rule the code enforces, not something a per-speaker prompt needs to re-describe.
- * The paragraph about the old rule stays: the model reads its own earlier refusals in the
- * transcript and repeats them, and saying the rule is dead is what unsticks it.
- */
-/**
  * 群里的行为准则。写权限按人分，所以口径也按人分：同一条「群里只读、要改动就找 alex」的话，
  * 说给同事听是保护，说给 alex 听就是在让主人去找主人——他本人在群里发指令时，不该再被告知
  * 「这一步得 alex 来做」。
+ *
+ * 末尾保留对旧规则作废的说明：模型会读到历史里的拒绝并重复它，明示作废才能松绑。
  */
 export function groupInstructions(topic?: string, viewer: "owner" | "member" = "member"): string {
   const owner = config.feishu.ownerName;
@@ -142,7 +137,17 @@ export type GatewayEvent = {
  */
 export type BotAddedEvent = { chat_id?: string; operator_id?: { open_id?: string }; name?: string };
 
-let gatewayIngress: ((payload: GatewayEvent) => Promise<unknown>) | undefined;
+type ActiveBridgeRef = {
+  status: FeishuStatus;
+  started: boolean;
+  gatewayIngress: ((payload: GatewayEvent) => Promise<unknown>) | undefined;
+};
+
+const activeBridge: ActiveBridgeRef = {
+  status: { ready: false, connectedAt: Date.now(), downSince: Date.now(), flaps: 0 },
+  started: false,
+  gatewayIngress: undefined,
+};
 
 /**
  * One event handed over by feishu-gw, wrapped back into the shape the SDK's dispatcher expects: the
@@ -150,17 +155,14 @@ let gatewayIngress: ((payload: GatewayEvent) => Promise<unknown>) | undefined;
  * returned rather than swallowed because a card action's answer is what Feishu shows.
  */
 export async function handleGatewayEvent(payload: GatewayEvent): Promise<unknown> {
-  if (gatewayIngress === undefined) {
+  if (activeBridge.gatewayIngress === undefined) {
     return {};
   }
-  return await gatewayIngress(payload);
+  return await activeBridge.gatewayIngress(payload);
 }
 
 const CHAT_INFO_TTL_MS = 24 * 60 * 60 * 1000;
 const CHAT_INFO_LIMIT = 500;
-
-const feishuStatus: FeishuStatus = { ready: false, connectedAt: Date.now(), downSince: Date.now(), flaps: 0 };
-let feishuStarted = false;
 
 /** Snapshot for the client: how long the bot has been deaf, in ms (0 while connected). */
 export const getFeishuStatus = (): {
@@ -172,14 +174,14 @@ export const getFeishuStatus = (): {
   started: boolean;
   downMs: number;
 } => {
-  const { ready, connectedAt, downSince, flaps, lastError, lastErrorAt } = feishuStatus;
+  const { ready, connectedAt, downSince, flaps, lastError, lastErrorAt } = activeBridge.status;
   return {
     ready,
     since: ready ? connectedAt : downSince,
     flaps,
     ...(lastError === undefined ? {} : { lastError }),
     ...(lastErrorAt === undefined ? {} : { lastErrorAt }),
-    started: feishuStarted,
+    started: activeBridge.started,
     downMs: ready ? 0 : Date.now() - downSince,
   };
 };
@@ -195,7 +197,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
   // Also here, not only at the entry point: a bridge without an owner answers nobody and would
   // authorize anybody, which is worse than not starting.
   requireFeishuOwner();
-  feishuStarted = true;
+  activeBridge.started = true;
   // One-time adoption: chats from `.env`, and chats the previous model stored in its two docs.
   // Until this runs, `.env` is the only source, so a fresh process still answers its own chats.
   await adoptChatLevels(runtime.harness, context, config.feishu.allowedChatIds);
@@ -429,25 +431,35 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
    * ignored the first ask. One slot per chat; see `src/core/pending-ask.ts` for the expiry.
    */
   const pendingAsks = createPendingAsks<IncomingMessage>();
+  const chatMeta: FeishuChatMeta = { threadForChat, rememberChatInfo, chatInfo };
   const { handle } = createFeishuInbound({
     bootId: BOOT_ID,
     client,
     im,
     runtime,
     delivery: feishuDelivery,
+    chatMeta,
     pendingAsks,
     helpText: HELP,
     ignoreButton,
     groupInstructions,
     mentionFor,
     stopConversation,
-    threadForChat,
-    rememberChatInfo,
-    chatInfo,
     sendOwnerCard,
     openGroup,
   });
-  const feishuCardActions = createFeishuCardActions({ BOOT_ID, bridgeState, deliverAnswer, groupInstructions, handle, im, liveCard, patchCard, pendingAsks, pingDone, runtime, stopConversation, threadForChat, turnContextLabel });
+  const feishuCardActions = createFeishuCardActions({
+    BOOT_ID,
+    bridgeState,
+    delivery: feishuDelivery,
+    chatMeta,
+    groupInstructions,
+    handle,
+    im,
+    pendingAsks,
+    runtime,
+    stopConversation,
+  });
   const { renderAnswerBody, handleCardAction } = feishuCardActions;
 
   /**
@@ -620,7 +632,7 @@ async function chatInfo(
   // feishu-gw owns the long connection and forwards each event here. The answer is returned
   // synchronously because a card action has to be: the gateway hands our reply straight back to
   // Feishu, which shows its own error if that takes more than about three seconds.
-  gatewayIngress = async (payload) =>
+  activeBridge.gatewayIngress = async (payload) =>
     await eventDispatcher.invoke(
       {
         schema: "2.0",
@@ -695,7 +707,7 @@ async function chatInfo(
       why = "网关在跑，但连不上飞书";
       const ready = health.ready === true;
       if (ready) {
-        markFeishuReady(feishuStatus);
+        markFeishuReady(activeBridge.status);
         if ((health.dropped ?? 0) > 0) {
           log("feishu", "feishu-gw reported dropped events", { dropped: health.dropped });
         }
@@ -703,16 +715,16 @@ async function chatInfo(
         const message = !healthy
           ? "feishu-gw is up but not connected to Feishu"
           : "feishu-gw connected, nothing received yet";
-        markFeishuNotReady(feishuStatus, (health.dropped ?? 0) > 0 ? `feishu-gw dropped ${health.dropped} event(s)` : message);
+        markFeishuNotReady(activeBridge.status, (health.dropped ?? 0) > 0 ? `feishu-gw dropped ${health.dropped} event(s)` : message);
       }
     } catch (error) {
       why = `网关进程没应答（${endpoint.url}）`;
-      markFeishuDisconnected(feishuStatus, (error as Error)?.message ?? String(error));
+      markFeishuDisconnected(activeBridge.status, (error as Error)?.message ?? String(error));
     }
     const step = gatewayWatchStep(watch, healthy, Date.now());
     watch = step.state;
     if (step.act === "alert") {
-      const minutes = Math.max(1, Math.round((Date.now() - feishuStatus.downSince) / 60_000));
+      const minutes = Math.max(1, Math.round((Date.now() - activeBridge.status.downSince) / 60_000));
       logError("feishu", `feishu-gw not ready for ${minutes}min (${why})`, undefined);
       const outcome = await kickGateway().catch((error: unknown) => `kickstart failed: ${String(error)}`);
       log("feishu", `gateway restart attempted: ${outcome}`);
@@ -750,8 +762,8 @@ async function chatInfo(
       dropAllApprovals();
       stopTransport();
       clearInterval(outboxTimer);
-      feishuStarted = false;
-      gatewayIngress = undefined;
+      activeBridge.started = false;
+      activeBridge.gatewayIngress = undefined;
       setNotifier(undefined);
       setTurnStarter(undefined);
       setApprovalDecider(undefined);

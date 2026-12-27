@@ -1,6 +1,6 @@
 import { defineExtension, defineTool, hook, ToolTask } from "@earendil-works/pi-durable";
 import { obj, str } from "@earendil-works/pi-schema";
-import { getHarness, getSessionContext } from "../runtime-ref.ts";
+import type { ExtensionHost } from "../runtime-types.ts";
 import { onTurnFinally, onTurnStart } from "./turn-lifecycle.ts";
 import { deriveStages } from "../core/stages.ts";
 import { baseOf, workflowOf, DEFAULT_WORKFLOW } from "../runtime/projects.ts";
@@ -32,9 +32,12 @@ function clearBlockedTurn(conversationId: number): void {
 onTurnStart(clearBlockedTurn);
 onTurnFinally(clearBlockedTurn);
 
-async function stagesFor(conversationId: number) {
-  const harness = getHarness();
-  const context = getSessionContext();
+async function stagesFor(
+  host: Pick<ExtensionHost, "getHarness" | "getSessionContext">,
+  conversationId: number,
+) {
+  const harness = host.getHarness();
+  const context = host.getSessionContext();
   if (harness === undefined || context === undefined) throw new Error("workflow: no session");
   const cwd = await dirForConversation(harness, context, conversationId);
   const project = await projectPathOf(harness, context, conversationId);
@@ -61,55 +64,57 @@ export function reviewCapRefusal(report: { rounds: number; roundLimit: number })
   return `这次合并被拦了：机器评审已评 ${report.rounds} 轮，上限 ${report.roundLimit} 轮。请改人工 review，或先和 alex 确认是否放宽上限——不要重试这条命令。`;
 }
 
-const workflowStatus = defineTool({
-  name: "workflow_status",
-  description:
-    "这条需求现在走到哪一步：开发、提测、发布、上线，以及机器评审用了几轮（上限三轮）。要合并 MR、或者用户问「现在到哪了」之前先调一次：轮次到顶时合并会被拦，答应之前就该知道。",
-  parameters: obj({}),
-  replay: "safe",
-  execute: async (_args, api) => {
-    const report = await stagesFor(idNumber(api.conversationId));
-    const lines = report.stages.map((stage) => {
-      const head = `${stage.state === "done" ? "✓" : stage.state === "blocked" ? "✗" : stage.state === "active" ? "→" : "·"} ${stage.label}`;
-      const parts = [head, stage.detail ?? "", stage.blockedBy ?? "", stage.nextAction ?? ""].filter((part) => part.length > 0);
-      return parts.join(" · ");
-    });
-    lines.push(`评审轮次 ${report.rounds}/${report.roundLimit}（${report.branch} → ${report.target}）`);
-    return { output: [{ type: "text" as const, text: lines.join("\n") }] };
-  },
-});
+export function createWorkflowExtension(host: Pick<ExtensionHost, "getHarness" | "getSessionContext">) {
+  const workflowStatus = defineTool({
+    name: "workflow_status",
+    description:
+      "这条需求现在走到哪一步：开发、提测、发布、上线，以及机器评审用了几轮（上限三轮）。要合并 MR、或者用户问「现在到哪了」之前先调一次：轮次到顶时合并会被拦，答应之前就该知道。",
+    parameters: obj({}),
+    replay: "safe",
+    execute: async (_args, api) => {
+      const report = await stagesFor(host, idNumber(api.conversationId));
+      const lines = report.stages.map((stage) => {
+        const head = `${stage.state === "done" ? "✓" : stage.state === "blocked" ? "✗" : stage.state === "active" ? "→" : "·"} ${stage.label}`;
+        const parts = [head, stage.detail ?? "", stage.blockedBy ?? "", stage.nextAction ?? ""].filter((part) => part.length > 0);
+        return parts.join(" · ");
+      });
+      lines.push(`评审轮次 ${report.rounds}/${report.roundLimit}（${report.branch} → ${report.target}）`);
+      return { output: [{ type: "text" as const, text: lines.join("\n") }] };
+    },
+  });
 
-export const workflowExtension = defineExtension({
-  name: "workflow",
-  tools: [workflowStatus],
-  hooks: [
-    hook(ToolTask, {
-      // A merge is the one call that cannot be taken back, so it is the one call this
-      // extension reads before it runs. Every other git and glab call is free.
-      beforeTool: async (call, api) => {
-        if (call.name !== "bash") return undefined;
-        const args = (call.arguments ?? {}) as Record<string, unknown>;
-        const command = typeof args["command"] === "string" ? (args["command"] as string) : "";
-        if (!/glab\s+mr\s+merge/.test(command)) return undefined;
-        const conversationId = idNumber(api.conversationId);
-        const report = await stagesFor(conversationId).catch(() => undefined);
-        if (report === undefined) return undefined;
-        const refusal = reviewCapRefusal(report);
-        if (refusal === undefined) return undefined;
-        const now = Date.now();
-        const key = String(conversationId);
-        const previous = blockedThisTurn.get(key);
-        const seen = previous !== undefined && now - previous.at < BLOCKED_STALE_MS ? previous.count : 0;
-        if (seen >= 2) return undefined;
-        blockedThisTurn.set(key, { count: seen + 1, at: now });
-        log("workflow", "merge blocked by review cap", { conversationId, rounds: report.rounds });
-        // Same refusal next turn otherwise: the cap is about this branch, so the rule names it.
-        appendRule({
-          reason: "评审轮次到顶的 MR 不能自己合，先停下来整体重审",
-          detail: `${report.branch} → ${report.target}（${report.rounds}/${report.roundLimit}）`,
-        });
-        return { block: refusal };
-      },
-    }),
-  ],
-});
+  return defineExtension({
+    name: "workflow",
+    tools: [workflowStatus],
+    hooks: [
+      hook(ToolTask, {
+        // A merge is the one call that cannot be taken back, so it is the one call this
+        // extension reads before it runs. Every other git and glab call is free.
+        beforeTool: async (call, api) => {
+          if (call.name !== "bash") return undefined;
+          const args = (call.arguments ?? {}) as Record<string, unknown>;
+          const command = typeof args["command"] === "string" ? (args["command"] as string) : "";
+          if (!/glab\s+mr\s+merge/.test(command)) return undefined;
+          const conversationId = idNumber(api.conversationId);
+          const report = await stagesFor(host, conversationId).catch(() => undefined);
+          if (report === undefined) return undefined;
+          const refusal = reviewCapRefusal(report);
+          if (refusal === undefined) return undefined;
+          const now = Date.now();
+          const key = String(conversationId);
+          const previous = blockedThisTurn.get(key);
+          const seen = previous !== undefined && now - previous.at < BLOCKED_STALE_MS ? previous.count : 0;
+          if (seen >= 2) return undefined;
+          blockedThisTurn.set(key, { count: seen + 1, at: now });
+          log("workflow", "merge blocked by review cap", { conversationId, rounds: report.rounds });
+          // Same refusal next turn otherwise: the cap is about this branch, so the rule names it.
+          appendRule({
+            reason: "评审轮次到顶的 MR 不能自己合，先停下来整体重审",
+            detail: `${report.branch} → ${report.target}（${report.rounds}/${report.roundLimit}）`,
+          });
+          return { block: refusal };
+        },
+      }),
+    ],
+  });
+}

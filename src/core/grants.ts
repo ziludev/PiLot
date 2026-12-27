@@ -47,9 +47,18 @@ export function sessionGrantKeys(blanket: boolean, key: string | undefined): str
   return key !== undefined && NEVER_BLANKET.has(key) ? [BLANKET, key] : [BLANKET];
 }
 
-/** Cached so the guard does not read the doc on every tool call. */
+/** Cached so the guard does not read the doc on every tool call; bounded by FIFO eviction. */
+export const MAX_GRANT_CONVERSATIONS = 1_000;
 const cache = new Map<string, Set<string>>();
 let loaded = false;
+
+function trimGrantsCache(): void {
+  while (cache.size > MAX_GRANT_CONVERSATIONS) {
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined) break;
+    cache.delete(oldest);
+  }
+}
 
 export async function loadGrants(harness: Harness, context: Context): Promise<void> {
   const doc = await harness.snapshot(SessionGrants, context);
@@ -57,7 +66,14 @@ export async function loadGrants(harness: Harness, context: Context): Promise<vo
   for (const [conversationId, keys] of Object.entries(doc?.byConversation ?? {})) {
     cache.set(String(conversationId), new Set(keys));
   }
+  trimGrantsCache();
   loaded = true;
+}
+
+/** Tests and shutdown helper to clear cached session grants. */
+export function resetGrantsCache(): void {
+  cache.clear();
+  loaded = false;
 }
 
 export function hasGrant(conversationId: number, key: string): boolean {
@@ -69,9 +85,12 @@ export function hasGrant(conversationId: number, key: string): boolean {
 }
 
 function rememberGrant(conversationId: number, key: string): void {
-  const set = cache.get(String(conversationId)) ?? new Set<string>();
+  const id = String(conversationId);
+  const set = cache.get(id) ?? new Set<string>();
   set.add(key);
-  cache.set(String(conversationId), set);
+  cache.delete(id);
+  cache.set(id, set);
+  trimGrantsCache();
 }
 
 export async function grantSession(

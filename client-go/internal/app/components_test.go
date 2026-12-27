@@ -1,0 +1,129 @@
+package app
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/egoist/mygo/ui"
+
+	"pilot/internal/api"
+	"pilot/internal/protocol"
+)
+
+func TestFindStateStandalone(t *testing.T) {
+	var f findState
+	if !f.toggle() || !f.open || !f.focus {
+		t.Fatalf("expected toggle to open findState with focus, got %+v", f)
+	}
+	f.query = "alpha"
+	rows := []threadRow{
+		{text: "first alpha row"},
+		{text: "unrelated"},
+		{text: "folded", steps: []step{{label: "run", out: "alpha ok"}}},
+	}
+
+	row, scrolled := f.syncRows(1, rows)
+	if !scrolled || row != 0 {
+		t.Fatalf("expected first sync to scroll to row 0, got row=%d scrolled=%v", row, scrolled)
+	}
+	if _, scrolledAgain := f.syncRows(1, rows); scrolledAgain {
+		t.Fatal("expected repeated sync on same match not to re-scroll")
+	}
+	if f.mark(0) != 1 || f.mark(2) != 0 || f.mark(1) != -1 {
+		t.Fatalf("unexpected marks: row0=%d row1=%d row2=%d", f.mark(0), f.mark(1), f.mark(2))
+	}
+
+	if !f.step(1) || f.current != 1 {
+		t.Fatalf("expected step(1) to move to index 1, got current=%d", f.current)
+	}
+	if !f.step(1) || f.current != 0 {
+		t.Fatalf("expected step(1) to wrap to index 0, got current=%d", f.current)
+	}
+	if !f.step(-1) || f.current != 1 {
+		t.Fatalf("expected step(-1) to wrap to index 1, got current=%d", f.current)
+	}
+
+	if f.toggle() || f.open || f.browsing() || len(f.matches) != 0 {
+		t.Fatalf("expected second toggle to close and clear, got %+v", f)
+	}
+}
+
+func TestMentionStateStandalone(t *testing.T) {
+	var m mentionState
+	files := []string{"src/checkprefs_test.go", "src/prefs.go", "README.md"}
+	surfaces := []protocol.Surface{{Title: "prefs chat"}}
+
+	if !m.sync("edit @pre", nil, surfaces) {
+		t.Fatal("expected nil files slice to request repo file loading")
+	}
+	if m.sync("edit @pre", files, surfaces) {
+		t.Fatal("expected non-nil files slice not to re-request repo files")
+	}
+	if !m.open || len(m.hits) != 3 {
+		t.Fatalf("expected 3 hits, open=%v hits=%+v", m.open, m.hits)
+	}
+	// Prefix file hit ranks before prefix chat hit, which ranks before contains hit.
+	if m.hits[0].label != "prefs.go" || m.hits[1].label != "prefs chat" || m.hits[2].label != "checkprefs_test.go" {
+		t.Fatalf("unexpected candidate order: %+v", m.hits)
+	}
+
+	if _, picked, consumed := m.handleKey(ui.TextKey{Key: ui.KeyDown}, "edit @pre"); !consumed || picked || m.index != 1 {
+		t.Fatalf("expected KeyDown to move selection to 1, got index=%d picked=%v consumed=%v", m.index, picked, consumed)
+	}
+	if _, picked, consumed := m.handleKey(ui.TextKey{Key: ui.KeyUp}, "edit @pre"); !consumed || picked || m.index != 0 {
+		t.Fatalf("expected KeyUp to move selection to 0, got index=%d picked=%v consumed=%v", m.index, picked, consumed)
+	}
+	if _, picked, consumed := m.handleKey(ui.TextKey{Key: ui.KeyEscape}, "edit @pre"); !consumed || picked || m.open {
+		t.Fatalf("expected Escape to dismiss popover, got open=%v picked=%v consumed=%v", m.open, picked, consumed)
+	}
+	m.sync("edit @pre", files, surfaces)
+	if m.open {
+		t.Fatal("expected dismissedAtDraft to keep popover closed for unchanged draft")
+	}
+	m.sync("edit @pref", files, surfaces)
+	if !m.open {
+		t.Fatal("expected changing draft to reopen popover")
+	}
+
+	next, picked, consumed := m.handleKey(ui.TextKey{Key: ui.KeyEnter}, "edit @pref")
+	if !consumed || !picked || next != "edit @src/prefs.go " {
+		t.Fatalf("unexpected Enter result: next=%q picked=%v consumed=%v", next, picked, consumed)
+	}
+}
+
+func TestUsagePanelStandalone(t *testing.T) {
+	var p usagePanel
+	seq := p.beginLoad()
+	if !p.busy || seq != 0 {
+		t.Fatalf("unexpected beginLoad state: busy=%v seq=%d", p.busy, seq)
+	}
+
+	// Simulate panel reset/reopen advancing seq; stale response must be ignored.
+	p.seq++
+	if p.apply(seq, []api.UsageDay{{Date: "2026-12-01", Cost: 9, Tokens: 90}}, nil) {
+		t.Fatal("expected stale seq response to be ignored")
+	}
+
+	cur := p.beginLoad()
+	if !p.apply(cur, nil, errors.New("boom")) || p.busy || p.failed != "boom" {
+		t.Fatalf("expected error state to apply, got %+v", p)
+	}
+
+	days := []api.UsageDay{
+		{Date: "2026-12-01", Cost: 1.5, Tokens: 1000},
+		{Date: "2026-12-02", Cost: 4.2, Tokens: 2500},
+	}
+	if !p.apply(cur, days, nil) || p.failed != "" || len(p.days) != 2 {
+		t.Fatalf("expected success state to replace error, got %+v", p)
+	}
+
+	byDate, peak := p.byDateAndPeak()
+	if peak != 4.2 || byDate["2026-12-01"].Tokens != 1000 {
+		t.Fatalf("unexpected byDateAndPeak: peak=%v byDate=%+v", peak, byDate)
+	}
+
+	total, tokens, best := p.totals()
+	if total != 5.7 || tokens != 3500 || best.Date != "2026-12-02" {
+		t.Fatalf("unexpected totals: total=%v tokens=%d best=%+v", total, tokens, best)
+	}
+}

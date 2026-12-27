@@ -17,6 +17,7 @@ export type DecisionNote = {
 
 import { onTurnFinally } from "./turn-lifecycle.ts";
 
+export const MAX_TRACKED_CONVERSATIONS = 500;
 const TRAILS = new Map<string, DecisionNote[]>();
 const MAX_NOTES = 12;
 
@@ -24,7 +25,18 @@ export function noteDecision(key: string, note: Omit<DecisionNote, "at">, now = 
   const trail = TRAILS.get(key) ?? [];
   trail.push({ ...note, at: now });
   // A loop that asks twelve questions is already a problem; the thirteenth line tells nobody more.
+  TRAILS.delete(key);
   TRAILS.set(key, trail.slice(-MAX_NOTES));
+  while (TRAILS.size > MAX_TRACKED_CONVERSATIONS) {
+    const oldest = TRAILS.keys().next().value;
+    if (oldest === undefined) break;
+    TRAILS.delete(oldest);
+  }
+}
+
+/** Clear all tracked in-memory decision trails (tests and shutdown). */
+export function clearAllDecisions(): void {
+  TRAILS.clear();
 }
 
 /** Reads and clears: a settled turn owns its trail, and the next turn starts empty. */

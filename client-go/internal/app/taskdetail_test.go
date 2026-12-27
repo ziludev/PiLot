@@ -178,7 +178,7 @@ func TestUsageGridReadsTheDays(t *testing.T) {
 		{Date: today.Format("2006-01-02"), Cost: 1.0, Tokens: 900000},
 	}
 	a.openModal(modalUsage)
-	a.applyUsage(0, days, nil)
+	usageEvent{seq: 0, usage: days}.apply(a)
 	frame(a, tt)
 
 	if !tt.HasText("用量日历") {
@@ -203,7 +203,7 @@ func TestUsagePanelDropsAClosedReply(t *testing.T) {
 	if a.panels.modal == modalUsage {
 		t.Fatal("the second toggle did not close the calendar")
 	}
-	a.applyUsage(open, []api.UsageDay{{Date: "2026-11-01", Cost: 9}}, nil)
+	usageEvent{seq: open, usage: []api.UsageDay{{Date: "2026-11-01", Cost: 9}}}.apply(a)
 	if a.panels.usage.days != nil {
 		t.Fatalf("a closed calendar kept %+v", a.panels.usage.days)
 	}

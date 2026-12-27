@@ -452,7 +452,10 @@ export const guardExtension = defineExtension({
         // One surface the rest of the way: what a call *does* matters, so the risk list below
         // (and the approval card it triggers) is the gate — the owner's own turns go through it.
         const allowedRoots = WRITE_TOOLS.has(call.name)
-          ? await readRoots(api, idNumber(api.conversationId), context).catch(() => [config.workspace])
+          ? await readRoots(api, idNumber(api.conversationId), context).catch((error: unknown) => {
+              logError("approval", "could not read allowed roots, falling back to workspace", error);
+              return [config.workspace];
+            })
           : [config.workspace];
         const need = approvalReason(call.name, args, allowedRoots);
         if (need === undefined) return undefined;

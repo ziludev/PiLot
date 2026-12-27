@@ -488,7 +488,7 @@ func TestSnapshotUsage(t *testing.T) {
 		})
 	}
 	a.openModal(modalUsage)
-	a.applyUsage(0, days, nil)
+	usageEvent{seq: 0, usage: days}.apply(a)
 	tt := ui.NewTester(a.View, 1180, 820)
 	frame(a, tt)
 	writePNG(t, "/tmp/clientv2-usage.png", tt.Image())

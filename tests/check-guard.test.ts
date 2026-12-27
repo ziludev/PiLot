@@ -3,8 +3,7 @@ import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { checkFeedback, checkGuardExtension, checkOnYield, checkScriptIn, runCheck } from "../src/extensions/check-guard.ts";
-import { setRuntimeRef } from "../src/runtime-ref.ts";
+import { checkFeedback, checkOnYield, checkScriptIn, createCheckGuardExtension, runCheck } from "../src/extensions/check-guard.ts";
 import { turnEnded, turnStarted } from "../src/extensions/turn-lifecycle.ts";
 
 async function project(script?: string): Promise<string> {
@@ -51,22 +50,24 @@ test("feedback names the attempt and keeps the tail", () => {
 
 test("onYield asks for a check only after an edit, and stops after three attempts", async () => {
   const dir = await project("#!/usr/bin/env bash\nexit 1\n");
-  setRuntimeRef({ cwdOf: async () => dir } as never);
+  const getCwd = async () => dir;
+  const extension = createCheckGuardExtension({
+    getRuntime: () => undefined,
+  });
   const conversationId = 9901 as never;
   const api = { conversationId };
   try {
     turnStarted(9901);
-    assert.equal(await checkOnYield(api), undefined, "no edit yet: no gate");
-    const afterTool = checkGuardExtension.hooks[0]?.handlers as { afterTool: (call: unknown, result: unknown, api: unknown) => unknown };
+    assert.equal(await checkOnYield(api, getCwd), undefined, "no edit yet: no gate");
+    const afterTool = extension.hooks[0]?.handlers as { afterTool: (call: unknown, result: unknown, api: unknown) => unknown };
     afterTool.afterTool({ name: "edit" }, undefined, { conversationId });
     for (const attempt of [1, 2, 3]) {
-      const decision = await checkOnYield(api);
+      const decision = await checkOnYield(api, getCwd);
       assert.equal(decision?.kind, "tasks");
       assert.equal((decision?.tasks[0]?.input as { attempt: number }).attempt, attempt);
     }
-    assert.equal(await checkOnYield(api), undefined, "fourth attempt is let through");
+    assert.equal(await checkOnYield(api, getCwd), undefined, "fourth attempt is let through");
   } finally {
     turnEnded(9901);
-    setRuntimeRef(undefined as never);
   }
 });

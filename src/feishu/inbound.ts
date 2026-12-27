@@ -61,12 +61,19 @@ export type ChatInfoSummary = {
   chatType?: "p2p" | "group";
 };
 
+export interface FeishuChatMeta {
+  threadForChat: (chatId: string) => Promise<boolean>;
+  rememberChatInfo: (chatId: string) => Promise<void>;
+  chatInfo: (chatId: string) => Promise<ChatInfoSummary | undefined>;
+}
+
 export interface FeishuInboundDeps {
   bootId: string;
   client: Lark.Client;
   im: FeishuIm;
   runtime: AgentRuntime;
   delivery: FeishuDelivery;
+  chatMeta: FeishuChatMeta;
   pendingAsks: PendingAsks<IncomingMessage>;
   helpText: string;
   ignoreButton: CardButton;
@@ -77,9 +84,6 @@ export interface FeishuInboundDeps {
     conversationId: number,
     options?: { all?: boolean },
   ) => Promise<{ cancelled: number; aborted: boolean }>;
-  threadForChat: (chatId: string) => Promise<boolean>;
-  rememberChatInfo: (chatId: string) => Promise<void>;
-  chatInfo: (chatId: string) => Promise<ChatInfoSummary | undefined>;
   sendOwnerCard: (
     markdown: string,
     meta: string,
@@ -103,18 +107,17 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
     im,
     runtime,
     delivery,
+    chatMeta,
     pendingAsks,
     helpText,
     ignoreButton,
     groupInstructions,
     mentionFor,
     stopConversation,
-    threadForChat,
-    rememberChatInfo,
-    chatInfo,
     sendOwnerCard,
     openGroup,
   } = deps;
+  const { threadForChat, rememberChatInfo, chatInfo } = chatMeta;
   const {
     sendText,
     patchCardContent,
@@ -477,8 +480,8 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
         // and two cards show the same work. A queued card only says it is in line; it starts watching
         // when its own turn starts.
         card.setStatus(`⏸️ 排队中 · 上一条还在跑`);
-        await slot.wait;
-        if (slot.cancelled()) {
+        const turnLock = await slot.acquire();
+        if (turnLock.status === "cancelled") {
           // Stopped lands on the message it was pressed for. This one never ran, so there is nothing
           // to recover: the card says so and the turn does not touch the conversation.
           log("feishu", "queued turn cancelled", { chatId, requestId });

@@ -112,25 +112,36 @@ const MAX_FILE_LINES = 800;
 const LINE_CEILINGS: Record<string, number> = {};
 
 /**
- * runtime-ref.ts is a process-global back door around the ASSEMBLY boundary: only the listed
- * modules may import it. Adding a module here is a deliberate design decision, not an accident.
+ * runtime-ref.ts has been retired: extensions receive their narrow ExtensionHost at assembly time
+ * instead of reaching through a process-global back door. Keep it gone.
  */
-const RUNTIME_REF_IMPORTERS = [
-  "extensions/check-guard.ts",
-  "harness.ts",
-  "extensions/history.ts",
-  "extensions/project-tools.ts",
-  "extensions/routines.ts",
-  "extensions/subagents.ts",
-  "extensions/workflow.ts",
-];
-
-test("runtime-ref.ts is imported only by the listed modules", () => {
-  const importers = FILES.filter((file) => file !== "runtime-ref.ts" && relativeImports(file).includes("runtime-ref.ts")).sort();
+test("runtime-ref.ts stays retired with zero importers", () => {
+  assert.ok(!FILES.includes("runtime-ref.ts"), "src/runtime-ref.ts 不能复活；请走 ExtensionHost 显式注入");
+  const importers = FILES.filter((file) => relativeImports(file).includes("runtime-ref.ts")).sort();
   assert.deepEqual(
     importers,
-    [...RUNTIME_REF_IMPORTERS].sort(),
-    "runtime-ref.ts 的导入方变了。新模块请走 harness 装配边界；确实要加就改 RUNTIME_REF_IMPORTERS 并说明原因",
+    [],
+    `禁止再导入 runtime-ref.ts：${importers.join(", ")}`,
+  );
+});
+
+/**
+ * Go *App method-count ratchet: keep new sub-domains on their own types instead of growing the
+ * God object. Ceiling only moves down (was 493 before extracting findState/mentionState/usagePanel).
+ */
+const MAX_APP_METHODS = 484;
+
+test("client-go *App method count stays within the ratchet", () => {
+  const dir = join(REPO, "client-go/internal/app");
+  let total = 0;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith(".go") || entry.name.endsWith("_test.go")) continue;
+    const text = readFileSync(join(dir, entry.name), "utf8");
+    total += text.match(/^func \(a \*App\)/gm)?.length ?? 0;
+  }
+  assert.ok(
+    total <= MAX_APP_METHODS,
+    `client-go/internal/app 中 *App 方法数 (${total}) 超过上限 ${MAX_APP_METHODS}，新逻辑请挂到独立子组件类型上`,
   );
 });
 

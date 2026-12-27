@@ -33,9 +33,9 @@ func TestFindCountsRowsAndWalksThem(t *testing.T) {
 	if len(a.panels.find.matches) != 3 {
 		t.Fatalf("matched %v, want the three rows that say build", a.panels.find.matches)
 	}
-	if a.findMark(a.panels.find.matches[0]) != 1 || a.findMark(a.panels.find.matches[1]) != 0 {
+	if a.panels.find.mark(a.panels.find.matches[0]) != 1 || a.panels.find.mark(a.panels.find.matches[1]) != 0 {
 		t.Fatalf("walk stands in the wrong place: marks %d and %d",
-			a.findMark(a.panels.find.matches[0]), a.findMark(a.panels.find.matches[1]))
+			a.panels.find.mark(a.panels.find.matches[0]), a.panels.find.mark(a.panels.find.matches[1]))
 	}
 	if a.workspace.vm.followEnd {
 		t.Fatal("the transcript still follows the end while a hit holds the view")
@@ -43,7 +43,7 @@ func TestFindCountsRowsAndWalksThem(t *testing.T) {
 
 	a.panels.find.current = 1
 	frame(a, tt)
-	if a.findMark(a.panels.find.matches[0]) != 0 || a.findMark(a.panels.find.matches[1]) != 1 {
+	if a.panels.find.mark(a.panels.find.matches[0]) != 0 || a.panels.find.mark(a.panels.find.matches[1]) != 1 {
 		t.Fatal("stepping to the second hit did not move the mark")
 	}
 }
@@ -75,7 +75,7 @@ func TestFindClosesBackToTheEnd(t *testing.T) {
 
 	a.ToggleFind()
 	frame(a, tt)
-	if a.panels.find.open || a.findBrowsing() || len(a.panels.find.matches) != 0 {
+	if a.panels.find.open || a.panels.find.browsing() || len(a.panels.find.matches) != 0 {
 		t.Fatalf("closing left state behind: open=%v matches=%v", a.panels.find.open, a.panels.find.matches)
 	}
 	if !a.workspace.vm.followEnd {

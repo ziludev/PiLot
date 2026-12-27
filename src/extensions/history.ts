@@ -4,7 +4,7 @@ import type { Context } from "@earendil-works/chord/context";
 
 import { textOfEntry } from "../runtime/curator.ts";
 import { HandoffDoc } from "./handoff.ts";
-import { getHarness, getSessionContext } from "../runtime-ref.ts";
+import type { ExtensionHost } from "../runtime-types.ts";
 import { logError } from "../log.ts";
 import { idNumber, toConversationId } from "../ids.ts";
 
@@ -59,62 +59,64 @@ export function formatHit(page: number, text: string, at: number | undefined, qu
   return `[#${String(page)}${ago === "" ? "" : ` ${ago}`}] ${body}`;
 }
 
-const historyTool = defineTool({
-  name: "history",
-  deferred: true,
-  description:
-    "查这个会话（含翻页前的旧页）过去说过什么。上下文里没有的细节——某个 id、某条结论、谁在什么时候说的——用它取，别靠猜，也别要求用户重贴。query 留空则列出最近的消息。",
-  parameters: obj({
-    query: opt(str({ description: "要找的词或短语（不区分大小写）；留空 = 最近的消息" })),
-    limit: opt(num({ description: "最多返回多少条，默认 20，上限 60" })),
-  }),
-  replay: "safe",
-  execute: async (args, api, context: Context) => {
-    const harness = getHarness();
-    const session = getSessionContext() ?? context;
-    if (harness === undefined) return { output: [{ type: "text" as const, text: "运行时还没就绪，稍后再试" }] };
-    const limit = Math.max(1, Math.min(args.limit ?? 20, 60));
-    const query = args.query ?? "";
-    const start = idNumber(api.conversationId);
-    const doc = await harness.snapshot(HandoffDoc, session).catch(() => undefined);
-    const chain = pageChain(doc?.byConversation, start);
-    const lines: string[] = [];
-    for (const page of chain) {
-      if (lines.length >= limit) break;
-      const conversation = await harness.conversation(toConversationId(page), session).catch(() => undefined);
-      if (conversation === undefined) continue;
-      const entries = await conversation
-        .entries({ order: "descending" }, MAX_ENTRIES, undefined, session)
-        .catch((error: unknown) => {
-          logError("history", "could not read a page", error);
-          return undefined;
-        });
-      if (entries === undefined) continue;
-      for (const entry of entries.items) {
-        const text = textOfEntry(entry.model);
-        if (text === "" || !matches(text, query)) continue;
-        const messages = Array.isArray(entry.model) ? (entry.model as Array<Record<string, unknown>>) : [];
-        const at = messages.map((message) => message["timestamp"]).find((value) => typeof value === "number") as
-          | number
-          | undefined;
-        lines.push(formatHit(page, text, at, query));
+function createHistoryTool(host: Pick<ExtensionHost, "getHarness" | "getSessionContext">) {
+  return defineTool({
+    name: "history",
+    deferred: true,
+    description:
+      "查这个会话（含翻页前的旧页）过去说过什么。上下文里没有的细节——某个 id、某条结论、谁在什么时候说的——用它取，别靠猜，也别要求用户重贴。query 留空则列出最近的消息。",
+    parameters: obj({
+      query: opt(str({ description: "要找的词或短语（不区分大小写）；留空 = 最近的消息" })),
+      limit: opt(num({ description: "最多返回多少条，默认 20，上限 60" })),
+    }),
+    replay: "safe",
+    execute: async (args, api, context: Context) => {
+      const harness = host.getHarness();
+      const session = host.getSessionContext() ?? context;
+      if (harness === undefined) return { output: [{ type: "text" as const, text: "运行时还没就绪，稍后再试" }] };
+      const limit = Math.max(1, Math.min(args.limit ?? 20, 60));
+      const query = args.query ?? "";
+      const start = idNumber(api.conversationId);
+      const doc = await harness.snapshot(HandoffDoc, session).catch(() => undefined);
+      const chain = pageChain(doc?.byConversation, start);
+      const lines: string[] = [];
+      for (const page of chain) {
         if (lines.length >= limit) break;
+        const conversation = await harness.conversation(toConversationId(page), session).catch(() => undefined);
+        if (conversation === undefined) continue;
+        const entries = await conversation
+          .entries({ order: "descending" }, MAX_ENTRIES, undefined, session)
+          .catch((error: unknown) => {
+            logError("history", "could not read a page", error);
+            return undefined;
+          });
+        if (entries === undefined) continue;
+        for (const entry of entries.items) {
+          const text = textOfEntry(entry.model);
+          if (text === "" || !matches(text, query)) continue;
+          const messages = Array.isArray(entry.model) ? (entry.model as Array<Record<string, unknown>>) : [];
+          const at = messages.map((message) => message["timestamp"]).find((value) => typeof value === "number") as
+            | number
+            | undefined;
+          lines.push(formatHit(page, text, at, query));
+          if (lines.length >= limit) break;
+        }
       }
-    }
-    return {
-      output: [
-        {
-          type: "text" as const,
-          text:
-            lines.length === 0
-              ? `没有找到${query.trim() === "" ? "消息" : `「${query.trim()}」`}：这个会话${chain.length > 1 ? `（含 ${String(chain.length - 1)} 个旧页）` : ""}里没有。`
-              : `${String(lines.length)} 条，最新的在前（页号 #<会话id>）：\n${lines.join("\n")}`,
-        },
-      ],
-    };
-  },
-});
+      return {
+        output: [
+          {
+            type: "text" as const,
+            text:
+              lines.length === 0
+                ? `没有找到${query.trim() === "" ? "消息" : `「${query.trim()}」`}：这个会话${chain.length > 1 ? `（含 ${String(chain.length - 1)} 个旧页）` : ""}里没有。`
+                : `${String(lines.length)} 条，最新的在前（页号 #<会话id>）：\n${lines.join("\n")}`,
+          },
+        ],
+      };
+    },
+  });
+}
 
-export const HISTORY_TOOLS = [historyTool];
-
-export const historyExtension = defineExtension({ name: "history", tools: HISTORY_TOOLS });
+export function createHistoryExtension(host: Pick<ExtensionHost, "getHarness" | "getSessionContext">) {
+  return defineExtension({ name: "history", tools: [createHistoryTool(host)] });
+}

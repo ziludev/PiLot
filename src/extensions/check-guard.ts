@@ -15,7 +15,7 @@ import {
   type YieldDecision,
 } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
-import { getRuntime } from "../runtime-ref.ts";
+import type { ExtensionHost } from "../runtime-types.ts";
 import { onTurnFinally, onTurnStart } from "./turn-lifecycle.ts";
 import { settle } from "../core/settle.ts";
 import { log, logError } from "../log.ts";
@@ -136,16 +136,16 @@ const CheckTask = defineTask<CheckInput, { phase: "run" }, YieldDecision>({
     ),
 });
 
-/** The Stop-hook gate. Exported so a test can drive it with a fake runtime. */
+/** The Stop-hook gate. Exported so a test can drive it with a narrow cwd resolver. */
 export async function checkOnYield(
   api: Pick<HookApi, "conversationId">,
+  getCwd?: (conversationId: number) => Promise<string | undefined>,
 ): Promise<{ kind: "tasks"; tasks: readonly HookTask[] } | undefined> {
   if (process.env.AGENT_CHECK_HOOK === "0") return undefined;
   const conversationId = idNumber(api.conversationId);
   if (!edits.has(conversationId)) return undefined;
-  const runtime = getRuntime();
-  if (runtime === undefined) return undefined;
-  const cwd = await runtime.cwdOf(conversationId).catch((error: unknown) => {
+  if (getCwd === undefined) return undefined;
+  const cwd = await getCwd(conversationId).catch((error: unknown) => {
     logError("check-guard", "read conversation cwd failed", error);
     return undefined;
   });
@@ -161,18 +161,24 @@ export async function checkOnYield(
   };
 }
 
-export const checkGuardExtension = defineExtension({
-  name: "check-guard",
-  tasks: [CheckTask],
-  hooks: [
-    hook(ToolTask, {
-      afterTool: (call, _result, api) => {
-        if (call.name === "write" || call.name === "edit") edits.add(idNumber(api.conversationId));
-        return undefined;
-      },
-    }),
-    hook(GenerationTask, {
-      onYield: (_answer, api) => checkOnYield(api),
-    }),
-  ],
-});
+export function createCheckGuardExtension(host: Pick<ExtensionHost, "getRuntime">) {
+  return defineExtension({
+    name: "check-guard",
+    tasks: [CheckTask],
+    hooks: [
+      hook(ToolTask, {
+        afterTool: (call, _result, api) => {
+          if (call.name === "write" || call.name === "edit") edits.add(idNumber(api.conversationId));
+          return undefined;
+        },
+      }),
+      hook(GenerationTask, {
+        onYield: (_answer, api) =>
+          checkOnYield(api, async (conversationId) => {
+            const runtime = host.getRuntime();
+            return runtime === undefined ? undefined : await runtime.cwdOf(conversationId);
+          }),
+      }),
+    ],
+  });
+}

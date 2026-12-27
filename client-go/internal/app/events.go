@@ -281,7 +281,14 @@ type usageEvent struct {
 	err   error
 }
 
-func (e usageEvent) apply(a *App) { a.applyUsage(e.seq, e.usage, e.err) }
+func (e usageEvent) apply(a *App) {
+	if !(a.panels.modal == modalUsage || (a.workspace.workspace == wsMemory && a.panels.opsTab == opsUsage)) {
+		return
+	}
+	if a.panels.usage.apply(e.seq, e.usage, e.err) {
+		a.invalidate()
+	}
+}
 
 type zoomEvent struct {
 	zoom *ui.Bitmap

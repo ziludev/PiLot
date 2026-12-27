@@ -146,7 +146,7 @@ func (a *App) transcriptView(t theme.Tokens) {
 	// without the view having to remember where the end was.
 	// Following the end and holding a hit are two answers to the same question,
 	// and a search wins: otherwise the newest turn pulls the view back down.
-	a.workspace.vm.followEnd = !a.findBrowsing()
+	a.workspace.vm.followEnd = !a.panels.find.browsing()
 	divider := a.dividerRow(a.workspace.active, rows)
 	// The scroll bar belongs to the pane's edge, not to the reading column: a
 	// capped scroll container leaves the bar floating in the middle of a wide
@@ -161,11 +161,11 @@ func (a *App) transcriptView(t theme.Tokens) {
 				row := lr.Index()
 				centeredRow(func() {
 					if row != divider {
-						a.threadRowMarked(t, rows[row], a.findMark(row))
+						a.threadRowMarked(t, rows[row], a.panels.find.mark(row))
 						return
 					}
 					a.newLine(t)
-					a.threadRowMarked(t, rows[row], a.findMark(row))
+					a.threadRowMarked(t, rows[row], a.panels.find.mark(row))
 				})
 			}).Style(style.Grow(1), style.Padding(8, 0, 12, 0))
 			// FollowEnd keeps the newest turn in view until the reader scrolls
@@ -227,7 +227,7 @@ func (a *App) newLine(t theme.Tokens) {
 // transcript follows a running turn, so the only way to read an older answer is
 // to leave the end, and then the only way back is a button.
 func (a *App) jumpToLatest(t theme.Tokens, rows int) {
-	if rows == 0 || a.findBrowsing() || a.workspace.vm.threadList == nil {
+	if rows == 0 || a.panels.find.browsing() || a.workspace.vm.threadList == nil {
 		return
 	}
 	list := a.workspace.vm.threadList

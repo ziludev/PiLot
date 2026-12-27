@@ -22,6 +22,7 @@ import (
 
 	"pilot/internal/i18n"
 	"pilot/internal/icons"
+	"pilot/internal/protocol"
 	"pilot/internal/theme"
 )
 
@@ -60,54 +61,46 @@ func (m *mentionState) reset() {
 	m.dismissedAtDraft = ""
 }
 
-// syncMentions reads the composer for an unfinished @word and rebuilds the
-// candidate list under it. It runs on every frame: the text area owns the
-// text, so a frame is the only place its changes are visible.
-func (a *App) syncMentions() {
-	// A mention is the @ that starts the last word, if any: once a space
-	// follows it the sentence has moved on.
-	draft := a.composer.draft
-	if a.composer.mention.dismissedAtDraft != "" {
-		if draft == a.composer.mention.dismissedAtDraft {
-			a.composer.mention.open = false
-			return
+// sync updates the @ popover state against draft and returns whether repo files need loading.
+func (m *mentionState) sync(draft string, files []string, surfaces []protocol.Surface) bool {
+	if m.dismissedAtDraft != "" {
+		if draft == m.dismissedAtDraft {
+			m.open = false
+			return false
 		}
-		a.composer.mention.dismissedAtDraft = ""
+		m.dismissedAtDraft = ""
 	}
 	at := strings.LastIndexByte(draft, '@')
 	if at < 0 || strings.ContainsAny(draft[at:], " \n\t") {
-		a.composer.mention.open = false
-		return
+		m.open = false
+		return false
 	}
 	query := draft[at+1:]
 	if len(query) > 64 {
-		a.composer.mention.open = false
-		return
+		m.open = false
+		return false
 	}
-	if a.composer.repoFiles.all == nil && !a.composer.repoFiles.busy {
-		a.loadRepoFiles()
-	}
-	hits := a.mentionCandidates(query)
-	a.composer.mention.query = query
+	needRepoFiles := files == nil
+	hits := m.candidates(query, files, surfaces)
+	m.query = query
 	if len(hits) == 0 {
-		a.composer.mention.open = false
-		a.composer.mention.hits = nil
-		return
+		m.open = false
+		m.hits = nil
+		return needRepoFiles
 	}
-	a.composer.mention.open = true
-	a.composer.mention.hits = hits
-	if a.composer.mention.index >= len(hits) {
-		a.composer.mention.index = 0
+	m.open = true
+	m.hits = hits
+	if m.index >= len(hits) {
+		m.index = 0
 	}
+	return needRepoFiles
 }
 
-// mentionCandidates is the files and chats whose name contains the query, the
-// ones it starts with first: "prefs" should find prefs.go before
-// checkprefs_test.go, and both before a chat that mentions them.
-func (a *App) mentionCandidates(query string) []mentionHit {
+// candidates returns files and chats matching query, preferring prefix hits.
+func (m *mentionState) candidates(query string, files []string, surfaces []protocol.Surface) []mentionHit {
 	q := strings.ToLower(strings.TrimSpace(query))
 	var prefix, contains []mentionHit
-	for _, path := range a.composer.repoFiles.all {
+	for _, path := range files {
 		name := strings.ToLower(path)
 		if q != "" && !strings.Contains(name, q) {
 			continue
@@ -122,7 +115,7 @@ func (a *App) mentionCandidates(query string) []mentionHit {
 			break
 		}
 	}
-	for _, surface := range a.surfaceSnapshot() {
+	for _, surface := range surfaces {
 		title := strings.TrimSpace(surface.Title)
 		if title == "" || (q != "" && !strings.Contains(strings.ToLower(title), q)) {
 			continue
@@ -149,6 +142,63 @@ func (a *App) mentionCandidates(query string) []mentionHit {
 	return out
 }
 
+// applyPick replaces the trailing @word in draft with hit and resets the popover.
+func (m *mentionState) applyPick(draft string, index int) (string, bool) {
+	if index < 0 || index >= len(m.hits) {
+		return draft, false
+	}
+	at := strings.LastIndexByte(draft, '@')
+	if at < 0 {
+		m.open = false
+		return draft, false
+	}
+	hit := m.hits[index]
+	next := draft[:at] + hit.insert + " "
+	m.open = false
+	m.hits = nil
+	m.index = 0
+	return next, true
+}
+
+// handleKey processes navigation/selection/escape keys owned by the open popover.
+func (m *mentionState) handleKey(k ui.TextKey, draft string) (newDraft string, picked bool, consumed bool) {
+	if !m.open {
+		return draft, false, false
+	}
+	switch k.Key {
+	case ui.KeyUp:
+		m.index--
+		if m.index < 0 {
+			m.index = len(m.hits) - 1
+		}
+		return draft, false, true
+	case ui.KeyDown:
+		m.index = (m.index + 1) % len(m.hits)
+		return draft, false, true
+	case ui.KeyEnter:
+		if k.Mods&ui.Shift != 0 {
+			return draft, false, false // a newline is still a newline
+		}
+		next, ok := m.applyPick(draft, m.index)
+		return next, ok, true
+	case ui.KeyEscape:
+		m.open = false
+		m.dismissedAtDraft = draft
+		return draft, false, true
+	}
+	return draft, false, false
+}
+
+// syncMentions reads the composer for an unfinished @word and rebuilds the
+// candidate list under it. It runs on every frame: the text area owns the
+// text, so a frame is the only place its changes are visible.
+func (a *App) syncMentions() {
+	needRepoFiles := a.composer.mention.sync(a.composer.draft, a.composer.repoFiles.all, a.surfaceSnapshot())
+	if needRepoFiles && !a.composer.repoFiles.busy {
+		a.loadRepoFiles()
+	}
+}
+
 // mentionKey takes the keys the popover owns while it is open: the arrows walk
 // it, Enter takes the row, Escape puts the list away and leaves the text. It
 // reports whether the key was consumed.
@@ -156,53 +206,20 @@ func (a *App) mentionKey(k ui.TextKey) bool {
 	if !a.composer.mention.open {
 		return false
 	}
-	switch k.Key {
-	case ui.KeyUp:
-		a.composer.mention.index--
-		if a.composer.mention.index < 0 {
-			a.composer.mention.index = len(a.composer.mention.hits) - 1
-		}
-		a.invalidate()
-		return true
-	case ui.KeyDown:
-		a.composer.mention.index = (a.composer.mention.index + 1) % len(a.composer.mention.hits)
-		a.invalidate()
-		return true
-	case ui.KeyEnter:
-		if k.Mods&ui.Shift != 0 {
-			return false // a newline is still a newline
-		}
-		a.pickMention(a.composer.mention.index)
-		return true
-	case ui.KeyEscape:
+	if k.Key == ui.KeyEscape {
 		a.syncBinds()
-		a.composer.mention.open = false
-		a.composer.mention.dismissedAtDraft = a.composer.draft
-		a.invalidate()
-		return true
 	}
-	return false
-}
-
-// pickMention puts the chosen row where the @word was and hands the composer
-// back: the caret belongs after what was just named.
-func (a *App) pickMention(index int) {
-	if index < 0 || index >= len(a.composer.mention.hits) {
-		return
+	next, picked, consumed := a.composer.mention.handleKey(k, a.composer.draft)
+	if !consumed {
+		return false
 	}
-	at := strings.LastIndexByte(a.composer.draft, '@')
-	if at < 0 {
-		a.composer.mention.open = false
-		return
+	if picked {
+		a.composer.draft = next
+		a.prefs.setDraft(a.workspace.active, a.composer.draft)
+		a.composer.focusComposer = true
 	}
-	hit := a.composer.mention.hits[index]
-	a.composer.draft = a.composer.draft[:at] + hit.insert + " "
-	a.composer.mention.open = false
-	a.composer.mention.hits = nil
-	a.composer.mention.index = 0
-	a.prefs.setDraft(a.workspace.active, a.composer.draft)
-	a.composer.focusComposer = true
 	a.invalidate()
+	return true
 }
 
 // mentionList draws the candidates just above the input, inside the composer's
@@ -229,7 +246,14 @@ func (a *App) mentionList(t theme.Tokens) {
 					ui.Text(hit.dir).Style(s.FontSize(theme.TextMicro), s.TextColor(t.MutedFg), s.MaxLines(1), s.Grow(1))
 				}
 			})
-			row.OnClick(func() { a.pickMention(i) })
+			row.OnClick(func() {
+				if next, ok := a.composer.mention.applyPick(a.composer.draft, i); ok {
+					a.composer.draft = next
+					a.prefs.setDraft(a.workspace.active, a.composer.draft)
+					a.composer.focusComposer = true
+					a.invalidate()
+				}
+			})
 		}
 	})
 }

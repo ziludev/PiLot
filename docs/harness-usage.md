@@ -12,7 +12,7 @@
 | 任务（`defineTask`、休眠、子任务、`abortTask`） | `src/extensions/routines.ts`、`src/extensions/reminders.ts`、`src/extensions/subagents.ts` |
 | `afterRun` + `runEndTask`（跑完自动起一个任务） | `src/extensions/title.ts:104` 起标题 |
 | 钩子 `beforeTool` / `afterTool` / `beforeRequest` / `onYield` | `src/extensions/approval.ts`、`src/extensions/stall.ts`、`src/extensions/context-guard.ts`、`src/extensions/check-guard.ts`（check 未过时续跑，上限 3 次） |
-| 每会话 `configure`（模型、指令、工具集、`maxTurns`、cwd） | `src/extensions/subagents.ts:62`、`src/core/roles.ts`、`src/harness.ts` |
+| 每会话 `configure`（模型、指令、工具集、`maxTurns`、cwd） | `src/extensions/subagents.ts:62`、`src/extensions/roles.ts`、`src/harness.ts` |
 | 每会话独立 worktree + cwd | `src/git/worktree.ts`、`src/harness-projects.ts:58` |
 | fork（按分支血缘切会话） | `src/core/threads.ts:129` |
 | compaction 设置、`keepRecentTokens` 调到 10k | `src/harness.ts:165` |

@@ -38,47 +38,129 @@ type findState struct {
 	focus bool
 }
 
+// clear forgets the current match walk while leaving open/query alone.
+func (f *findState) clear() {
+	f.matches, f.current, f.key, f.shown = nil, 0, "", ""
+}
+
+// browsing is true while a query is holding the transcript at a hit instead
+// of the newest turn.
+func (f *findState) browsing() bool {
+	return f.open && strings.TrimSpace(f.query) != ""
+}
+
+// toggle flips the bar visibility and prepares or clears the walk state.
+func (f *findState) toggle() bool {
+	f.open = !f.open
+	if f.open {
+		// Re-open where the last search left off, but always scroll: the reader
+		// may have scrolled away in between.
+		f.key = ""
+		f.current = 0
+		f.focus = true
+	} else {
+		f.clear()
+	}
+	return f.open
+}
+
+// step walks the hits with wrap-around, returning whether the walk moved.
+func (f *findState) step(delta int) bool {
+	if !f.open || len(f.matches) == 0 {
+		return false
+	}
+	next := (f.current + delta) % len(f.matches)
+	if next < 0 {
+		next += len(f.matches)
+	}
+	f.current = next
+	return true
+}
+
+// syncRows recounts matches for the given conversation rows and reports whether
+// the transcript should scroll to a new row index.
+func (f *findState) syncRows(activeConv int, rows []threadRow) (int, bool) {
+	if !f.open {
+		f.clear()
+		return 0, false
+	}
+	query := strings.ToLower(strings.TrimSpace(f.query))
+	if query == "" {
+		f.clear()
+		return 0, false
+	}
+	key := strconv.Itoa(activeConv) + "|" + query
+	if key != f.key {
+		f.key, f.current, f.shown = key, 0, ""
+	}
+	f.matches = f.matches[:0]
+	for index := range rows {
+		if strings.Contains(rowWords(rows[index]), query) {
+			f.matches = append(f.matches, index)
+		}
+	}
+	if len(f.matches) == 0 {
+		return 0, false
+	}
+	if f.current >= len(f.matches) {
+		f.current = 0
+	}
+	row := f.matches[f.current]
+	// The row index plus the query says where the walk stands: scroll once per
+	// step, not once per frame.
+	shown := strconv.Itoa(row) + "|" + key
+	if shown != f.shown {
+		f.shown = shown
+		return row, true
+	}
+	return row, false
+}
+
+// mark is how a row shows up while a search is on: 1 for the hit the walk
+// is standing on, 0 for the others, -1 for a row the query does not touch.
+func (f *findState) mark(row int) int {
+	if !f.browsing() {
+		return -1
+	}
+	for _, hit := range f.matches {
+		if hit == row {
+			if hit == f.matches[f.current] {
+				return 1
+			}
+			return 0
+		}
+	}
+	return -1
+}
+
+// countLabel is the walk's position, or the truth when there is nothing to walk.
+func (f *findState) countLabel() string {
+	if strings.TrimSpace(f.query) == "" {
+		return ""
+	}
+	if len(f.matches) == 0 {
+		return i18n.T("findNone")
+	}
+	return i18n.TF("findCount", map[string]any{"n": f.current + 1, "total": len(f.matches)})
+}
+
 // ToggleFind is the menu's Cmd-F: the first press opens the bar, the second
 // closes it and gives the transcript its follow-the-end behaviour back.
 func (a *App) ToggleFind() {
 	if a.workspace.active == 0 {
 		return
 	}
-	a.panels.find.open = !a.panels.find.open
-	if a.panels.find.open {
-		// Re-open where the last search left off, but always scroll: the reader
-		// may have scrolled away in between.
-		a.panels.find.key = ""
-		a.panels.find.current = 0
-		a.panels.find.focus = true
-	} else {
-		a.findClear()
-	}
+	a.panels.find.toggle()
 	a.invalidate()
-}
-
-func (a *App) findClear() {
-	a.panels.find.matches, a.panels.find.current, a.panels.find.key, a.panels.find.shown = nil, 0, "", ""
-}
-
-// findBrowsing is true while a query is holding the transcript at a hit instead
-// of the newest turn.
-func (a *App) findBrowsing() bool {
-	return a.panels.find.open && strings.TrimSpace(a.panels.find.query) != ""
 }
 
 // StepFind walks the hits: the bar's arrows and the two menu items both land
 // here. Wrapping at the ends is what every find bar does, so a reader stepping
 // past the last hit arrives at the first.
 func (a *App) StepFind(delta int) {
-	if !a.panels.find.open || len(a.panels.find.matches) == 0 {
+	if !a.panels.find.step(delta) {
 		return
 	}
-	next := (a.panels.find.current + delta) % len(a.panels.find.matches)
-	if next < 0 {
-		next += len(a.panels.find.matches)
-	}
-	a.panels.find.current = next
 	a.invalidate()
 }
 
@@ -88,50 +170,12 @@ func (a *App) StepFind(delta int) {
 func (a *App) syncFind() {
 	// A closed bar is not worth reading a thread for.
 	if !a.panels.find.open || a.workspace.active == 0 {
-		a.findClear()
+		a.panels.find.clear()
 		return
 	}
-	a.syncFindRows(a.threadRows(a.workspace.active))
-}
-
-// syncFindRows recounts the hits for the frame's rows and scrolls to the current
-// one when the walk moved. It runs every frame: a streaming turn appends rows,
-// and a stale count is a lie about how many are left.
-func (a *App) syncFindRows(rows []threadRow) {
-	if !a.panels.find.open {
-		a.findClear()
-		return
-	}
-	query := strings.ToLower(strings.TrimSpace(a.panels.find.query))
-	if query == "" {
-		a.findClear()
-		return
-	}
-	key := strconv.Itoa(a.workspace.active) + "|" + query
-	if key != a.panels.find.key {
-		a.panels.find.key, a.panels.find.current, a.panels.find.shown = key, 0, ""
-	}
-	a.panels.find.matches = a.panels.find.matches[:0]
-	for index := range rows {
-		if strings.Contains(rowWords(rows[index]), query) {
-			a.panels.find.matches = append(a.panels.find.matches, index)
-		}
-	}
-	if len(a.panels.find.matches) == 0 {
-		return
-	}
-	if a.panels.find.current >= len(a.panels.find.matches) {
-		a.panels.find.current = 0
-	}
-	row := a.panels.find.matches[a.panels.find.current]
-	// The row index plus the query says where the walk stands: scroll once per
-	// step, not once per frame.
-	shown := strconv.Itoa(row) + "|" + key
-	if shown != a.panels.find.shown {
-		a.panels.find.shown = shown
-		if a.workspace.vm.threadList != nil {
-			a.workspace.vm.threadList.ScrollTo(row, s.Center)
-		}
+	row, shouldScroll := a.panels.find.syncRows(a.workspace.active, a.threadRows(a.workspace.active))
+	if shouldScroll && a.workspace.vm.threadList != nil {
+		a.workspace.vm.threadList.ScrollTo(row, s.Center)
 	}
 }
 
@@ -148,23 +192,6 @@ func rowWords(row threadRow) string {
 		words.WriteString(strings.ToLower(step.label + "\n" + step.body + "\n" + step.out))
 	}
 	return words.String()
-}
-
-// findMark is how a row shows up while a search is on: 1 for the hit the walk
-// is standing on, 0 for the others, -1 for a row the query does not touch.
-func (a *App) findMark(row int) int {
-	if !a.findBrowsing() {
-		return -1
-	}
-	for _, hit := range a.panels.find.matches {
-		if hit == row {
-			if hit == a.panels.find.matches[a.panels.find.current] {
-				return 1
-			}
-			return 0
-		}
-	}
-	return -1
 }
 
 // findBar is the bar itself, drawn under the header so it outlives the
@@ -186,24 +213,13 @@ func (a *App) findBar(t theme.Tokens) {
 				a.panels.find.focus = false
 				field.Focus()
 			}
-			ui.Text(a.findCount()).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.MaxLines(1))
+			ui.Text(a.panels.find.countLabel()).Style(s.FontSize(theme.TextMicro), s.TextColor(t.Ink3), s.MaxLines(1))
 			a.findStepButton(t, "↑", i18n.T("findPrev"), -1)
 			a.findStepButton(t, "↓", i18n.T("findNext"), 1)
 			a.findStepButton(t, "×", i18n.T("cancel"), 0)
 		})
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.Background(t.Line))
 	})
-}
-
-// findCount is the walk's position, or the truth when there is nothing to walk.
-func (a *App) findCount() string {
-	if strings.TrimSpace(a.panels.find.query) == "" {
-		return ""
-	}
-	if len(a.panels.find.matches) == 0 {
-		return i18n.T("findNone")
-	}
-	return i18n.TF("findCount", map[string]any{"n": a.panels.find.current + 1, "total": len(a.panels.find.matches)})
 }
 
 // findStepButton is one of the bar's three squares: up, down, and out.
@@ -215,7 +231,7 @@ func (a *App) findStepButton(t theme.Tokens, glyph, tip string, delta int) {
 	btn.OnClick(func() {
 		if delta == 0 {
 			a.panels.find.open = false
-			a.findClear()
+			a.panels.find.clear()
 		} else {
 			a.StepFind(delta)
 		}

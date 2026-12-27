@@ -1,4 +1,4 @@
-import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/chord/context";
 import { defineDoc, type Conversation, type EntryId, type Harness } from "@earendil-works/pi-durable";
 import type { Toolbox } from "./toolbox/client.ts";
 import type { ReclaimResult } from "./git/worktree.ts";
@@ -34,13 +34,40 @@ export type BranchNameResult = {
   message?: string;
 };
 
-export type AgentRuntime = {
-  harness: Harness;
-  /** The Go service behind `bash`/`read`/`write`/`edit`; the agent does not start without it. */
-  toolbox: Toolbox;
+/**
+ * Narrow host lookup passed explicitly at extension assembly time.
+ * Replaces the former process-global `runtime-ref.ts` singleton so extensions
+ * never reach around the assembly boundary on their own.
+ */
+export type ExtensionHost = {
+  getHarness(): Harness | undefined;
+  getSessionContext(): Context | undefined;
+  getRuntime(): AgentRuntime | undefined;
+};
+
+export type ConversationService = {
   conversationFor(surfaceId: string): Promise<Conversation>;
   /** Maps a conversation back to its surface, so approvals and reminders can route. */
   attachSurface(conversationId: number): Promise<void>;
+  /** Creates a fresh conversation for a surface (client "new chat"). */
+  newConversation(surfaceId: string, projectId?: string, base?: string, branch?: string): Promise<Conversation>;
+  /**
+   * Turn the page a finished turn asked for: a new conversation on the same project and checkout,
+   * with the note that was written as its first context. `undefined` when nothing was asked.
+   */
+  turnPage(conversationId: number): Promise<number | undefined>;
+  /**
+   * The text of one run. Pass `fromId` (the entry the run started at) to get every text block of
+   * the run; without it only the final answer entry is read. See src/core/answer.ts.
+   */
+  answerText(conversation: Conversation, answerId: EntryId, fromId?: EntryId): Promise<string>;
+  /** The same run as blocks, each with the tool calls it was followed by, for composing a card. */
+  answerBlocks(conversation: Conversation, answerId: EntryId, fromId?: EntryId): Promise<AnswerBlock[]>;
+  /** Tool calls of one run, in order, with short output previews. */
+  turnSteps(conversation: Conversation, from: number, to: number): Promise<ToolStep[]>;
+};
+
+export type ProjectService = {
   /** Drops checkouts whose conversation is gone, keeping anything not already merged. */
   reclaimOrphans(idleDays?: number): Promise<ReclaimResult>;
   /**
@@ -50,8 +77,6 @@ export type AgentRuntime = {
   ensureCheckout(conversationId: number): Promise<string | undefined>;
   /** A chat's checkout when it is not the directory its id names: an adopted stray. */
   checkoutDir(conversationId: number): Promise<string | undefined>;
-  /** Creates a fresh conversation for a surface (client "new chat"). */
-  newConversation(surfaceId: string, projectId?: string, base?: string, branch?: string): Promise<Conversation>;
   /** The branch a chat works on, as a person named it; empty when it keeps the default. */
   branchOf(conversationId: number): Promise<string | undefined>;
   /**
@@ -60,10 +85,6 @@ export type AgentRuntime = {
    * a name that pipelines and reviewers know.
    */
   setBranchName(conversationId: number, branch: string): Promise<BranchNameResult>;
-  /** Every extension installed, with this chat's view of which are on. */
-  extensions(conversationId: number): Promise<ExtensionRow[]>;
-  /** Turns one extension on or off for one chat, which changes what the model sees. */
-  setExtension(conversationId: number, name: string, enabled: boolean): Promise<{ status: "ok" | "unknown" | "fixed"; extensions: ExtensionRow[] }>;
   /** Checkouts left in .worktrees/, with what the base already has and what it does not. */
   strays(projectId?: string): Promise<StrayRow[]>;
   /**
@@ -97,31 +118,22 @@ export type AgentRuntime = {
   /** The repository root a conversation works in, for merge and project-scoped diffs. */
   projectPathOf(conversationId: number): Promise<string>;
   projectOfConversation(conversationId: number): Promise<string | undefined>;
+};
+
+export type ThreadService = {
   /** conversationId -> its thread (topic), so the client can nest forks under their chat. */
   threads(): Promise<Record<string, { key: string; parent?: number; surfaceId?: string }>>;
   /** The surface a conversation belongs to, for rename/archive/cleanup by chat id. */
   surfaceOf(conversationId: number): Promise<string | undefined>;
-  /**
-   * Turn the page a finished turn asked for: a new conversation on the same project and checkout,
-   * with the note that was written as its first context. `undefined` when nothing was asked.
-   */
-  turnPage(conversationId: number): Promise<number | undefined>;
   /** Reply/thread conversation: forked at the answered message, or the chat itself. */
   conversationForThread(
     surfaceId: string,
     options: { threadKey?: string; parentMessageId?: string; title?: string },
   ): Promise<Conversation>;
   recordMessage(messageId: string, conversation: Conversation, entryId: number): Promise<void>;
-  /**
-   * The text of one run. Pass `fromId` (the entry the run started at) to get every text block of
-   * the run; without it only the final answer entry is read. See src/core/answer.ts.
-   */
-  answerText(conversation: Conversation, answerId: EntryId, fromId?: EntryId): Promise<string>;
-  /** The same run as blocks, each with the tool calls it was followed by, for composing a card. */
-  answerBlocks(conversation: Conversation, answerId: EntryId, fromId?: EntryId): Promise<AnswerBlock[]>;
-  /** Tool calls of one run, in order, with short output previews. */
-  turnSteps(conversation: Conversation, from: number, to: number): Promise<ToolStep[]>;
-  budget(surfaceId: string): Promise<BudgetCheck>;
+};
+
+export type ModelService = {
   models: () => Array<{
     provider: string;
     providerName: string;
@@ -139,13 +151,35 @@ export type AgentRuntime = {
     conversation: Conversation,
     model: { provider: string; modelId: string; thinkingLevel?: string },
   ): Promise<void>;
+};
+
+export type MemoryService = {
+  curateMemory(hours?: number): Promise<CurateResult>;
+  applyMemorySuggestions(accepted: Suggestion[]): Promise<{ added: number; skipped: number }>;
+  memories(conversation: Conversation): Promise<{ global: Note[]; chat: Note[] }>;
+};
+
+export type RuntimeAdminService = {
+  /** Every extension installed, with this chat's view of which are on. */
+  extensions(conversationId: number): Promise<ExtensionRow[]>;
+  /** Turns one extension on or off for one chat, which changes what the model sees. */
+  setExtension(conversationId: number, name: string, enabled: boolean): Promise<{ status: "ok" | "unknown" | "fixed"; extensions: ExtensionRow[] }>;
+  budget(surfaceId: string): Promise<BudgetCheck>;
   usageCalendar(days: number): Promise<Array<{ date: string; cost: number; tokens: number }>>;
   approvalWaits(conversationId: number): Promise<Array<{ start: number; end: number; tool: string }>>;
   /** "Allow this risk class for the rest of the conversation". */
   grantSession: (conversationId: number, key: string) => Promise<void>;
-  curateMemory(hours?: number): Promise<CurateResult>;
-  applyMemorySuggestions(accepted: Suggestion[]): Promise<{ added: number; skipped: number }>;
   mcp: McpRuntime;
-  memories(conversation: Conversation): Promise<{ global: Note[]; chat: Note[] }>;
   close(): Promise<void>;
 };
+
+export type AgentRuntime = {
+  harness: Harness;
+  /** The Go service behind `bash`/`read`/`write`/`edit`; the agent does not start without it. */
+  toolbox: Toolbox;
+} & ConversationService &
+  ProjectService &
+  ThreadService &
+  ModelService &
+  MemoryService &
+  RuntimeAdminService;

@@ -4,6 +4,7 @@ import {
   defineTask,
   defineTool,
   type ConversationId,
+  type Extension,
   type Tx,
 } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
@@ -14,7 +15,7 @@ import type { JsonValue } from "@earendil-works/chord/json";
 import { ROLES, toolsFor, type RoleName } from "./roles.ts";
 import { notify, surfaceForConversation } from "../core/channel.ts";
 import { reportSurface, ChatPolicy, isIsolatedPolicy } from "../core/access.ts";
-import { getHarness } from "../runtime-ref.ts";
+import type { ExtensionHost } from "../runtime-types.ts";
 import { log, logError } from "../log.ts";
 import { linkChildSession } from "./tracing.ts";
 import { AGENT_TASKS, AGENT_TOOLS, setAgentBoundary } from "./agents.ts";
@@ -69,9 +70,15 @@ function isRole(value: unknown): value is RoleName {
  * Every child is a task-owned conversation with the role's instructions and tools.
  * A child never gets the delegate tools again: one level of fan-out, bounded cost.
  */
-async function configureChild(tx: Tx, id: ConversationId, role: RoleName, isolated: boolean): Promise<void> {
+async function configureChild(
+  tx: Tx,
+  id: ConversationId,
+  role: RoleName,
+  isolated: boolean,
+  boundary: Extension | undefined,
+): Promise<void> {
   await configure(tx, id, {
-    extensions: { remove: [subagentExtension] },
+    extensions: { remove: boundary === undefined ? [] : [boundary] },
     instructions: `${ROLES[role].instructions}\n\n角色上限：${ROLES[role].maxTurns} 轮工具调用。`,
     ...toolsFor(role),
     maxTurns: ROLES[role].maxTurns,
@@ -92,8 +99,12 @@ async function configureChild(tx: Tx, id: ConversationId, role: RoleName, isolat
  * Where a stage actually writes. A task-owned child is configured without its own cwd, so the
  * environment falls back to the workspace; ask the harness only to catch a child that was given one.
  */
-async function stageCwdOf(id: ConversationId, context: Context): Promise<string> {
-  const harness = getHarness();
+async function stageCwdOf(
+  host: Pick<ExtensionHost, "getHarness">,
+  id: ConversationId,
+  context: Context,
+): Promise<string> {
+  const harness = host.getHarness();
   if (harness !== undefined) {
     const full = await harness.conversation(id, context).catch(() => undefined);
     const agent = full === undefined ? undefined : await full.agent(context).catch(() => undefined);
@@ -107,6 +118,7 @@ export async function ensureChild(
   context: Context,
   key: string,
   role: RoleName,
+  boundary?: Extension,
 ): Promise<ConversationId> {
   // One memo key per child: parallel delegate_parallel calls used to read-modify-write the same
   // map and overwrite each other's entries, losing children on replay.
@@ -120,7 +132,7 @@ export async function ensureChild(
 
   const created = await api.commit(async (tx) => {
     const conversation = await tx.createConversation({ ownership: { kind: "task", taskId: api.taskId } });
-    await configureChild(tx, conversation.id, role, isolated);
+    await configureChild(tx, conversation.id, role, isolated, boundary);
     return idNumber(conversation.id);
   }, context);
 
@@ -132,40 +144,43 @@ export async function ensureChild(
   return toConversationId(created);
 }
 
-async function runChild(
-  api: ToolExecutionApi,
-  context: Context,
-  key: string,
-  role: RoleName,
-  task: string,
-  /** Set only by the pipeline: a plain delegate has no artefact to check. */
-  gate?: GateStage,
-  /** Files the design froze; also stored on the child so the tool guard refuses writes. */
-  frozen: string[] = [],
-): Promise<SubagentResult> {
-  const ops: StageOps = {
-    context,
-    logTag: "subagent",
-    ensureChild: async (childKey, childRole) =>
-      idNumber(await ensureChild(api, context, childKey, childRole)),
-    child: async (id) => (await api.conversation(toConversationId(id), context)) as unknown as StageChild | undefined,
-    stageCwd: (id) => stageCwdOf(toConversationId(id), context),
-    memo: (name) => api.memo(name, context),
-    remember: async (name, value) => {
-      await api.memo(name, asJsonValue(value), context);
-    },
-    commit: async (fn) => {
-      await api.commit(async (tx) => {
-        await fn(tx);
-      }, context);
-    },
-    requestId: (childKey, suffix = "") => `subagent:${api.taskId}:${childKey}${suffix}`,
-    output: (text) => api.output(text),
-  };
-  return executeChildStage(ops, { key, role, task, gate, frozenPaths: frozen });
-}
+export function createSubagentExtension(host: Pick<ExtensionHost, "getHarness">) {
+  let selfExtension: Extension | undefined;
 
-const delegate = defineTool({
+  async function runChild(
+    api: ToolExecutionApi,
+    context: Context,
+    key: string,
+    role: RoleName,
+    task: string,
+    /** Set only by the pipeline: a plain delegate has no artefact to check. */
+    gate?: GateStage,
+    /** Files the design froze; also stored on the child so the tool guard refuses writes. */
+    frozen: string[] = [],
+  ): Promise<SubagentResult> {
+    const ops: StageOps = {
+      context,
+      logTag: "subagent",
+      ensureChild: async (childKey, childRole) =>
+        idNumber(await ensureChild(api, context, childKey, childRole, selfExtension)),
+      child: async (id) => (await api.conversation(toConversationId(id), context)) as unknown as StageChild | undefined,
+      stageCwd: (id) => stageCwdOf(host, toConversationId(id), context),
+      memo: (name) => api.memo(name, context),
+      remember: async (name, value) => {
+        await api.memo(name, asJsonValue(value), context);
+      },
+      commit: async (fn) => {
+        await api.commit(async (tx) => {
+          await fn(tx);
+        }, context);
+      },
+      requestId: (childKey, suffix = "") => `subagent:${api.taskId}:${childKey}${suffix}`,
+      output: (text) => api.output(text),
+    };
+    return executeChildStage(ops, { key, role, task, gate, frozenPaths: frozen });
+  }
+
+  const delegate = defineTool({
   name: "delegate",
   description:
     "派活给一个专职子 agent：planner（拆需求）/ designer（写设计文档）/ implementer（实现）/ tester（写测试）/ reviewer（只读评审）。子 agent 有自己的会话和上下文，返回它的结论。适合把一件明确的事整体外包。",
@@ -281,7 +296,7 @@ const FeatureTask = defineTask<FeatureInput, { phase: "run" }, string>({
             const conversation = await tx.createConversation({
               ownership: { kind: "task", taskId: toTaskId(task.id) },
             });
-            await configureChild(tx, conversation.id, role, isIsolatedPolicy(parentPolicy));
+            await configureChild(tx, conversation.id, role, isIsolatedPolicy(parentPolicy), selfExtension);
             created = idNumber(conversation.id);
             return undefined;
           }, context);
@@ -290,7 +305,7 @@ const FeatureTask = defineTask<FeatureInput, { phase: "run" }, string>({
           return created;
         },
         child: async (id) => (await runtime.conversation(toConversationId(id), context)) as unknown as StageChild | undefined,
-        stageCwd: (id) => stageCwdOf(toConversationId(id), context),
+        stageCwd: (id) => stageCwdOf(host, toConversationId(id), context),
         memo: (name) => runtime.memo(name, context),
         remember: async (name, value) => {
           await runtime.memo(name, asJsonValue(value), context);
@@ -414,9 +429,9 @@ const buildFeature = defineTool({
       spec: args.spec,
       stages: featureStages(args.skipTests === "1", args.skipReview === "1"),
       continueOnFailure: (key) => key === "feature-test" || key === "feature-review",
-      ensureChild: async (key, role) => idNumber(await ensureChild(api, context, key, role)),
+      ensureChild: async (key, role) => idNumber(await ensureChild(api, context, key, role, selfExtension)),
       child: async (id) => (await api.conversation(toConversationId(id), context)) as unknown as StageChild | undefined,
-      stageCwd: (id) => stageCwdOf(toConversationId(id), context),
+      stageCwd: (id) => stageCwdOf(host, toConversationId(id), context),
       memo: (name) => api.memo(name, context),
       remember: async (name, value) => {
         await api.memo(name, asJsonValue(value), context);
@@ -468,7 +483,7 @@ const taskStatus = defineTool({
   parameters: obj({ taskId: opt(str({ description: "任务 id，可选" })) }),
   replay: "safe",
   execute: async (args, _api, context) => {
-    const harness = getHarness();
+    const harness = host.getHarness();
     if (harness === undefined) {
       return { output: [{ type: "text" as const, text: "拿不到 harness 句柄" }], isError: true };
     }
@@ -512,7 +527,7 @@ const cancelTask = defineTool({
   description: "取消一个后台任务（例如跑偏的 app.feature 流水线）。会级联停掉它拥有的子 agent。",
   parameters: obj({ taskId: str({ description: "要取消的 task id" }) }),
   execute: async (args, _api, context) => {
-    const harness = getHarness();
+    const harness = host.getHarness();
     if (harness === undefined) {
       return { output: [{ type: "text" as const, text: "拿不到 harness 句柄" }], isError: true };
     }
@@ -529,15 +544,16 @@ const cancelTask = defineTool({
   },
 });
 
-/** Deferred per conversation: a group message never needs to spawn a subagent. */
-export const SUBAGENT_TOOLS = [delegate, delegateParallel, buildFeature, taskStatus, cancelTask];
+  const subagentTools = [delegate, delegateParallel, buildFeature, taskStatus, cancelTask];
 
-export const subagentExtension = defineExtension({
-	name: "subagents",
-	// Long-lived named agents live in the same extension: they are the other way to hand work
-	// over, and an agent that could hire agents would be an unbounded fan-out.
-	tools: [...SUBAGENT_TOOLS, ...AGENT_TOOLS],
-	tasks: [FeatureTask, ...AGENT_TASKS],
-});
+  selfExtension = defineExtension({
+    name: "subagents",
+    // Long-lived named agents live in the same extension: they are the other way to hand work
+    // over, and an agent that could hire agents would be an unbounded fan-out.
+    tools: [...subagentTools, ...AGENT_TOOLS],
+    tasks: [FeatureTask, ...AGENT_TASKS],
+  });
 
-setAgentBoundary(subagentExtension);
+  setAgentBoundary(selfExtension);
+  return selfExtension;
+}

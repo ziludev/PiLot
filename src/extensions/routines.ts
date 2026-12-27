@@ -3,7 +3,7 @@ import { obj, opt, str } from "@earendil-works/pi-schema";
 import { conversationForSurface, notify, startTurn, surfaceForConversation } from "../core/channel.ts";
 import { recordSpend, spentSoFar } from "../core/spend.ts";
 import { log, logError } from "../log.ts";
-import { getHarness } from "../runtime-ref.ts";
+import type { ExtensionHost } from "../runtime-types.ts";
 import { settle } from "../core/settle.ts";
 import { readWatch, summarizeWatch, watchChangeNote } from "../core/watch.ts";
 
@@ -359,58 +359,62 @@ const routine = defineTool({
   },
 });
 
-const routines = defineTool({
-  name: "routines",
-  description: "列出常驻定时任务。传 cancel = 任务 id 取消它，或 cancel = all 全部取消。",
-  parameters: obj({
-    cancel: opt(str({ description: "任务 id，或 all" })),
-  }),
-  replay: "safe",
-  execute: async (args, api, context) => {
-    const harness = getHarness();
-    if (harness === undefined) return { output: [{ type: "text" as const, text: "还没有可用的会话。" }] };
-    const inspection = await harness.inspect(context);
-    const live = inspection.tasks.filter((entry) => entry.record.kind === "app.routine");
-    const idOf = (entry: (typeof live)[number]): string => String(entry.record.id);
+function createRoutinesTool(host: Pick<ExtensionHost, "getHarness">) {
+  return defineTool({
+    name: "routines",
+    description: "列出常驻定时任务。传 cancel = 任务 id 取消它，或 cancel = all 全部取消。",
+    parameters: obj({
+      cancel: opt(str({ description: "任务 id，或 all" })),
+    }),
+    replay: "safe",
+    execute: async (args, api, context) => {
+      const harness = host.getHarness();
+      if (harness === undefined) return { output: [{ type: "text" as const, text: "还没有可用的会话。" }] };
+      const inspection = await harness.inspect(context);
+      const live = inspection.tasks.filter((entry) => entry.record.kind === "app.routine");
+      const idOf = (entry: (typeof live)[number]): string => String(entry.record.id);
 
-    if (typeof args.cancel === "string" && args.cancel.length > 0) {
-      const targets = args.cancel === "all" ? live : live.filter((entry) => idOf(entry) === args.cancel);
-      if (targets.length === 0) {
-        return { output: [{ type: "text" as const, text: `没有这个任务：${args.cancel}` }] };
-      }
-      // A routine that is running right now is running *inside this turn* — it drove the submission
-      // this tool call belongs to — so awaiting its abort would wait for the answer being written.
-      // Mark it and let its phase end once the turn does.
-      const running: string[] = [];
-      for (const entry of targets) {
-        if (entry.state.kind === "running") {
-          running.push(idOf(entry));
-          void harness
-            .abortTask(entry.record.id, context)
-            .catch((error) => logError("routines", `could not cancel ${idOf(entry)}`, error));
-          continue;
+      if (typeof args.cancel === "string" && args.cancel.length > 0) {
+        const targets = args.cancel === "all" ? live : live.filter((entry) => idOf(entry) === args.cancel);
+        if (targets.length === 0) {
+          return { output: [{ type: "text" as const, text: `没有这个任务：${args.cancel}` }] };
         }
-        await harness.abortTask(entry.record.id, context);
+        // A routine that is running right now is running *inside this turn* — it drove the submission
+        // this tool call belongs to — so awaiting its abort would wait for the answer being written.
+        // Mark it and let its phase end once the turn does.
+        const running: string[] = [];
+        for (const entry of targets) {
+          if (entry.state.kind === "running") {
+            running.push(idOf(entry));
+            void harness
+              .abortTask(entry.record.id, context)
+              .catch((error) => logError("routines", `could not cancel ${idOf(entry)}`, error));
+            continue;
+          }
+          await harness.abortTask(entry.record.id, context);
+        }
+        const done = targets.length - running.length;
+        const text =
+          running.length === 0
+            ? `取消了 ${done} 个定时任务`
+            : `${done === 0 ? "" : `取消了 ${done} 个定时任务；`}${running.join("、")} 正在跑这一轮，跑完就停`;
+        return { output: [{ type: "text" as const, text }] };
       }
-      const done = targets.length - running.length;
-      const text =
-        running.length === 0
-          ? `取消了 ${done} 个定时任务`
-          : `${done === 0 ? "" : `取消了 ${done} 个定时任务；`}${running.join("、")} 正在跑这一轮，跑完就停`;
-      return { output: [{ type: "text" as const, text }] };
-    }
 
-    if (live.length === 0) return { output: [{ type: "text" as const, text: "现在没有定时任务。" }] };
-    const lines = live.map((entry) => {
-      const input = entry.record.input as RoutineInput;
-      const state = entry.record.state;
-      const until =
-        state.status === "sleeping" && typeof state.until === "number" ? `下次 ${formatWhen(state.until)}` : "正在跑";
-      const watching = input.watch === undefined ? "" : ` · 盯着 ${input.watch.cmd.replace(/\s+/g, " ").slice(0, 40)}`;
-      return `· ${describe(input.schedule)}${watching} · ${until} · ${input.text.replace(/\s+/g, " ").slice(0, 40)}（task ${idOf(entry)}）`;
-    });
-    return { output: [{ type: "text" as const, text: lines.join("\n") }] };
-  },
-});
+      if (live.length === 0) return { output: [{ type: "text" as const, text: "现在没有定时任务。" }] };
+      const lines = live.map((entry) => {
+        const input = entry.record.input as RoutineInput;
+        const state = entry.record.state;
+        const until =
+          state.status === "sleeping" && typeof state.until === "number" ? `下次 ${formatWhen(state.until)}` : "正在跑";
+        const watching = input.watch === undefined ? "" : ` · 盯着 ${input.watch.cmd.replace(/\s+/g, " ").slice(0, 40)}`;
+        return `· ${describe(input.schedule)}${watching} · ${until} · ${input.text.replace(/\s+/g, " ").slice(0, 40)}（task ${idOf(entry)}）`;
+      });
+      return { output: [{ type: "text" as const, text: lines.join("\n") }] };
+    },
+  });
+}
 
-export const routineExtension = defineExtension({ name: "routines", tools: [routine, routines], tasks: [Routine] });
+export function createRoutineExtension(host: Pick<ExtensionHost, "getHarness">) {
+  return defineExtension({ name: "routines", tools: [routine, createRoutinesTool(host)], tasks: [Routine] });
+}

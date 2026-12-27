@@ -20,6 +20,7 @@ const ALERT_KINDS = new Set<Report["kind"]>([
 
 /** A flapping hook can report the same failure dozens of times in a minute; one message is enough. */
 const WINDOW_MS = 10 * 60_000;
+export const MAX_ALERT_KEYS = 500;
 const seen = new Map<string, number>();
 
 function reason(report: Report): string | undefined {
@@ -86,7 +87,13 @@ export function isFresh(key: string, now: number = Date.now()): boolean {
   for (const [old, at] of seen) if (now - at > WINDOW_MS) seen.delete(old);
   const last = seen.get(key);
   if (last !== undefined && now - last <= WINDOW_MS) return false;
+  seen.delete(key);
   seen.set(key, now);
+  while (seen.size > MAX_ALERT_KEYS) {
+    const oldest = seen.keys().next().value;
+    if (oldest === undefined) break;
+    seen.delete(oldest);
+  }
   return true;
 }
 

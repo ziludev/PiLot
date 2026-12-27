@@ -72,6 +72,8 @@ export type TurnSlot = {
   done: () => void;
   /** True once the owner took this turn back out of the line before it started. */
   cancelled: () => boolean;
+  /** Waits for the turn ahead and returns whether this slot may run or was cancelled in line. */
+  acquire: () => Promise<{ status: "acquired" } | { status: "cancelled" }>;
 };
 
 export function enqueueTurn(conversationId: number): TurnSlot {
@@ -95,13 +97,31 @@ export function enqueueTurn(conversationId: number): TurnSlot {
     const live = turnQueues.get(conversationId);
     if (live !== undefined && live.tail === tail) turnQueues.delete(conversationId);
   });
+  const wait = previous ?? Promise.resolve();
   // `done` must run even when the turn throws, or every later message in this chat waits forever.
   return {
     queued: previous !== undefined,
-    wait: previous ?? Promise.resolve(),
+    wait,
     done: release,
     cancelled: () => own.cancelled,
+    acquire: async () => {
+      await wait;
+      return own.cancelled ? { status: "cancelled" } : { status: "acquired" };
+    },
   };
+}
+
+/** Snapshot of in-memory burst and turn-queue counts for diagnostics and tests. */
+export function pendingQueueStats(): { bursts: number; conversations: number; waiting: number } {
+  let waiting = 0;
+  for (const queue of turnQueues.values()) waiting += queue.waiting.length;
+  return { bursts: bursts.size, conversations: turnQueues.size, waiting };
+}
+
+/** Tests-only helper to clear in-memory burst and queue maps. */
+export function resetTurnQueues(): void {
+  bursts.clear();
+  turnQueues.clear();
 }
 
 /**

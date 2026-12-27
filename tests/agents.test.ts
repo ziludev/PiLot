@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AGENT_TASKS, AGENT_TOOLS, Agents, agentLine } from "../src/extensions/agents.ts";
-import { buildStagePrompt, SUBAGENT_TOOLS } from "../src/extensions/subagents.ts";
+import { buildStagePrompt, createSubagentExtension } from "../src/extensions/subagents.ts";
 
 test("the agent tools are named the way the model is told to call them", () => {
   const names = AGENT_TOOLS.map((tool) => tool.name);
   assert.deepEqual(names.sort(), ["list_agents", "spawn_agent", "stop_agent", "tell_agent"]);
-  for (const name of names) assert.equal(SUBAGENT_TOOLS.some((tool) => tool.name === name), false, `${name} is not listed twice`);
+  const extensionTools = createSubagentExtension({ getHarness: () => undefined }).tools ?? [];
+  const subagentOnly = extensionTools.filter((tool) => !AGENT_TOOLS.includes(tool));
+  for (const name of names) {
+    assert.equal(subagentOnly.some((tool) => tool.name === name), false, `${name} is not listed twice`);
+  }
 });
 
 test("spawn and tell explain that an answer comes back without waiting", () => {

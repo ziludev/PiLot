@@ -181,7 +181,7 @@ export const contractSuite: Suite = {
 const QUIET_CATCH = /catch\(\s*\(\s*\)\s*=>\s*(?:\{\s*\}|undefined|null)\s*\)/g;
 /** Literal fallback catches that swallow the error silently with a default value. */
 const QUIET_CATCH_FALLBACK =
-  /\.catch\(\s*\(\s*\)\s*=>\s*(?:\[\s*\](?:\s+as\s+[^)\n]+)?|""|''|false|true|0|\(\s*\{[^}\n]*\}\s*\)(?:\s+as\s+[^)\n]+)?)\s*\)/g;
+  /\.catch\(\s*\(\s*\)\s*=>\s*(?:\[[^\]\n]*\](?:\s+as\s+[^)\n]+)?|""|''|false|true|0|\(\s*(?:\{[^}\n]*\}|\[[^\]\n]*\])(?:\s+as\s+[^)\n]+)?\s*\))\s*\)/g;
 
 async function countQuietCatches(): Promise<{ quiet: number; fallback: number }> {
   let quiet = 0;

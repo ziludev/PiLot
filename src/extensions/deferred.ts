@@ -1,7 +1,6 @@
 import { defineExtension, section } from "@earendil-works/pi-durable";
 import { LARK_TOOLS } from "./lark-tools.ts";
-import { PROJECT_TOOLS } from "./project-tools.ts";
-import { SUBAGENT_TOOLS } from "./subagents.ts";
+import { PROJECT_TOOL_META } from "./project-tools.ts";
 
 /**
  * Tools that stay installed but leave the model's schema, found through `tool_search` when a
@@ -17,7 +16,7 @@ import { SUBAGENT_TOOLS } from "./subagents.ts";
  * writes what it loads into the conversation's `modelTools.add`, so a tool stays offered on that
  * branch, also after a compaction.
  */
-const DEFERRED_TOOLS = [...LARK_TOOLS, ...SUBAGENT_TOOLS, ...PROJECT_TOOLS].filter(
+const DEFERRED_TOOLS = [...LARK_TOOLS, ...PROJECT_TOOL_META].filter(
   (tool) => tool.deferred === true,
 );
 
