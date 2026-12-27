@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { cliFailure, expandHome, isTransientLogsFailure, nearestLogstores, parseDbQuery, parseLogsQuery, searchRoot } from "../src/extensions/diagnostics.ts";
+import { cliFailure, expandHome, isTransientLogsFailure, LOGS_RETRY_DELAYS_MS, nearestLogstores, parseDbQuery, parseLogsQuery, searchRoot, withTransientLogsRetry } from "../src/extensions/diagnostics.ts";
 
 /**
  * The two read-only tools exist so a colleague can search the code and look at logs without a
@@ -142,4 +142,44 @@ test("only the transient SLS failures are retried", () => {
   assert.equal(isTransientLogsFailure("Post \"https://sls…\": EOF"), true);
   assert.equal(isTransientLogsFailure("LogStoreNotExist: logstore app-prod-stdout does not exist"), false);
   assert.equal(isTransientLogsFailure("query is too long"), false);
+});
+
+/**
+ * One retry did not clear every race (12-27 20:00: the parallel hourly queries re-collided on the
+ * token refresh), so the retry schedule keeps going at a later gap.
+ */
+test("a transient SLS failure is retried again after a later gap; a permanent one is not", async () => {
+  const delays: number[] = [];
+  let calls = 0;
+  const value = await withTransientLogsRetry(
+    async () => {
+      calls += 1;
+      if (calls < 3) throw new Error("invalid_grant, description: refresh token is invalid.");
+      return "ok";
+    },
+    async (ms) => {
+      delays.push(ms);
+    },
+  );
+  assert.equal(value, "ok");
+  assert.equal(calls, 3);
+  assert.deepEqual(delays, [...LOGS_RETRY_DELAYS_MS]);
+
+  const permanentDelays: number[] = [];
+  let permanentCalls = 0;
+  await assert.rejects(
+    () =>
+      withTransientLogsRetry(
+        async () => {
+          permanentCalls += 1;
+          throw new Error("LogStoreNotExist: logstore app-prod-stdout does not exist");
+        },
+        async (ms) => {
+          permanentDelays.push(ms);
+        },
+      ),
+    /LogStoreNotExist/,
+  );
+  assert.equal(permanentCalls, 1);
+  assert.deepEqual(permanentDelays, []);
 });

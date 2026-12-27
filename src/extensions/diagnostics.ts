@@ -127,6 +127,32 @@ export function isTransientLogsFailure(message: string): boolean {
   return /invalid_grant|refresh token is invalid|status code: 401|Unauthorized|\bEOF\b|socket hang up/i.test(message);
 }
 
+/** Gaps before the retries of an SLS read; the later one outlasts a refresh that re-collided. */
+export const LOGS_RETRY_DELAYS_MS = [1500, 4000] as const;
+
+/**
+ * Runs one SLS read, retrying transient failures at the gaps above. One retry was not enough on
+ * 12-27: the two hourly queries ran in parallel, both hit invalid_grant, both retried at 20:00:10
+ * and one still failed at 20:00:13 — leaving the caller to spend a model round on the same event.
+ */
+export async function withTransientLogsRetry<T>(
+  run: () => Promise<T>,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((done) => setTimeout(done, ms)),
+  onRetry: (delayMs: number) => void = () => {},
+): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await run();
+    } catch (error) {
+      const detail = String((error as { stderr?: string; message?: string }).stderr ?? (error as Error).message);
+      const delay = LOGS_RETRY_DELAYS_MS[attempt];
+      if (delay === undefined || !isTransientLogsFailure(detail)) throw error;
+      onRetry(delay);
+      await sleep(delay);
+    }
+  }
+}
+
 /**
  * Production logs are the owner's call. A group member's turn is not refused outright — it
  * asks, and the card goes to the owner's DM, so a colleague diagnosing a prod problem does not
@@ -266,16 +292,9 @@ const logsQuery = defineTool({
       ...(parsed.env === "prod" ? ["--yes"] : []),
     ]);
     try {
-      let data: Record<string, unknown>;
-      try {
-        data = await query();
-      } catch (error) {
-        const detail = String((error as { stderr?: string; message?: string }).stderr ?? (error as Error).message);
-        if (!isTransientLogsFailure(detail)) throw error;
-        log("logs", "sls query retry after transient failure", { env: parsed.env, logstore: parsed.logstore });
-        await new Promise((done) => setTimeout(done, 1500));
-        data = await query();
-      }
+      const data = await withTransientLogsRetry(query, undefined, () =>
+        log("logs", "sls query retry after transient failure", { env: parsed.env, logstore: parsed.logstore }),
+      );
       const items = Array.isArray(data["items"]) ? (data["items"] as Array<Record<string, unknown>>) : [];
       const total = Number(data["total"] ?? items.length);
       const body = items.length === 0 ? "没有匹配的日志。" : formatLogItems(items);
