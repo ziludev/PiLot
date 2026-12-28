@@ -121,7 +121,7 @@ func TestChangesDrawerSaysWhenTheWorktreeIsClean(t *testing.T) {
 func TestChangesDrawerFollowsTheChat(t *testing.T) {
 	a := changesFixture(t)
 	a.workspace.active = 12
-	a.applyChanges(11, &protocol.Changes{
+	a.panels.changes.apply(a.workspace.active, 11, a.panels.changes.gen, &protocol.Changes{
 		Branch: "someone/else",
 		Files:  []protocol.FileChange{{Path: "x.go", Status: "modified"}},
 	}, nil)
@@ -245,7 +245,7 @@ func TestFileTextIsRetiredWhenTheDrawerMoves(t *testing.T) {
 	if a.panels.changes.whole {
 		t.Fatal("opening another file kept the file view")
 	}
-	a.applyFileText(a.panels.changes.conv, asked, "package other\n", false, nil)
+	a.panels.changes.applyFile(a.panels.changes.conv, asked, "package other\n", false, nil)
 	if a.panels.changes.text != nil {
 		t.Fatalf("a reply for %s landed on %s", asked, a.panels.changes.openFile)
 	}

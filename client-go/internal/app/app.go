@@ -336,7 +336,7 @@ func (a *App) resetConversationState(convID int) {
 	a.workspace.resetOpen = false
 	a.workspace.resetNote = ""
 	a.workspace.agentsOpen = false
-	a.resetChangesForConversation(convID)
+	a.panels.changes.resetForConversation(convID)
 	a.resetRepoFilesForConversation(convID)
 	a.composer.mention.reset()
 	a.panels.mem.resetForConversation(convID)

@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Context } from "@earendil-works/chord/context";
 import { getFeishuStatus } from "../feishu/bridge.ts";
-import { ChatsToken, type AgentRuntime } from "../harness.ts";
+import { ChatsToken, type AgentRuntime } from "../runtime-types.ts";
 import { logError } from "../log.ts";
 import { buildHealth } from "./wire.ts";
 

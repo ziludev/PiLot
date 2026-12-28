@@ -5,6 +5,8 @@ import test from "node:test";
 import type { Extension } from "@earendil-works/pi-durable";
 import { validateCatalog, type CatalogItem } from "../src/extensions.ts";
 import { createCheckGuardExtension } from "../src/extensions/check-guard.ts";
+import { createDoneExtension } from "../src/extensions/done.ts";
+import { createGuardExtension } from "../src/extensions/approval.ts";
 import { createHistoryExtension } from "../src/extensions/history.ts";
 import { createProjectExtension } from "../src/extensions/project-tools.ts";
 
@@ -65,4 +67,6 @@ test("factory extensions keep injected hosts isolated per instance", async () =>
 
   assert.equal(createHistoryExtension({ getHarness: () => undefined, getSessionContext: () => undefined }).name, "history");
   assert.equal(createCheckGuardExtension({ getRuntime: () => undefined }).name, "check-guard");
+  assert.equal(createGuardExtension({ getHarness: () => undefined, getSessionContext: () => undefined }).name, "guard");
+  assert.equal(createDoneExtension({ getHarness: () => undefined, getSessionContext: () => undefined }).name, "done");
 });

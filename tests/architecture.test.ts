@@ -36,14 +36,7 @@ const LEAVES = [
 
 /** The assembly layer: importing it loads the runtime, the models and every extension. */
 const ASSEMBLY: Record<string, string[]> = {
-  "harness.ts": [
-    "cli.ts",
-    "feishu/bridge.ts",
-    "core/live.ts",
-    "main.ts",
-    "server/health.ts",
-    "server/index.ts",
-  ],
+  "harness.ts": ["cli.ts", "main.ts"],
   "server/index.ts": ["main.ts"],
 };
 
@@ -129,7 +122,7 @@ test("runtime-ref.ts stays retired with zero importers", () => {
  * Go *App method-count ratchet: keep new sub-domains on their own types instead of growing the
  * God object. Ceiling only moves down (was 493 before extracting findState/mentionState/usagePanel).
  */
-const MAX_APP_METHODS = 484;
+const MAX_APP_METHODS = 471;
 
 test("client-go *App method count stays within the ratchet", () => {
   const dir = join(REPO, "client-go/internal/app");
@@ -138,11 +131,21 @@ test("client-go *App method count stays within the ratchet", () => {
     if (!entry.isFile() || !entry.name.endsWith(".go") || entry.name.endsWith("_test.go")) continue;
     const text = readFileSync(join(dir, entry.name), "utf8");
     total += text.match(/^func \(a \*App\)/gm)?.length ?? 0;
+    total += text.match(/^func \w+\([^)]*\*App\b/gm)?.length ?? 0;
   }
   assert.ok(
     total <= MAX_APP_METHODS,
-    `client-go/internal/app 中 *App 方法数 (${total}) 超过上限 ${MAX_APP_METHODS}，新逻辑请挂到独立子组件类型上`,
+    `client-go/internal/app 中 *App 方法/函数数 (${total}) 超过上限 ${MAX_APP_METHODS}，新逻辑请挂到独立子组件类型上`,
   );
+});
+
+test("only core/store-read.ts opens node:sqlite directly", () => {
+  const offenders = FILES.filter((file) => {
+    if (file === "core/store-read.ts") return false;
+    const text = readFileSync(join(SRC, file), "utf8");
+    return /from\s+"node:sqlite"/.test(text);
+  });
+  assert.deepEqual(offenders, [], `禁止绕过 core/store-read.ts 直接导入 node:sqlite：${offenders.join(", ")}`);
 });
 
 /**

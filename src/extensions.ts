@@ -24,7 +24,7 @@ import { createCheckGuardExtension } from "./extensions/check-guard.ts";
 import { memoryExtension } from "./extensions/memory.ts";
 import { reminderExtension } from "./extensions/reminders.ts";
 import { createRoutineExtension } from "./extensions/routines.ts";
-import { guardExtension } from "./extensions/approval.ts";
+import { createGuardExtension } from "./extensions/approval.ts";
 import { contractExtension } from "./extensions/contract.ts";
 import { diagnosticsExtension } from "./extensions/diagnostics.ts";
 import { deferredExtension } from "./extensions/deferred.ts";
@@ -45,7 +45,7 @@ import { retryNoticeExtension } from "./extensions/retry-notice.ts";
 import { turnLogExtension } from "./extensions/turn-log.ts";
 import { createSubagentExtension } from "./extensions/subagents.ts";
 import { createProjectExtension } from "./extensions/project-tools.ts";
-import { doneExtension } from "./extensions/done.ts";
+import { createDoneExtension } from "./extensions/done.ts";
 import { clarifyExtension } from "./extensions/clarify.ts";
 import { createWorkflowExtension } from "./extensions/workflow.ts";
 import { UsageSampler } from "./extensions/usage-days.ts";
@@ -89,7 +89,7 @@ export function catalog(deps: InstallDeps): CatalogItem[] {
     { file: "extensions/memory.ts", extension: memoryExtension },
     { file: "extensions/reminders.ts", extension: reminderExtension },
     { file: "extensions/routines.ts", extension: createRoutineExtension(deps.host) },
-    { file: "extensions/approval.ts", extension: guardExtension },
+    { file: "extensions/approval.ts", extension: createGuardExtension(deps.host) },
     // 契约先行：只有设计阶段冻结了文件的子会话才真的会拦，普通会话无感。
     { file: "extensions/contract.ts", extension: contractExtension },
     { file: "extensions/diagnostics.ts", extension: diagnosticsExtension },
@@ -113,7 +113,7 @@ export function catalog(deps: InstallDeps): CatalogItem[] {
     { file: "extensions/turn-log.ts", extension: turnLogExtension },
     { file: "extensions/subagents.ts", extension: createSubagentExtension(deps.host) },
     { file: "extensions/project-tools.ts", extension: createProjectExtension(deps.host) },
-    { file: "extensions/done.ts", extension: doneExtension },
+    { file: "extensions/done.ts", extension: createDoneExtension(deps.host) },
     { file: "extensions/clarify.ts", extension: clarifyExtension },
     { file: "extensions/workflow.ts", extension: createWorkflowExtension(deps.host) },
     { file: "extensions/usage-days.ts", extension: defineExtension({ name: "usage-sampler", tasks: [UsageSampler] }) },

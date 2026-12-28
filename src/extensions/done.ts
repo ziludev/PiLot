@@ -1,8 +1,9 @@
 import { defineExtension, defineTool } from "@earendil-works/pi-durable";
 import { bool, obj, str } from "@earendil-works/pi-schema";
-import { DONE_EVENT, recordTaskEvent } from "../core/task-events.ts";
+import { DONE_EVENT, noteTaskEvent } from "../core/task-events.ts";
 import { onTurnFinally, onTurnStart } from "./turn-lifecycle.ts";
 import { idNumber } from "../ids.ts";
+import type { ExtensionHost } from "../runtime-types.ts";
 
 /**
  * A turn that ends is not a turn that worked. "✅ 答完了" only means the submission settled; the
@@ -53,31 +54,41 @@ export function doneVerdict(claim: DoneClaim): { template: "green" | "orange"; t
     : { template: "orange", title: "⚠️ 目标未达成" };
 }
 
-const reportDone = defineTool({
-  name: "report_done",
-  description:
-    "声明这一轮是否达成了 alex 要的目标。只要你替他干了活（改文件、跑命令、查清一个问题、部署、排查）就要在最后一轮调用一次：met=true 时 why 写「怎么验证的」（跑了什么、看到什么），met=false 时 why 写「卡在哪、还差什么」。纯闲聊、纯问答、纯咨询不用调。",
-  parameters: obj({
-    met: bool({ description: "目标达成了吗" }),
-    why: str({ description: "一句话：怎么验证的，或者卡在哪" }),
-  }),
-  replay: "safe",
-  execute: async (args, api) => {
-    const why = args.why.trim().slice(0, 200);
-    claimDone(String(api.conversationId), { met: args.met, why, at: Date.now() });
-    // The card says the verdict for an hour; the task dialog should keep it.
-    void recordTaskEvent(
-      idNumber(api.conversationId),
-      idNumber(api.taskId),
-      DONE_EVENT,
-      `${
-        args.met ? "目标达成" : "目标未达成"
-      }${why === "" ? "" : `：${why}`}`,
-    );
-    return {
-      output: [{ type: "text" as const, text: `已记录：${args.met ? "目标达成" : "目标未达成"} — ${why}` }],
-    };
-  },
-});
+export type DoneExtensionHost = Pick<ExtensionHost, "getHarness" | "getSessionContext">;
 
-export const doneExtension = defineExtension({ name: "done", tools: [reportDone] });
+export function createDoneExtension(host: DoneExtensionHost) {
+  const reportDone = defineTool({
+    name: "report_done",
+    description:
+      "声明这一轮是否达成了 alex 要的目标。只要你替他干了活（改文件、跑命令、查清一个问题、部署、排查）就要在最后一轮调用一次：met=true 时 why 写「怎么验证的」（跑了什么、看到什么），met=false 时 why 写「卡在哪、还差什么」。纯闲聊、纯问答、纯咨询不用调。",
+    parameters: obj({
+      met: bool({ description: "目标达成了吗" }),
+      why: str({ description: "一句话：怎么验证的，或者卡在哪" }),
+    }),
+    replay: "safe",
+    execute: async (args, api) => {
+      const why = args.why.trim().slice(0, 200);
+      claimDone(String(api.conversationId), { met: args.met, why, at: Date.now() });
+      // The card says the verdict for an hour; the task dialog should keep it.
+      void noteTaskEvent(
+        host.getHarness(),
+        host.getSessionContext(),
+        idNumber(api.conversationId),
+        idNumber(api.taskId),
+        DONE_EVENT,
+        `${
+          args.met ? "目标达成" : "目标未达成"
+        }${why === "" ? "" : `：${why}`}`,
+      );
+      return {
+        output: [{ type: "text" as const, text: `已记录：${args.met ? "目标达成" : "目标未达成"} — ${why}` }],
+      };
+    },
+  });
+  return defineExtension({ name: "done", tools: [reportDone] });
+}
+
+export const doneExtension = createDoneExtension({
+  getHarness: () => undefined,
+  getSessionContext: () => undefined,
+});

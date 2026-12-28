@@ -9,7 +9,7 @@
  * Read-only, one connection per call: the bridge never writes here, and a stale read only costs a
  * slightly old step count.
  */
-import { DatabaseSync } from "node:sqlite";
+import { parseJsonSafe, withReadOnlyDb, type ReadOnlyDb as DatabaseSync } from "./store-read.ts";
 
 export interface SubAgentActivity {
   conversationId: number;
@@ -161,24 +161,12 @@ function describe(db: DatabaseSync, children: Array<{ id: number }>): SubAgentAc
  * an ordinary chat task looks like.
  */
 export function subAgentActivity(dbPath: string, taskId: number): SubAgentActivity[] {
-  let db: DatabaseSync;
-  try {
-    db = new DatabaseSync(dbPath, { readOnly: true });
-  } catch {
-    // No store yet (or a locked file): the card falls back to whatever else it knows.
-    return [];
-  }
-  try {
+  return withReadOnlyDb(dbPath, "activity", [], (db) => {
     const children = db
       .prepare(`select id from conversations where owner_task_id = ? order by id`)
       .all(taskId) as Array<{ id: number }>;
     return describe(db, children);
-  } catch {
-    // A schema this build does not know is not worth a 500 on the task endpoint.
-    return [];
-  } finally {
-    db.close();
-  }
+  });
 }
 
 /**
@@ -194,13 +182,7 @@ export function subAgentStagesSince(
   conversationId: number,
   since: number,
 ): SubAgentActivity[] {
-  let db: DatabaseSync;
-  try {
-    db = new DatabaseSync(dbPath, { readOnly: true });
-  } catch {
-    return [];
-  }
-  try {
+  return withReadOnlyDb(dbPath, "activity", [], (db) => {
     const children = db
       .prepare(
         `select distinct c.id as id
@@ -212,11 +194,7 @@ export function subAgentStagesSince(
       )
       .all(conversationId, since) as Array<{ id: number }>;
     return describe(db, children);
-  } catch {
-    return [];
-  } finally {
-    db.close();
-  }
+  });
 }
 
 /**
@@ -297,7 +275,8 @@ function argsText(args: unknown): string | undefined {
   try {
     const text = JSON.stringify(args, null, 2);
     return text === undefined || text === "{}" ? undefined : clip(text, STEP_ARGS);
-  } catch {
+  } catch (error: unknown) {
+    void error;
     return undefined;
   }
 }
@@ -334,8 +313,7 @@ const HINT_WINDOW = 200;
 export function callHints(dbPath: string, conversationId: number, callIds: string[]): Record<string, string> {
   const out: Record<string, string> = {};
   if (callIds.length === 0) return out;
-  const db = new DatabaseSync(dbPath, { readOnly: true });
-  try {
+  return withReadOnlyDb(dbPath, "activity", out, (db) => {
     // The window is the point. A bare `like` over the conversation is a full scan of every row:
     // the main chat here is 32k entries and 120 MB, measured at 90 ms per call id, so a twenty-call
     // round paid almost two seconds to re-read text it had already written moments earlier. A call
@@ -353,12 +331,12 @@ export function callHints(dbPath: string, conversationId: number, callIds: strin
     for (const callId of callIds) {
       const rows = find.all(conversationId, `%"${callId}"%`) as { record: string }[];
       for (const row of rows) {
-        let record: { model?: { role?: string; content?: Block[] }[] };
-        try {
-          record = JSON.parse(row.record);
-        } catch {
-          continue;
-        }
+        const record = parseJsonSafe<{ model?: { role?: string; content?: Block[] }[] }>(
+          row.record,
+          "activity",
+          "invalid entry record JSON in callHints",
+        );
+        if (record === undefined) continue;
         const block = (record.model ?? [])
           .flatMap((message) => (Array.isArray(message.content) ? message.content : []))
           .find((part) => part.type === "toolCall" && part.id === callId);
@@ -368,10 +346,8 @@ export function callHints(dbPath: string, conversationId: number, callIds: strin
         break;
       }
     }
-  } finally {
-    db.close();
-  }
-  return out;
+    return out;
+  });
 }
 
 interface Block {
@@ -428,14 +404,9 @@ function transcript(db: DatabaseSync, conversationId: number, taskId: number | "
   const out: RawRow[] = [];
   for (const row of rows) {
     if (row.content === null || row.content === undefined) continue;
-    let content: Block[];
-    try {
-      const parsed: unknown = JSON.parse(row.content);
-      if (!Array.isArray(parsed)) continue;
-      content = parsed as Block[];
-    } catch {
-      continue;
-    }
+    const parsed = parseJsonSafe<unknown>(row.content, "activity", "invalid entry content JSON in transcript");
+    if (!Array.isArray(parsed)) continue;
+    const content = parsed as Block[];
     out.push({
       id: row.id,
       kind: row.kind ?? "",
@@ -543,16 +514,12 @@ function startStage(db: DatabaseSync, taskId: number): TaskLogStage | null {
     | { conversationId: number | null; record: string | null }
     | undefined;
   if (row === undefined || row.record === null || row.conversationId === null) return null;
-  let record: {
+  const record = parseJsonSafe<{
     input?: { callId?: unknown };
     owner?: unknown;
     state?: { status?: string; outcome?: { status?: string } };
-  };
-  try {
-    record = JSON.parse(row.record) as typeof record;
-  } catch {
-    return null;
-  }
+  }>(row.record, "activity", "invalid task record JSON in startStage");
+  if (record === undefined) return null;
   const callId = record.input?.callId;
   const owner = record.owner;
   if (typeof callId !== "string" || typeof owner !== "number") return null;
@@ -592,13 +559,7 @@ function stageSteps(
  * the work is.
  */
 export function taskLog(dbPath: string, taskId: number, conversationId: number | null): TaskLogStage[] {
-  let db: DatabaseSync;
-  try {
-    db = new DatabaseSync(dbPath, { readOnly: true });
-  } catch {
-    return [];
-  }
-  try {
+  return withReadOnlyDb(dbPath, "activity", [], (db) => {
     const stages: TaskLogStage[] = [];
     const started = startStage(db, taskId);
     if (started !== null) stages.push(started);
@@ -617,9 +578,5 @@ export function taskLog(dbPath: string, taskId: number, conversationId: number |
       }
     }
     return stages;
-  } catch {
-    return [];
-  } finally {
-    db.close();
-  }
+  });
 }

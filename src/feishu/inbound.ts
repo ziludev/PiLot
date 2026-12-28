@@ -21,7 +21,7 @@ import { takeDone } from "../extensions/done.ts";
 import { GROUP_MEMO_INPUT, continueButton } from "./card-builder.ts";
 import { type CardButton, type CardExtras } from "./card-types.ts";
 import { WORKING_HEADER, verdictHeader } from "./card-status.ts";
-import { runCommands, runEarlyCommands } from "./commands.ts";
+import { runCommands, runEarlyCommands, type CommandRuntime, type EarlyCommandRuntime } from "./commands.ts";
 import { createFeishuContent } from "./content.ts";
 import { beginHandler } from "./handlers.ts";
 import type { FeishuDelivery } from "./delivery.ts";
@@ -40,6 +40,7 @@ import {
   createFeishuSettler,
   type AuthorizedInbound,
   type FeishuMessage,
+  type FeishuSettlerRuntime,
   type PreparedTurn,
   type TurnExecution,
 } from "./settle.ts";
@@ -67,11 +68,19 @@ export interface FeishuChatMeta {
   chatInfo: (chatId: string) => Promise<ChatInfoSummary | undefined>;
 }
 
+export type FeishuInboundRuntime = Pick<
+  AgentRuntime,
+  "harness" | "conversationFor" | "conversationForThread" | "budget"
+> &
+  FeishuSettlerRuntime &
+  EarlyCommandRuntime &
+  CommandRuntime;
+
 export interface FeishuInboundDeps {
   bootId: string;
   client: Lark.Client;
   im: FeishuIm;
-  runtime: AgentRuntime;
+  runtime: FeishuInboundRuntime;
   delivery: FeishuDelivery;
   chatMeta: FeishuChatMeta;
   pendingAsks: PendingAsks<IncomingMessage>;
@@ -80,7 +89,7 @@ export interface FeishuInboundDeps {
   groupInstructions: (topic?: string, viewer?: "owner" | "member") => string;
   mentionFor: (event: IncomingMessage, message: NonNullable<IncomingMessage["message"]>) => string | undefined;
   stopConversation: (
-    runtime: AgentRuntime,
+    runtime: Pick<AgentRuntime, "harness">,
     conversationId: number,
     options?: { all?: boolean },
   ) => Promise<{ cancelled: number; aborted: boolean }>;

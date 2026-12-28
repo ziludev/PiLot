@@ -143,13 +143,14 @@ export const contractSuite: Suite = {
     // A quiet catch is often right (an audit line must not fail the call it describes) and often
     // a bug report nobody filed. Counting them is the part that is free: a ratchet that only moves
     // down means the next one has to be a decision, not a habit.
-    const { quiet, fallback } = await countQuietCatches();
+    const { quiet, fallback, tryCatch } = await countQuietCatches();
     const budgetPath = join(ROOT, "evals/budgets.json");
     const budgets = await readFile(budgetPath, "utf8")
-      .then((text) => JSON.parse(text) as { quietCatch?: number; quietCatchFallback?: number })
-      .catch(() => ({} as { quietCatch?: number; quietCatchFallback?: number }));
+      .then((text) => JSON.parse(text) as { quietCatch?: number; quietCatchFallback?: number; quietTryCatch?: number })
+      .catch(() => ({} as { quietCatch?: number; quietCatchFallback?: number; quietTryCatch?: number }));
     const budget = budgets.quietCatch ?? 0;
     const fallbackBudget = budgets.quietCatchFallback ?? 0;
+    const tryCatchBudget = budgets.quietTryCatch ?? 0;
     results.push(
       quiet > budget
         ? {
@@ -172,6 +173,17 @@ export const contractSuite: Suite = {
           ? { id: "quiet-catch-fallback/ratchet", status: "warn", detail: `${fallback} silent fallback catch blocks, budget ${fallbackBudget}: lower evals/budgets.json` }
           : { id: "quiet-catch-fallback/budget", status: "pass", detail: `${fallback} silent fallback catch blocks, at budget` },
     );
+    results.push(
+      tryCatch > tryCatchBudget
+        ? {
+            id: "quiet-try-catch/budget",
+            status: "fail",
+            detail: `${tryCatch} bare \`catch {}\` blocks without error binding, budget ${tryCatchBudget}: bind and log the error or lower the debt`,
+          }
+        : tryCatch < tryCatchBudget
+          ? { id: "quiet-try-catch/ratchet", status: "warn", detail: `${tryCatch} bare \`catch {}\` blocks, budget ${tryCatchBudget}: lower evals/budgets.json` }
+          : { id: "quiet-try-catch/budget", status: "pass", detail: `${tryCatch} bare \`catch {}\` blocks, at budget` },
+    );
 
     return results;
   },
@@ -182,10 +194,13 @@ const QUIET_CATCH = /catch\(\s*\(\s*\)\s*=>\s*(?:\{\s*\}|undefined|null)\s*\)/g;
 /** Literal fallback catches that swallow the error silently with a default value. */
 const QUIET_CATCH_FALLBACK =
   /\.catch\(\s*\(\s*\)\s*=>\s*(?:\[[^\]\n]*\](?:\s+as\s+[^)\n]+)?|""|''|false|true|0|\(\s*(?:\{[^}\n]*\}|\[[^\]\n]*\])(?:\s+as\s+[^)\n]+)?\s*\))\s*\)/g;
+/** Bare `} catch {` blocks that drop the thrown error without binding it. */
+const QUIET_TRY_CATCH = /\}\s*catch\s*\{/g;
 
-async function countQuietCatches(): Promise<{ quiet: number; fallback: number }> {
+async function countQuietCatches(): Promise<{ quiet: number; fallback: number; tryCatch: number }> {
   let quiet = 0;
   let fallback = 0;
+  let tryCatch = 0;
   const walk = async (dir: string): Promise<void> => {
     const entries = await readdir(join(ROOT, dir), { recursive: true, withFileTypes: true }).catch(() => []);
     for (const entry of entries) {
@@ -194,8 +209,9 @@ async function countQuietCatches(): Promise<{ quiet: number; fallback: number }>
       const source = await readFile(join(entry.parentPath, entry.name), "utf8");
       quiet += source.match(QUIET_CATCH)?.length ?? 0;
       fallback += source.match(QUIET_CATCH_FALLBACK)?.length ?? 0;
+      tryCatch += source.match(QUIET_TRY_CATCH)?.length ?? 0;
     }
   };
   await walk("src");
-  return { quiet, fallback };
+  return { quiet, fallback, tryCatch };
 }

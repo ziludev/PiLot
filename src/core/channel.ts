@@ -113,10 +113,12 @@ export function rememberSurface(conversationId: number, surfaceId: string): void
       surfaceToLatestConv.delete(oldSurface);
     }
   }
-  surfaceToLatestConv.delete(surfaceId);
   const current = surfaceToLatestConv.get(surfaceId);
   // Conversation ids are monotonic; never regress a surface to an older conversation.
-  if (current === undefined || conversationId >= current) surfaceToLatestConv.set(surfaceId, conversationId);
+  if (current === undefined || conversationId >= current) {
+    surfaceToLatestConv.delete(surfaceId);
+    surfaceToLatestConv.set(surfaceId, conversationId);
+  }
   while (surfaceToLatestConv.size > MAX_SURFACE_CACHE) {
     const oldestSurface = surfaceToLatestConv.keys().next().value;
     if (oldestSurface === undefined) break;

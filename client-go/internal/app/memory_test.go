@@ -97,7 +97,7 @@ func TestMemoryDrawerSaysWhenItIsEmpty(t *testing.T) {
 func TestMemoryProposalKeepsLinesByDefault(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := memoryFixture(t)
-	a.applyCuration(&protocol.Curation{
+	a.panels.mem.applyCuration(&protocol.Curation{
 		Scanned: 9,
 		Tokens:  2411,
 		Suggestions: []protocol.MemorySuggestion{
@@ -121,7 +121,7 @@ func TestMemoryProposalKeepsLinesByDefault(t *testing.T) {
 	if !tt.HasText("写入 1 条") {
 		t.Fatalf("count did not follow the boxes; drew %v", tt.Texts())
 	}
-	if kept := a.keptLines(); len(kept) != 1 || kept[0].Text != "提测走 release/test 自己解冲突" {
+	if kept := a.panels.mem.keptLines(); len(kept) != 1 || kept[0].Text != "提测走 release/test 自己解冲突" {
 		t.Fatalf("kept %+v", kept)
 	}
 
@@ -140,7 +140,7 @@ func TestMemoryCurationFailureIsShownNotSwallowed(t *testing.T) {
 	i18n.Set(i18n.ZH)
 	a := memoryFixture(t)
 	a.panels.mem.curating = true
-	a.applyCuration(nil, errFake("model timed out"))
+	a.panels.mem.applyCuration(nil, errFake("model timed out"))
 
 	if a.panels.mem.curating {
 		t.Fatal("a failed pass left the drawer spinning")
@@ -151,7 +151,7 @@ func TestMemoryCurationFailureIsShownNotSwallowed(t *testing.T) {
 		t.Fatalf("failed pass said nothing; drew %v", tt.Texts())
 	}
 	// The way out is still there.
-	a.closeSuggestions()
+	a.panels.mem.closeSuggestions()
 	frame(a, tt)
 	if !tt.HasText("Alex 说中文，结论先行") {
 		t.Fatalf("cancel did not go back to the notes; drew %v", tt.Texts())
@@ -166,7 +166,7 @@ func TestMemoryReplyForAnOldChatIsDropped(t *testing.T) {
 	a.workspace.active = 12
 	a.panels.mem.chatID = 12
 
-	a.applyMemory(11, a.panels.mem.gen, &protocol.Memory{
+	a.panels.mem.apply(a.workspace.active, 11, a.panels.mem.gen, &protocol.Memory{
 		Global: []protocol.Note{{Text: "still fine"}},
 		Chat:   []protocol.Note{{Text: "a sentence from the chat left behind"}},
 	}, nil)

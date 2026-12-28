@@ -88,11 +88,11 @@ func TestSelectConversationResetsPanelsAndIgnoresOldGen(t *testing.T) {
 	}
 
 	a.panels.changes.busy = true
-	a.applyChangesAt(12, oldGen, &protocol.Changes{Error: "old"}, nil)
+	a.panels.changes.apply(12, 12, oldGen, &protocol.Changes{Error: "old"}, nil)
 	if !a.panels.changes.busy || a.panels.changes.failed == "old" {
 		t.Fatalf("stale changes reply was applied: %+v", a.panels.changes)
 	}
-	a.applyChangesAt(12, a.panels.changes.gen, &protocol.Changes{}, nil)
+	a.panels.changes.apply(12, 12, a.panels.changes.gen, &protocol.Changes{}, nil)
 	if a.panels.changes.busy {
 		t.Fatal("current changes reply did not clear busy")
 	}

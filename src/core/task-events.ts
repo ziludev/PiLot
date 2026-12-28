@@ -15,21 +15,6 @@ export const DONE_EVENT = "app.done";
  * an approval is answered outside the task's commit scope, so `byTaskId` would be missing exactly
  * where it is needed.
  */
-let taskEventSink: { harness: Harness; context: Context } | undefined;
-
-export function setTaskEventSink(harness: Harness | undefined, context: Context | undefined): void {
-  taskEventSink = harness !== undefined && context !== undefined ? { harness, context } : undefined;
-}
-
-export async function recordTaskEvent(
-  conversationId: number | undefined,
-  taskId: number | undefined,
-  kind: typeof APPROVAL_EVENT | typeof DONE_EVENT,
-  text: string,
-): Promise<void> {
-  await noteTaskEvent(taskEventSink?.harness, taskEventSink?.context, conversationId, taskId, kind, text);
-}
-
 export async function noteTaskEvent(
   harness: Harness | undefined,
   context: Context | undefined,

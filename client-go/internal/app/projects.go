@@ -59,19 +59,18 @@ func (a *App) loadProjects() {
 	}()
 }
 
-func (a *App) applyProjects(seq int, items []protocol.Project, err error) {
-	if seq != a.panels.projects.seq {
-		return
+func (p *projectsPanel) apply(seq int, items []protocol.Project, err error) bool {
+	if seq != p.seq {
+		return false
 	}
-	a.panels.projects.loaded = true
+	p.loaded = true
 	if err != nil {
-		a.panels.projects.failed = err.Error()
-		a.invalidate()
-		return
+		p.failed = err.Error()
+		return true
 	}
-	a.panels.projects.failed = ""
-	a.panels.projects.items = items
-	a.invalidate()
+	p.failed = ""
+	p.items = items
+	return true
 }
 
 // addProject registers the path in the footer's field. A refusal says which
@@ -95,14 +94,16 @@ func (a *App) addProject() {
 	}()
 }
 
-func (a *App) applyProjectAdd(path, text string, bad bool) {
-	a.panels.projects.adding = false
-	a.panels.projects.result, a.panels.projects.bad = text, bad
+// applyAdd records the outcome of adding a project. Returns true when the list
+// should be reloaded.
+func (p *projectsPanel) applyAdd(text string, bad bool) bool {
+	p.adding = false
+	p.result, p.bad = text, bad
 	if !bad {
-		a.panels.projects.path = ""
-		a.loadProjects()
+		p.path = ""
+		return true
 	}
-	a.invalidate()
+	return false
 }
 
 func projectAdded(out protocol.ProjectOpen, path string, err error) (string, bool) {
@@ -164,13 +165,12 @@ func projectRemoved(p protocol.Project, out protocol.ProjectRemoved, err error) 
 	return i18n.T("projectRemoveMissing"), true
 }
 
-func (a *App) applyProjectRemove(text string, bad bool) {
-	a.panels.projects.busyID = ""
-	a.panels.projects.result, a.panels.projects.bad = text, bad
-	if !bad {
-		a.loadProjects()
-	}
-	a.invalidate()
+// applyRemove records the outcome of removing a project. Returns true when the
+// list should be reloaded.
+func (p *projectsPanel) applyRemove(text string, bad bool) bool {
+	p.busyID = ""
+	p.result, p.bad = text, bad
+	return !bad
 }
 
 // openProjectChat starts a chat in a project's worktree: the whole reason the

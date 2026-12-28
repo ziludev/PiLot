@@ -31,7 +31,6 @@ import { checkBudget, type BudgetCheck } from "./runtime/budget.ts";
 import { notify, prewarmSurfaces, rememberSurface, setSurfaceResolver } from "./core/channel.ts";
 import { note } from "./core/notes.ts";
 import { setWaitRecorder } from "./core/approvals.ts";
-import { setTaskEventSink } from "./core/task-events.ts";
 import { grantSession, loadGrants } from "./core/grants.ts";
 import { log, logError } from "./log.ts";
 import { acquireStorageLock } from "./runtime/storage-lock.ts";
@@ -201,7 +200,6 @@ export async function openRuntime(options: { workspace?: string } = {}): Promise
   // One cheap call, once in the life of the storage: the agent picks the name it answers to.
   await chooseName(harness, models, context).catch((error: unknown) => logError("identity", "name choice failed", error));
   harnessRef = harness;
-  setTaskEventSink(harness, context);
   // Session grants are read by the guard on every tool call: load them once at boot.
   await loadGrants(harness, context).catch((error) => logError("approval", "could not load grants", error));
 

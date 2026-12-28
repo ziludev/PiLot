@@ -1,5 +1,5 @@
 import type { Conversation } from "@earendil-works/pi-durable";
-import { context } from "../harness.ts";
+import { context } from "../runtime-types.ts";
 
 export type LiveSnapshot = {
   /** Text committed so far of the answer being streamed. */

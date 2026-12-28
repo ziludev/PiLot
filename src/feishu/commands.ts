@@ -16,13 +16,29 @@ import type { IncomingMessage, ParsedContent } from "./parsing.ts";
 import type { UserContent } from "./turn-queue.ts";
 import { idNumber } from "../ids.ts";
 
+export type EarlyCommandRuntime = Pick<AgentRuntime, "harness" | "conversationFor">;
+
+export type CommandRuntime = Pick<
+  AgentRuntime,
+  | "harness"
+  | "models"
+  | "defaultModel"
+  | "setDefaultModel"
+  | "setModel"
+  | "budget"
+  | "memories"
+  | "projects"
+  | "projectOfConversation"
+  | "switchProject"
+>;
+
 export interface EarlyCommandDeps {
   groupInstructions: (topic?: string, viewer?: "owner" | "member") => string;
   isOwner: boolean;
   message: NonNullable<IncomingMessage["message"]> & { message_id: string; chat_id: string };
   openGroup: (chatId: string, instructions: string) => Promise<void>;
   ownerName: string;
-  runtime: AgentRuntime;
+  runtime: EarlyCommandRuntime;
   sendHeld: FeishuDelivery["sendHeld"];
   sendText: FeishuDelivery["sendText"];
   text: string;
@@ -45,12 +61,12 @@ export interface CommandDeps {
   ownerName: string;
   parsed: ParsedContent;
   replyCard: FeishuDelivery["replyCard"];
-  runtime: AgentRuntime;
+  runtime: CommandRuntime;
   say: (text: string) => Promise<void>;
   sendText: FeishuDelivery["sendText"];
   senderId: string;
   stopConversation: (
-    runtime: AgentRuntime,
+    runtime: Pick<AgentRuntime, "harness">,
     conversationId: number,
     options?: { all?: boolean },
   ) => Promise<{ cancelled: number; aborted: boolean }>;

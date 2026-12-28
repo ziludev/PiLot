@@ -9,22 +9,11 @@
  * `undefined` means the store could not be read. That is not the same as "no conversations": every
  * row being unknown is the one answer that must not turn into deleting everything.
  */
-import { DatabaseSync } from "node:sqlite";
+import { withReadOnlyDb } from "./store-read.ts";
 
 export function liveConversationIds(dbPath: string): Set<number> | undefined {
-  let db: DatabaseSync;
-  try {
-    db = new DatabaseSync(dbPath, { readOnly: true });
-  } catch {
-    return undefined;
-  }
-  try {
+  return withReadOnlyDb<Set<number> | undefined>(dbPath, "conversations", undefined, (db) => {
     const rows = db.prepare("select id from conversations").all() as Array<{ id: number }>;
     return new Set(rows.map((row) => Number(row.id)));
-  } catch {
-    // No such table yet: a fresh store, which means nothing old to clean up either way.
-    return undefined;
-  } finally {
-    db.close();
-  }
+  });
 }

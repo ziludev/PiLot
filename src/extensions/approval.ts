@@ -7,10 +7,11 @@ import { config } from "../config.ts";
 import { requestApproval, surfaceForConversation } from "../core/channel.ts";
 import { backupFile } from "../git/checkpoint.ts";
 import { hasGrant } from "../core/grants.ts";
-import { APPROVAL_EVENT, recordTaskEvent } from "../core/task-events.ts";
+import { APPROVAL_EVENT, noteTaskEvent } from "../core/task-events.ts";
 import { logError } from "../log.ts";
 import { appendRule } from "./rules.ts";
 import { idNumber } from "../ids.ts";
+import type { ExtensionHost } from "../runtime-types.ts";
 
 /**
  * Commands that can destroy work or reach outside the sandbox. Kept short on purpose.
@@ -410,13 +411,16 @@ export function memberRefusal(tool: string, args: Record<string, unknown>): stri
 /** Long enough to answer from a meeting; the run is blocked either way. */
 const APPROVAL_TIMEOUT_MS = 600_000;
 
-export const guardExtension = defineExtension({
-  name: "guard",
-  hooks: [
-    hook(ToolTask, {
-      beforeTool: async (call, api, context) => {
-        const args = (call.arguments ?? {}) as Record<string, unknown>;
-        if (call.name === "read" && typeof args["path"] === "string" && hardSecretPath(args["path"])) {
+export type GuardExtensionHost = Pick<ExtensionHost, "getHarness" | "getSessionContext">;
+
+export function createGuardExtension(host: GuardExtensionHost) {
+  return defineExtension({
+    name: "guard",
+    hooks: [
+      hook(ToolTask, {
+        beforeTool: async (call, api, context) => {
+          const args = (call.arguments ?? {}) as Record<string, unknown>;
+          if (call.name === "read" && typeof args["path"] === "string" && hardSecretPath(args["path"])) {
           return { block: `${args["path"]} 是密钥/凭据文件，按全局规则不读（要排查就让 alex 自己看）。` };
         }
         // 群里的人查得到东西，但改不了东西：写操作和密钥一律当场拒绝，不弹卡。
@@ -431,7 +435,9 @@ export const guardExtension = defineExtension({
           if (denied !== undefined) {
             const owner = config.feishu.ownerName;
             console.log(`[guard] refused on a member turn: ${call.name} ${denied}`);
-            void recordTaskEvent(
+            void noteTaskEvent(
+              host.getHarness(),
+              host.getSessionContext(),
               idNumber(api.conversationId),
               idNumber(api.taskId),
               APPROVAL_EVENT,
@@ -505,7 +511,9 @@ export const guardExtension = defineExtension({
                 : "被拒绝";
         console.log(`[guard] ${call.name} ${decision.kind}`);
         // The card is gone in a day; the task dialog should still say it waited for a yes.
-        void recordTaskEvent(
+        void noteTaskEvent(
+          host.getHarness(),
+          host.getSessionContext(),
           idNumber(api.conversationId),
           idNumber(api.taskId),
           APPROVAL_EVENT,
@@ -515,6 +523,12 @@ export const guardExtension = defineExtension({
       },
     }),
   ],
+  });
+}
+
+export const guardExtension = createGuardExtension({
+  getHarness: () => undefined,
+  getSessionContext: () => undefined,
 });
 
 function summarize(tool: string, args: Record<string, unknown>): string {

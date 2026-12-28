@@ -26,6 +26,18 @@ import type { AgentRuntime as Runtime } from "../runtime-types.ts";
 import type { FeishuIm } from "./gw.ts";
 import { idNumber, toConversationId } from "../ids.ts";
 
+export type FeishuCardActionsRuntime = Pick<
+  Runtime,
+  | "harness"
+  | "answerBlocks"
+  | "answerText"
+  | "conversationFor"
+  | "threads"
+  | "setModel"
+  | "defaultModel"
+  | "grantSession"
+>;
+
 export interface FeishuCardActionsDeps {
   BOOT_ID: string;
   bridgeState: FeishuBridgeState;
@@ -35,9 +47,9 @@ export interface FeishuCardActionsDeps {
   handle: (event: IncomingMessage, options?: { replay?: boolean }) => Promise<void>;
   im: FeishuIm;
   pendingAsks: PendingAsks<IncomingMessage>;
-  runtime: Runtime;
+  runtime: FeishuCardActionsRuntime;
   stopConversation: (
-    runtime: Runtime,
+    runtime: Pick<Runtime, "harness">,
     conversationId: number,
     options?: { all?: boolean },
   ) => Promise<{ cancelled: number; aborted: boolean }>;

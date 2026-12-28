@@ -94,7 +94,7 @@ func (a *App) toggleChanges() {
 // refreshChanges reads the worktree patch of the open chat.
 func (a *App) refreshChanges() {
 	if a.workspace.active == 0 {
-		a.changesClear("")
+		a.panels.changes.clear("")
 		return
 	}
 	if a.api == nil {
@@ -115,73 +115,76 @@ func (a *App) refreshChanges() {
 	}()
 }
 
-// changesClear empties the drawer. The reason, when there is one, is shown in
-// place of the list rather than swallowed.
-func (a *App) changesClear(reason string) {
-	a.panels.changes.busy = false
-	a.panels.changes.failed = reason
-	a.panels.changes.files = nil
-	a.panels.changes.patch = ""
-	a.panels.changes.openFile = ""
-	a.panels.changes.pendingFile = ""
-	a.panels.changes.lines = nil
+// clear empties the drawer. The reason, when there is one, is shown in place
+// of the list rather than swallowed.
+func (c *changesPanel) clear(reason string) {
+	c.busy = false
+	c.failed = reason
+	c.files = nil
+	c.patch = ""
+	c.openFile = ""
+	c.pendingFile = ""
+	c.lines = nil
 }
 
-func (a *App) applyChanges(convID int, changes *protocol.Changes, err error) {
-	a.applyChangesAt(convID, a.panels.changes.gen, changes, err)
-}
-
-func (a *App) applyChangesAt(convID int, gen uint64, changes *protocol.Changes, err error) {
-	if convID != a.workspace.active || gen != a.panels.changes.gen {
-		return
+// apply stores a changes response if it matches the active conversation and
+// request generation. Returns true when a pending file should be opened.
+func (c *changesPanel) apply(activeConv, convID int, gen uint64, changes *protocol.Changes, err error) bool {
+	if convID != activeConv || gen != c.gen {
+		return false
 	}
-	a.panels.changes.busy = false
+	c.busy = false
 	if err != nil {
-		a.panels.changes.failed = err.Error()
-		return
+		c.failed = err.Error()
+		return false
 	}
-	a.panels.changes.failed = changes.Error
-	a.panels.changes.branch = changes.Branch
-	a.panels.changes.workspace = changes.Workspace
-	a.panels.changes.files = changes.Files
-	a.panels.changes.patch = changes.Diff
-	a.panels.changes.truncated = changes.Truncated
+	c.failed = changes.Error
+	c.branch = changes.Branch
+	c.workspace = changes.Workspace
+	c.files = changes.Files
+	c.patch = changes.Diff
+	c.truncated = changes.Truncated
 	// A patch's open file can vanish between reads (the turn committed it, or
 	// the agent moved it); fall back to the list rather than an empty pane.
-	if a.panels.changes.openFile != "" && filePatch(changes.Diff, a.panels.changes.openFile) == nil {
-		a.panels.changes.openFile, a.panels.changes.lines = "", nil
+	if c.openFile != "" && filePatch(changes.Diff, c.openFile) == nil {
+		c.openFile, c.lines = "", nil
 	}
-	if a.panels.changes.openFile != "" {
-		a.panels.changes.lines = filePatch(changes.Diff, a.panels.changes.openFile)
+	if c.openFile != "" {
+		c.lines = filePatch(changes.Diff, c.openFile)
 	}
-	if pending := a.panels.changes.pendingFile; pending != "" {
-		a.panels.changes.pendingFile = ""
+	if pending := c.pendingFile; pending != "" {
+		c.pendingFile = ""
 		if filePatch(changes.Diff, pending) != nil {
-			a.openChangeFile(pending)
+			c.openFile = pending
+			c.lines = filePatch(changes.Diff, pending)
+			c.whole = false
+			c.text, c.textPath = nil, ""
+			return true
 		}
 	}
+	return false
 }
 
-// resetChangesForConversation drops every async drawer result from the previous chat.
-func (a *App) resetChangesForConversation(convID int) {
-	a.panels.changes.gen++
-	a.panels.changes.conv = convID
-	a.panels.changes.busy = false
-	a.panels.changes.failed = ""
-	a.panels.changes.files = nil
-	a.panels.changes.patch = ""
-	a.panels.changes.openFile = ""
-	a.panels.changes.pendingFile = ""
-	a.panels.changes.lines = nil
-	a.panels.changes.truncated = false
-	a.panels.changes.whole = false
-	a.panels.changes.text = nil
-	a.panels.changes.textPath = ""
-	a.panels.changes.textCut = false
-	a.panels.changes.textBusy = false
-	a.panels.changes.branch = ""
-	a.panels.changes.workspace = ""
-	a.panels.changes.gitConv = 0
+// resetForConversation drops every async drawer result from the previous chat.
+func (c *changesPanel) resetForConversation(convID int) {
+	c.gen++
+	c.conv = convID
+	c.busy = false
+	c.failed = ""
+	c.files = nil
+	c.patch = ""
+	c.openFile = ""
+	c.pendingFile = ""
+	c.lines = nil
+	c.truncated = false
+	c.whole = false
+	c.text = nil
+	c.textPath = ""
+	c.textCut = false
+	c.textBusy = false
+	c.branch = ""
+	c.workspace = ""
+	c.gitConv = 0
 }
 
 // openChangeFile shows one file's patch.
@@ -220,20 +223,21 @@ func (a *App) loadFileText(path string) {
 	}()
 }
 
-// applyFileText fills the preview, unless the drawer moved to another file or
+// applyFile fills the preview, unless the drawer moved to another file or
 // another chat while the text was in flight.
-func (a *App) applyFileText(convID int, path, text string, truncated bool, err error) {
-	if convID != a.panels.changes.conv || path != a.panels.changes.textPath {
-		return
+func (c *changesPanel) applyFile(convID int, path, text string, truncated bool, err error) bool {
+	if convID != c.conv || path != c.textPath {
+		return false
 	}
-	a.panels.changes.textBusy = false
+	c.textBusy = false
 	if err != nil {
-		a.panels.changes.failed = err.Error()
-		return
+		c.failed = err.Error()
+		return true
 	}
-	a.panels.changes.failed = ""
-	a.panels.changes.text = strings.Split(strings.TrimRight(text, "\n"), "\n")
-	a.panels.changes.textCut = truncated
+	c.failed = ""
+	c.text = strings.Split(strings.TrimRight(text, "\n"), "\n")
+	c.textCut = truncated
+	return true
 }
 
 // changesView is the inspector's Changes tab.

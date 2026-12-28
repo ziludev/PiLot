@@ -110,19 +110,19 @@ func (a *App) loadMemory() {
 	}()
 }
 
-func (a *App) applyMemory(convID, gen int, memory *protocol.Memory, err error) {
-	if gen != a.panels.mem.gen {
+func (m *memoryPanel) apply(activeConv, convID, gen int, memory *protocol.Memory, err error) {
+	if gen != m.gen {
 		return
 	}
-	a.panels.mem.loading = false
+	m.loading = false
 	if err != nil {
-		a.panels.mem.failed = err.Error()
+		m.failed = err.Error()
 		return
 	}
-	a.panels.mem.failed = ""
-	a.panels.mem.notes[0], a.panels.mem.notes[1] = memory.Global, memory.Work
-	if convID == a.workspace.active && convID == a.panels.mem.chatID {
-		a.panels.mem.notes[2] = memory.Chat
+	m.failed = ""
+	m.notes[0], m.notes[1] = memory.Global, memory.Work
+	if convID == activeConv && convID == m.chatID {
+		m.notes[2] = memory.Chat
 	}
 }
 
@@ -147,23 +147,23 @@ func (a *App) curateMemory() {
 // applyCuration shows the proposal. Every line starts kept: the pass is the
 // filter, and unchecking the few that are wrong beats ticking the many that are
 // right.
-func (a *App) applyCuration(curation *protocol.Curation, err error) {
-	a.panels.mem.curating = false
-	a.panels.mem.suggesting = true
-	a.panels.mem.sugg, a.panels.mem.picked = nil, nil
-	a.panels.mem.err = ""
+func (m *memoryPanel) applyCuration(curation *protocol.Curation, err error) {
+	m.curating = false
+	m.suggesting = true
+	m.sugg, m.picked = nil, nil
+	m.err = ""
 	if err != nil {
-		a.panels.mem.err = err.Error()
+		m.err = err.Error()
 		return
 	}
-	a.panels.mem.sugg = curation.Suggestions
-	a.panels.mem.picked = make([]bool, len(curation.Suggestions))
-	for i := range a.panels.mem.picked {
-		a.panels.mem.picked[i] = true
+	m.sugg = curation.Suggestions
+	m.picked = make([]bool, len(curation.Suggestions))
+	for i := range m.picked {
+		m.picked[i] = true
 	}
-	a.panels.mem.scanned, a.panels.mem.tokens = curation.Scanned, curation.Tokens
+	m.scanned, m.tokens = curation.Scanned, curation.Tokens
 	if curation.Error != "" {
-		a.panels.mem.err = curation.Error
+		m.err = curation.Error
 	}
 }
 
@@ -173,7 +173,7 @@ func (a *App) saveMemory() {
 	if a.panels.mem.saving {
 		return
 	}
-	kept := a.keptLines()
+	kept := a.panels.mem.keptLines()
 	if len(kept) == 0 {
 		a.panels.mem.suggesting = false
 		a.panels.mem.sugg, a.panels.mem.picked = nil, nil
@@ -191,36 +191,38 @@ func (a *App) saveMemory() {
 
 // keptLines is the proposal minus what the user unchecked, in the order the pass
 // proposed them.
-func (a *App) keptLines() []protocol.MemorySuggestion {
+func (m *memoryPanel) keptLines() []protocol.MemorySuggestion {
 	var kept []protocol.MemorySuggestion
-	for i, line := range a.panels.mem.sugg {
-		if i < len(a.panels.mem.picked) && a.panels.mem.picked[i] {
+	for i, line := range m.sugg {
+		if i < len(m.picked) && m.picked[i] {
 			kept = append(kept, line)
 		}
 	}
 	return kept
 }
 
-func (a *App) applyMemorySaved(applied *protocol.MemoryApplied, err error) {
-	a.panels.mem.saving = false
+// applySaved records the result of saving memory proposals. Returns true when
+// notes should be reloaded.
+func (m *memoryPanel) applySaved(applied *protocol.MemoryApplied, err error) bool {
+	m.saving = false
 	if err != nil {
-		a.panels.mem.err = err.Error()
-		return
+		m.err = err.Error()
+		return false
 	}
-	a.panels.mem.suggesting = false
-	a.panels.mem.sugg, a.panels.mem.picked = nil, nil
-	a.panels.mem.saved = i18n.TF("memSaved", map[string]any{"n": applied.Added})
-	a.loadMemory()
+	m.suggesting = false
+	m.sugg, m.picked = nil, nil
+	m.saved = i18n.TF("memSaved", map[string]any{"n": applied.Added})
+	return true
 }
 
 // closeSuggestions goes back to the notes without writing anything.
-func (a *App) closeSuggestions() {
-	if a.panels.mem.saving {
+func (m *memoryPanel) closeSuggestions() {
+	if m.saving {
 		return
 	}
-	a.panels.mem.suggesting = false
-	a.panels.mem.sugg, a.panels.mem.picked = nil, nil
-	a.panels.mem.err = ""
+	m.suggesting = false
+	m.sugg, m.picked = nil, nil
+	m.err = ""
 }
 
 // memoryScopes maps the drawer's tab index to the bridge's scope name.
@@ -502,7 +504,7 @@ func (a *App) memoryFooter(t theme.Tokens) {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 			if a.panels.mem.suggesting {
 				a.memoryButton(t, i18n.T("cancel"), t.Secondary, t.Foreground, func() {
-					a.closeSuggestions()
+					a.panels.mem.closeSuggestions()
 				})
 				kept := 0
 				for _, on := range a.panels.mem.picked {

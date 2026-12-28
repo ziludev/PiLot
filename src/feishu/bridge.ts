@@ -27,7 +27,7 @@ import {
   type FeishuStatus,
 } from "./state.ts";
 import { cancelQueuedTurns } from "./turn-queue.ts";
-import { context, type AgentRuntime } from "../harness.ts";
+import { context, type AgentRuntime } from "../runtime-types.ts";
 import { elapsed } from "../core/ketchup.ts";
 import { log, logError } from "../log.ts";
 import { drain as drainOutbox, hold as holdForRetry } from "../core/outbox.ts";
@@ -62,7 +62,7 @@ const HELP = [
  * says it instead of guessing.
  */
 export async function stopConversation(
-  runtime: AgentRuntime,
+  runtime: Pick<AgentRuntime, "harness">,
   conversationId: number,
   options: { all?: boolean } = {},
 ): Promise<{ cancelled: number; aborted: boolean }> {

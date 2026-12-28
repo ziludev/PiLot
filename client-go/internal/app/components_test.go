@@ -127,3 +127,82 @@ func TestUsagePanelStandalone(t *testing.T) {
 		t.Fatalf("unexpected totals: total=%v tokens=%d best=%+v", total, tokens, best)
 	}
 }
+
+func TestChangesPanelStandalone(t *testing.T) {
+	var c changesPanel
+	c.resetForConversation(10)
+	gen := c.gen
+	c.busy = true
+	c.pendingFile = "a.go"
+	if opened := c.apply(10, 10, gen-1, &protocol.Changes{Error: "stale"}, nil); opened || !c.busy {
+		t.Fatalf("expected stale changes response to be ignored, got opened=%v panel=%+v", opened, c)
+	}
+	if opened := c.apply(10, 9, gen, &protocol.Changes{Error: "wrong-chat"}, nil); opened || !c.busy {
+		t.Fatalf("expected mismatched conversation reply to be ignored, got opened=%v panel=%+v", opened, c)
+	}
+	patch := "diff --git a/a.go b/a.go\n--- a/a.go\n+++ b/a.go\n@@ -1 +1 @@\n-old\n+new\n"
+	if opened := c.apply(10, 10, gen, &protocol.Changes{Branch: "feat/x", Diff: patch}, nil); !opened || c.openFile != "a.go" || c.busy {
+		t.Fatalf("expected pending file to open, got opened=%v panel=%+v", opened, c)
+	}
+	c.clear("gone")
+	if c.failed != "gone" || c.openFile != "" || c.patch != "" {
+		t.Fatalf("unexpected state after clear: %+v", c)
+	}
+	c.textPath = "b.go"
+	c.textBusy = true
+	if c.applyFile(10, "a.go", "wrong\n", false, nil) || !c.textBusy {
+		t.Fatal("expected mismatched file path reply to be ignored")
+	}
+	if !c.applyFile(10, "b.go", "line1\nline2\n", true, nil) || len(c.text) != 2 || !c.textCut {
+		t.Fatalf("unexpected state after applyFile: %+v", c)
+	}
+}
+
+func TestMemoryPanelStandalone(t *testing.T) {
+	var m memoryPanel
+	m.resetForConversation(5)
+	gen := m.gen
+	m.loading = true
+	m.apply(5, 5, gen-1, &protocol.Memory{Global: []protocol.Note{{Text: "stale"}}}, nil)
+	if !m.loading || len(m.notes[0]) != 0 {
+		t.Fatalf("expected stale memory reply to be ignored, got %+v", m)
+	}
+	m.apply(5, 4, gen, &protocol.Memory{
+		Global: []protocol.Note{{Text: "global"}},
+		Chat:   []protocol.Note{{Text: "wrong-chat"}},
+	}, nil)
+	if len(m.notes[0]) != 1 || len(m.notes[2]) != 0 {
+		t.Fatalf("expected global note accepted and other-chat note dropped, got %+v", m.notes)
+	}
+	m.applyCuration(&protocol.Curation{
+		Suggestions: []protocol.MemorySuggestion{{Text: "one"}, {Text: "two"}},
+	}, nil)
+	m.picked[0] = false
+	kept := m.keptLines()
+	if len(kept) != 1 || kept[0].Text != "two" {
+		t.Fatalf("unexpected keptLines: %+v", kept)
+	}
+	if !m.applySaved(&protocol.MemoryApplied{Added: 1}, nil) || m.suggesting {
+		t.Fatalf("expected applySaved to close suggestions and request reload, got %+v", m)
+	}
+}
+
+func TestProjectsPanelStandalone(t *testing.T) {
+	var p projectsPanel
+	p.seq = 2
+	if p.apply(1, []protocol.Project{{ID: "old"}}, nil) || p.loaded {
+		t.Fatalf("expected stale projects response to be ignored, got %+v", p)
+	}
+	if !p.apply(2, []protocol.Project{{ID: "p1", Name: "demo"}}, nil) || !p.loaded || len(p.items) != 1 {
+		t.Fatalf("expected current projects response to apply, got %+v", p)
+	}
+	p.adding = true
+	p.path = "/tmp/demo"
+	if !p.applyAdd("added", false) || p.adding || p.path != "" || p.bad {
+		t.Fatalf("expected successful applyAdd to clear path and request reload, got %+v", p)
+	}
+	p.busyID = "p1"
+	if p.applyRemove("failed", true) || p.busyID != "" || !p.bad {
+		t.Fatalf("expected failed applyRemove to clear busyID and not request reload, got %+v", p)
+	}
+}

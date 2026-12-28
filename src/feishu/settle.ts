@@ -85,8 +85,13 @@ export type TurnExecution = {
   ownsPending: boolean;
 };
 
+export type FeishuSettlerRuntime = Pick<
+  AgentRuntime,
+  "harness" | "answerText" | "answerBlocks" | "budget" | "turnPage" | "turnSteps" | "recordMessage"
+>;
+
 export interface FeishuSettlerDeps {
-  runtime: AgentRuntime;
+  runtime: FeishuSettlerRuntime;
   delivery: FeishuDelivery;
 }
 

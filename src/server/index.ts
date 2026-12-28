@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 
 import { UsageDoc, type Conversation, type Cursor } from "@earendil-works/pi-durable";
-import { context, type AgentRuntime } from "../harness.ts";
+import { context, type AgentRuntime } from "../runtime-types.ts";
 
 import { log, logError } from "../log.ts";
 import { config } from "../config.ts";

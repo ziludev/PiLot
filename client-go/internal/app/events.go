@@ -166,21 +166,27 @@ type memoryEvent struct {
 	err    error
 }
 
-func (e memoryEvent) apply(a *App) { a.applyMemory(e.convID, e.seq, e.memory, e.err) }
+func (e memoryEvent) apply(a *App) {
+	a.panels.mem.apply(a.workspace.active, e.convID, e.seq, e.memory, e.err)
+}
 
 type curateEvent struct {
 	curation *protocol.Curation
 	err      error
 }
 
-func (e curateEvent) apply(a *App) { a.applyCuration(e.curation, e.err) }
+func (e curateEvent) apply(a *App) { a.panels.mem.applyCuration(e.curation, e.err) }
 
 type memorySavedEvent struct {
 	applied *protocol.MemoryApplied
 	err     error
 }
 
-func (e memorySavedEvent) apply(a *App) { a.applyMemorySaved(e.applied, e.err) }
+func (e memorySavedEvent) apply(a *App) {
+	if a.panels.mem.applySaved(e.applied, e.err) {
+		a.loadMemory()
+	}
+}
 
 type memoryWriteEvent struct {
 	convID   int
@@ -233,7 +239,11 @@ type changesEvent struct {
 	err     error
 }
 
-func (e changesEvent) apply(a *App) { a.applyChangesAt(e.convID, e.gen, e.changes, e.err) }
+func (e changesEvent) apply(a *App) {
+	if a.panels.changes.apply(a.workspace.active, e.convID, e.gen, e.changes, e.err) {
+		a.invalidate()
+	}
+}
 
 type taskDetailEvent struct {
 	taskID int
@@ -305,7 +315,9 @@ type fileEvent struct {
 	err       error
 }
 
-func (e fileEvent) apply(a *App) { a.applyFileText(e.convID, e.path, e.content, e.truncated, e.err) }
+func (e fileEvent) apply(a *App) {
+	a.panels.changes.applyFile(e.convID, e.path, e.content, e.truncated, e.err)
+}
 
 type repoFilesEvent struct {
 	convID int
@@ -323,7 +335,11 @@ type projectsEvent struct {
 	err      error
 }
 
-func (e projectsEvent) apply(a *App) { a.applyProjects(e.seq, e.projects, e.err) }
+func (e projectsEvent) apply(a *App) {
+	if a.panels.projects.apply(e.seq, e.projects, e.err) {
+		a.invalidate()
+	}
+}
 
 type newChatEvent struct {
 	convID int
@@ -338,11 +354,21 @@ type projectAddEvent struct {
 	bad  bool
 }
 
-func (e projectAddEvent) apply(a *App) { a.applyProjectAdd(e.path, e.text, e.bad) }
+func (e projectAddEvent) apply(a *App) {
+	if a.panels.projects.applyAdd(e.text, e.bad) {
+		a.loadProjects()
+	}
+	a.invalidate()
+}
 
 type projectRemoveEvent struct {
 	text string
 	bad  bool
 }
 
-func (e projectRemoveEvent) apply(a *App) { a.applyProjectRemove(e.text, e.bad) }
+func (e projectRemoveEvent) apply(a *App) {
+	if a.panels.projects.applyRemove(e.text, e.bad) {
+		a.loadProjects()
+	}
+	a.invalidate()
+}

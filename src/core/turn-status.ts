@@ -10,7 +10,7 @@
  * Read-only, one connection per call: the bridge never writes here, and a stale read only costs a
  * row that keeps its old mark.
  */
-import { DatabaseSync } from "node:sqlite";
+import { parseJsonSafe, withReadOnlyDb } from "./store-read.ts";
 
 /** The stop reasons worth showing on a row: the turn ended without an answer. */
 export type LastStop = "error" | "aborted";
@@ -40,14 +40,7 @@ function stopOf(model: unknown): string | null {
 export function lastStops(dbPath: string, conversationIds: readonly number[]): Map<number, LastStop> {
   const stops = new Map<number, LastStop>();
   if (conversationIds.length === 0) return stops;
-  let db: DatabaseSync;
-  try {
-    db = new DatabaseSync(dbPath, { readOnly: true });
-  } catch {
-    // No store yet (or a locked file): no marks, which is what the client saw before this existed.
-    return stops;
-  }
-  try {
+  return withReadOnlyDb(dbPath, "turn-status", stops, (db) => {
     const placeholders = conversationIds.map(() => "?").join(",");
     const rows = db
       .prepare(
@@ -69,20 +62,13 @@ export function lastStops(dbPath: string, conversationIds: readonly number[]): M
     for (const row of rows) {
       if (row.kind !== "pi.assistant" || seen.has(row.conversationId)) continue;
       seen.add(row.conversationId);
-      let model: unknown;
-      try {
-        model = row.model === undefined ? undefined : JSON.parse(row.model);
-      } catch {
-        continue;
-      }
+      const model =
+        row.model === undefined
+          ? undefined
+          : parseJsonSafe<unknown>(row.model, "turn-status", "invalid model JSON in lastStops");
       const reason = stopOf(model);
       if (reason === "error" || reason === "aborted") stops.set(row.conversationId, reason);
     }
-  } catch {
-    // A schema this build does not know is not worth a 500 on the state endpoint.
     return stops;
-  } finally {
-    db.close();
-  }
-  return stops;
+  });
 }

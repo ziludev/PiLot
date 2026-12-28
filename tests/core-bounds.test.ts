@@ -36,6 +36,21 @@ test("channel surface cache evicts oldest entries and clears reverse index", () 
   }
 });
 
+test("channel surface cache does not regress a surface to an older conversation id", () => {
+  resetChannelState();
+  try {
+    rememberSurface(100, "s-1");
+    assert.equal(conversationForSurface("s-1"), 100);
+    rememberSurface(50, "s-1");
+    assert.equal(conversationForSurface("s-1"), 100, "older conversation must not overwrite newer latest entry");
+    assert.equal(surfaceForConversation(50), "s-1");
+    rememberSurface(120, "s-1");
+    assert.equal(conversationForSurface("s-1"), 120, "newer conversation should advance latest entry");
+  } finally {
+    resetChannelState();
+  }
+});
+
 test("grants cache enforces FIFO bound and resetGrantsCache clears state", async () => {
   resetGrantsCache();
   try {
