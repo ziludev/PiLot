@@ -71,8 +71,9 @@ export function bridgeVersion(): string {
   try {
     const pkg = JSON.parse(readFileSync(join(here, "..", "..", "package.json"), "utf8")) as { version?: string };
     return pkg.version ?? "unknown";
-  } catch {
+  } catch (error: unknown) {
     // Cosmetic: an unreadable package.json should not make the bridge unhealthy.
+    logError("http", "could not read bridge package.json version", error);
     return "unknown";
   }
 }
@@ -82,11 +83,23 @@ export async function healthReport(
   context: Context,
   startedAt: number,
   now: number = Date.now(),
+  shared?: {
+    inspection?: Awaited<ReturnType<AgentRuntime["harness"]["inspect"]>>;
+    chats?: { chats: Record<string, number> };
+  },
 ): Promise<Health> {
-  const inspection = await runtime.harness.inspect(context).catch((error: unknown) => { logError("http", "could not inspect harness for health", error); return undefined; });
-  const chats = (await runtime.harness.snapshot(ChatsToken, context).catch((error: unknown) => { logError("http", "could not read chats snapshot for health", error); return undefined; })) as
-    | { chats: Record<string, number> }
-    | undefined;
+  const inspection =
+    shared?.inspection ??
+    (await runtime.harness.inspect(context).catch((error: unknown) => {
+      logError("http", "could not inspect harness for health", error);
+      return undefined;
+    }));
+  const chats =
+    shared?.chats ??
+    ((await runtime.harness.snapshot(ChatsToken, context).catch((error: unknown) => {
+      logError("http", "could not read chats snapshot for health", error);
+      return undefined;
+    })) as { chats: Record<string, number> } | undefined);
   // The shape itself is built in wire.ts, where the contract test can reach it
   // without a runtime: reading the numbers is all this function still does.
   return buildHealth({

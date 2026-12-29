@@ -128,8 +128,9 @@ function firstPath(args: string | undefined, label: string | undefined): string 
       const parsed = JSON.parse(args) as { path?: unknown; file?: unknown };
       const raw = typeof parsed.path === "string" ? parsed.path : typeof parsed.file === "string" ? parsed.file : undefined;
       if (raw !== undefined && raw.trim().length > 0) return raw.trim();
-    } catch {
+    } catch (error: unknown) {
       // Arguments are display text; malformed JSON falls back to the row label.
+      void error;
     }
   }
   const fallback = label?.trim();

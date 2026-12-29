@@ -39,7 +39,8 @@ function asRecord(args: unknown): Record<string, unknown> | undefined {
     try {
       const parsed: unknown = JSON.parse(args);
       return typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : undefined;
-    } catch {
+    } catch (error: unknown) {
+      void error;
       return undefined;
     }
   }

@@ -275,7 +275,7 @@ func (a *App) applyFlow(e flowEvent) {
 		a.panels.flow.taskID = e.flow.TaskID
 		a.panels.flow.conv = 0
 	}
-	a.ensureFlowSelection(e.flow)
+	a.panels.flow.ensureSelection(e.flow)
 	if flowTerminalStatus(e.flow.Status) {
 		a.stopFlowPolling()
 		a.sync.flowActive.Store(false)
@@ -318,45 +318,45 @@ func flowTerminalStatus(status string) bool {
 	return false
 }
 
-func (a *App) ensureFlowSelection(f *protocol.TaskFlow) {
-	if f == nil {
-		a.panels.flow.selected = ""
+func (f *flowState) ensureSelection(flow *protocol.TaskFlow) {
+	if flow == nil {
+		f.selected = ""
 		return
 	}
-	if a.panels.flow.picked {
-		for _, node := range f.Nodes {
-			if node.ID == a.panels.flow.selected {
+	if f.picked {
+		for _, node := range flow.Nodes {
+			if node.ID == f.selected {
 				return
 			}
 		}
 	}
-	a.panels.flow.selected = ""
+	f.selected = ""
 	for _, want := range []string{"running", "blocked"} {
-		for _, node := range f.Nodes {
+		for _, node := range flow.Nodes {
 			if node.State == want {
-				a.panels.flow.selected = node.ID
+				f.selected = node.ID
 				return
 			}
 		}
 	}
-	if len(f.Nodes) > 0 {
-		a.panels.flow.selected = f.Nodes[0].ID
+	if len(flow.Nodes) > 0 {
+		f.selected = flow.Nodes[0].ID
 	}
 }
 
-func (a *App) selectedFlowNode(f *protocol.TaskFlow) *protocol.FlowNode {
-	if f == nil {
+func (f *flowState) selectedNode(flow *protocol.TaskFlow) *protocol.FlowNode {
+	if flow == nil {
 		return nil
 	}
-	if a.panels.flow.selected != "" {
-		for i := range f.Nodes {
-			if f.Nodes[i].ID == a.panels.flow.selected {
-				return &f.Nodes[i]
+	if f.selected != "" {
+		for i := range flow.Nodes {
+			if flow.Nodes[i].ID == f.selected {
+				return &flow.Nodes[i]
 			}
 		}
 	}
-	if len(f.Nodes) > 0 {
-		return &f.Nodes[0]
+	if len(flow.Nodes) > 0 {
+		return &flow.Nodes[0]
 	}
 	return nil
 }

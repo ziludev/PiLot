@@ -130,18 +130,29 @@ export function renderLive(live: LiveSnapshot, trail?: Trail, stages?: string[])
   return parts.join("\n\n");
 }
 
-export type StageProgress = { lines: string[]; progressTag?: string };
+export type StageProgress = { lines: string[]; progressTag?: string; progressBar?: string };
+
+/** Compact Unicode progress bar for mobile-safe ledger stage tags (e.g. `██░░`). */
+export function progressBar(done: number, total: number, width = 6): string {
+  if (total <= 0) return "";
+  const clamped = Math.max(0, Math.min(total, done));
+  const filled = Math.round((clamped / total) * width);
+  return `${"█".repeat(filled)}${"░".repeat(Math.max(0, width - filled))}`;
+}
 
 /** Condenses the conversation ledger into mobile-safe stage lines and a short progress tag. */
 export function formatLedgerStages(ledger: Ledger | undefined): StageProgress {
   const items = ledger?.items ?? [];
   if (items.length === 0) return { lines: [] };
   const total = items.length;
+  const completed = items.filter((item) => item.done).length;
+  const bar = progressBar(completed, total);
   const activeIndex = items.findIndex((item) => !item.done);
   if (activeIndex < 0) {
     return {
       lines: [`✅ 已完成 ${total}/${total}：${ledger?.title?.trim() || "全部阶段"}`],
       progressTag: `已完成 ${total}/${total}`,
+      progressBar: bar,
     };
   }
   const active = items[activeIndex]!;
@@ -151,7 +162,7 @@ export function formatLedgerStages(ledger: Ledger | undefined): StageProgress {
   const lines = [`${marker} 阶段 ${activeIndex + 1}/${total}：${active.text}${suffix}`];
   const previous = activeIndex > 0 ? items[activeIndex - 1] : undefined;
   if (previous !== undefined && previous.done) lines.push(`✓ 阶段 ${activeIndex}/${total}：${previous.text}`);
-  return { lines, progressTag: `阶段 ${activeIndex + 1}/${total}` };
+  return { lines, progressTag: `阶段 ${activeIndex + 1}/${total}`, progressBar: bar };
 }
 
 /** Reads sub-agent stages plus the conversation ledger, throttled by the caller. */
@@ -169,8 +180,9 @@ export async function collectStageProgress(
     const ledger = (await readLedger())?.byConversation[String(convId)];
     // Skip ledgers untouched since before this turn started so stale plans never stick to unrelated cards.
     if (ledger !== undefined && ledger.at >= startedAt) ledgerPart = formatLedgerStages(ledger);
-  } catch {
+  } catch (error: unknown) {
     // A card that cannot read the ledger still shows sub-agent stages.
+    console.error("[feishu] could not read ledger for live card stages", error);
   }
   let progressTag = ledgerPart.progressTag;
   if (progressTag === undefined && allAgents.length > 0) {

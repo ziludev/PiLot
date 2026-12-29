@@ -49,7 +49,10 @@ export async function rememberCardText(
       doc.cards[messageId] = { text: trimmed.slice(0, CARD_TEXT_CHARS), at: Date.now() };
       pruneCards(doc.cards);
     }, context)
-    .catch(() => undefined);
+    .catch((error: unknown) => {
+      console.error("[card-text] could not persist sent card text", error);
+      return undefined;
+    });
 }
 
 /** What we said in a card, or `undefined` for a card somebody else sent. */
@@ -58,6 +61,9 @@ export async function sentCardText(
   context: Context,
   messageId: string,
 ): Promise<string | undefined> {
-  const doc = await harness.snapshot(CardTextDoc, context).catch(() => undefined);
+  const doc = await harness.snapshot(CardTextDoc, context).catch((error: unknown) => {
+    console.error("[card-text] could not snapshot sent card text", error);
+    return undefined;
+  });
   return doc?.cards[messageId]?.text;
 }

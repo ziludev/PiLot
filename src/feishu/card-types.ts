@@ -1,6 +1,23 @@
 import type { JsonObject } from "@earendil-works/pi-durable";
 
-export type CardButton = { label: string; value: JsonObject; type?: "primary" | "danger" | "default"; disabled?: boolean };
+export type CardConfirm = { title: string; text: string };
+export type CardSelectOption = { label: string; value: string };
+export type CardSelect = {
+  name: string;
+  placeholder: string;
+  initialOption?: string;
+  options: CardSelectOption[];
+  value: JsonObject;
+};
+
+export type CardButton = {
+  label: string;
+  value: JsonObject;
+  type?: "primary" | "danger" | "default";
+  disabled?: boolean;
+  icon?: CardHeaderIcon;
+  confirm?: CardConfirm;
+};
 
 export type CardColor =
   | "neutral"
@@ -33,6 +50,8 @@ export type CardExtras = {
   callout?: CardTint;
   /** Triggering user message excerpt rendered as a multi-line quote at the top of the card body. */
   prompt?: string;
+  /** Optional Card 2.0 `select_static` dropdown rendered in the card footer (e.g., `/model` picker). */
+  select?: CardSelect;
   /**
    * An optional note box above the buttons. Feishu only collects text in a form, and a button in a
    * form submits it, so the buttons move into the form when this is set.

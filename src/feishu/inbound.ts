@@ -38,6 +38,7 @@ import {
 } from "./parsing.ts";
 import {
   createFeishuSettler,
+  runSubmissionWithAutoContinue,
   type AuthorizedInbound,
   type FeishuMessage,
   type FeishuSettlerRuntime,
@@ -439,6 +440,7 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
       // then grows a header when it settles.
       {
         ...replyOptions,
+        streaming: true,
         header: {
           ...WORKING_HEADER,
           title: "处理中",
@@ -583,42 +585,26 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
     const workDir = turnAgent?.cwd ?? config.workspace;
     const treeMark = await markTree(workDir).catch((error: unknown) => { logError("feishu", "could not mark worktree before turn", error); return undefined; });
     turnStarted(convId);
-    const submission = await conversation.submit({ type: "input", content: userContent, requestId }, context);
-    await attachSubmission(runtime.harness, context, requestId, idNumber(submission.id)).catch((error) =>
-      logError("feishu", "could not attach submission", error),
-    );
-    log("feishu", "submitted", requestId);
-    // Started here, not at card creation: the first snapshot a card sees must belong to its own
-    // submission, otherwise a restart-recovered run leaves its steps on the next card.
-    await card.start();
-    let settled = await submission.wait(context);
-    const firstEntry = settled.entry;
-    const seconds = Math.round((Date.now() - startedAt) / 100) / 10;
-    log("feishu", "settled", { status: settled.status, reason: settled.reason ?? null, seconds });
-    // A turn that hit the step limit is continued before the card freezes and decisions are
-    // drained, so the continuation stays on the same card and its submission is recorded for
-    // recovery. Only one automatic continuation: a second limit is reported to the owner.
-    let autoContinued = false;
-    if (settled.reason === "turn_limit") {
-      log("feishu", "turn limit reached, continuing once", { chatId });
-      const continued = await conversation
-        .submit({ type: "continue", requestId: `continue:${message.message_id}:${startedAt}` }, context)
-        .catch((error: unknown) => {
-          logError("feishu", "could not continue after the turn limit", error);
-          return undefined;
-        });
-      if (continued !== undefined) {
-        await attachSubmission(runtime.harness, context, requestId, idNumber(continued.id)).catch((error) =>
-          logError("feishu", "could not attach continued submission", error),
-        );
-        const rest = await continued.wait(context).catch((error: unknown) => { logError("feishu", "continued turn wait failed", error); return undefined; });
-        if (rest !== undefined) {
-          settled = rest;
-          autoContinued = true;
-        }
-      }
-    }
-    const answerEntry = autoContinued ? firstEntry : settled.entry;
+    const run = await runSubmissionWithAutoContinue({
+      harness: runtime.harness,
+      conversation,
+      submitPayload: { type: "input", content: userContent, requestId },
+      requestId,
+      continueRequestId: `continue:${message.message_id}:${startedAt}`,
+      bootId,
+      logLabel: "turn",
+      beforeWait: async () => {
+        log("feishu", "submitted", requestId);
+        // Started here, not at card creation: the first snapshot a card sees must belong to its own
+        // submission, otherwise a restart-recovered run leaves its steps on the next card.
+        await card.start();
+      },
+      onSettled: (firstSettled) => {
+        const seconds = Math.round((Date.now() - startedAt) / 100) / 10;
+        log("feishu", "settled", { status: firstSettled.status, reason: firstSettled.reason ?? null, seconds });
+      },
+    });
+    const { settled, answerEntry, autoContinued } = run;
     // Read once, on every path: the trail belongs to this turn, and leaving it behind would make
     // the next turn's card claim a decision it never made.
     const decisions = takeDecisions(String(conversation.id));
@@ -657,14 +643,12 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
       });
     }
 
-    // Take the card before the first answer write, so a recovery in another boot cannot post
-    // the same answer twice. The claim is durable and cleared in the finally below.
-    const claimed = await claimForDelivery(runtime.harness, context, requestId, bootId).catch((error) => {
-      logError("feishu", "could not claim card for delivery", error);
-      return undefined;
-    });
-    if (claimed !== undefined && !claimed.claimed) {
-      log("feishu", "card delivery already claimed", { requestId, found: claimed.found });
+    if (!run.claimed) {
+      if (run.claimFound !== undefined) {
+        log("feishu", "card delivery already claimed", { requestId, found: run.claimFound });
+      } else {
+        log("feishu", "could not claim card for delivery", { requestId });
+      }
       return {
         settled,
         answerEntry,
@@ -677,24 +661,7 @@ export function createFeishuInbound(deps: FeishuInboundDeps) {
         workDir,
         treeMark,
         claimed: false,
-        ownsPending: false,
-      };
-    }
-    if (claimed === undefined) {
-      log("feishu", "could not claim card for delivery", { requestId });
-      return {
-        settled,
-        answerEntry,
-        autoContinued,
-        decisions,
-        claim,
-        clarify,
-        turnSeconds,
-        turnAgent,
-        workDir,
-        treeMark,
-        claimed: false,
-        ownsPending: true,
+        ownsPending: run.ownsPending,
       };
     }
     return {

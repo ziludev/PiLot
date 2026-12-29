@@ -11,6 +11,7 @@
  */
 import { defineDoc, type Harness } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
+import { logError } from "../log.ts";
 
 export type SeenMessage = { id: string; at: number };
 
@@ -56,7 +57,10 @@ export async function firstDelivery(
 
 /** What the guard remembers right now, for `/health` and for tests that reload it. */
 export async function seenCount(harness: Harness, context: Context, now = Date.now()): Promise<number> {
-  const doc = await harness.snapshot(InboundSeen, context).catch(() => undefined);
+  const doc = await harness.snapshot(InboundSeen, context).catch((error: unknown) => {
+    logError("inbound-dedupe", "could not snapshot seen messages", error);
+    return undefined;
+  });
   const cutoff = now - SEEN_WINDOW_MS;
   return (doc?.seen ?? []).filter((entry) => entry.at >= cutoff).length;
 }

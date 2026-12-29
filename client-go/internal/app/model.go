@@ -60,17 +60,16 @@ const modelRowSpan = 30
 // modelRecents is how many models the panel remembers having been chosen from.
 const modelRecents = 5
 
-// modelMatches is what the panel lists: the catalog narrowed by the filter. With
-// nothing typed it is ordered by what the person has actually used — the chat's
-// model, the models chosen before, the default's provider — because the
-// catalog's own order starts at whichever aggregator sorts first.
-func (a *App) modelMatches() []protocol.ModelEntry {
-	filter := strings.ToLower(strings.TrimSpace(a.panels.pick.filter))
+// matches returns the catalog narrowed by the filter. With nothing typed it is
+// ordered by what the person has actually used — current model, recents, default
+// provider — because the catalog's own order starts at whichever aggregator sorts first.
+func (p *modelPick) matches(activeRef, defaultRef *protocol.ModelRef, recent []string) []protocol.ModelEntry {
+	filter := strings.ToLower(strings.TrimSpace(p.filter))
 	if filter == "" {
-		return a.modelOrdered()
+		return p.ordered(activeRef, defaultRef, recent)
 	}
 	var out []protocol.ModelEntry
-	for _, entry := range a.panels.pick.catalog {
+	for _, entry := range p.catalog {
 		hay := strings.ToLower(entry.Name + " " + entry.ID + " " + entry.Provider + " " + entry.ProviderName)
 		if strings.Contains(hay, filter) {
 			out = append(out, entry)
@@ -79,11 +78,11 @@ func (a *App) modelMatches() []protocol.ModelEntry {
 	return out
 }
 
-// modelOrdered is the panel with nothing typed: current, recent, the default
+// ordered returns the catalog with nothing typed: current, recent, default
 // provider, then the rest of the catalog as the bridge lists it.
-func (a *App) modelOrdered() []protocol.ModelEntry {
-	seen := make(map[string]bool, len(a.panels.pick.catalog))
-	out := make([]protocol.ModelEntry, 0, len(a.panels.pick.catalog))
+func (p *modelPick) ordered(activeRef, defaultRef *protocol.ModelRef, recent []string) []protocol.ModelEntry {
+	seen := make(map[string]bool, len(p.catalog))
+	out := make([]protocol.ModelEntry, 0, len(p.catalog))
 	add := func(entry protocol.ModelEntry) {
 		key := modelKey(entry)
 		if seen[key] {
@@ -92,27 +91,27 @@ func (a *App) modelOrdered() []protocol.ModelEntry {
 		seen[key] = true
 		out = append(out, entry)
 	}
-	if entry := a.modelEntry(a.modelRef()); entry != nil {
+	if entry := p.entry(activeRef); entry != nil {
 		add(*entry)
 	}
-	for _, key := range a.prefs.Recent {
-		if entry := a.modelEntryByKey(key); entry != nil {
+	for _, key := range recent {
+		if entry := p.entryByKey(key); entry != nil {
 			add(*entry)
 		}
 	}
 	provider := ""
-	if a.workspace.defaultModel != nil {
-		provider = a.workspace.defaultModel.Provider
+	if defaultRef != nil {
+		provider = defaultRef.Provider
 	}
-	if provider == "" && a.modelRef() != nil {
-		provider = a.modelRef().Provider
+	if provider == "" && activeRef != nil {
+		provider = activeRef.Provider
 	}
-	for _, entry := range a.panels.pick.catalog {
+	for _, entry := range p.catalog {
 		if entry.Provider == provider {
 			add(entry)
 		}
 	}
-	for _, entry := range a.panels.pick.catalog {
+	for _, entry := range p.catalog {
 		add(entry)
 	}
 	return out
@@ -133,13 +132,11 @@ type pickRow struct {
 // pickGroupKey is the pseudo-provider that holds the models chosen before.
 const pickGroupKey = "recent"
 
-// pickRows is the panel with nothing typed: a heading per provider with its
-// models under it, most of them folded, the models chosen before first. With
-// something typed it is the flat list of matches, because a filter is a
-// question about models and not about who makes them.
-func (a *App) pickRows() []pickRow {
-	matches := a.modelMatches()
-	if strings.TrimSpace(a.panels.pick.filter) != "" {
+// rows builds the picker's displayed rows: grouped by provider when unfiltered,
+// or flat when filtered.
+func (p *modelPick) rows(activeRef, defaultRef *protocol.ModelRef, recent []string) []pickRow {
+	matches := p.matches(activeRef, defaultRef, recent)
+	if strings.TrimSpace(p.filter) != "" {
 		rows := make([]pickRow, 0, len(matches))
 		for _, entry := range matches {
 			rows = append(rows, pickRow{key: modelKey(entry), entry: entry})
@@ -147,15 +144,15 @@ func (a *App) pickRows() []pickRow {
 		return rows
 	}
 
-	recent := make(map[string]bool, len(a.prefs.Recent))
-	for _, key := range a.prefs.Recent {
-		recent[key] = true
+	recentSet := make(map[string]bool, len(recent))
+	for _, key := range recent {
+		recentSet[key] = true
 	}
 	var recents []protocol.ModelEntry
 	byProvider := make(map[string][]protocol.ModelEntry)
 	var order []string
 	for _, entry := range matches {
-		if recent[modelKey(entry)] {
+		if recentSet[modelKey(entry)] {
 			recents = append(recents, entry)
 			continue
 		}
@@ -170,7 +167,7 @@ func (a *App) pickRows() []pickRow {
 
 	rows := make([]pickRow, 0, len(matches)+len(order)+1)
 	add := func(key, label string, entries []protocol.ModelEntry) {
-		open := a.pickOpen(key)
+		open := p.groupOpen(key, activeRef, defaultRef)
 		rows = append(rows, pickRow{header: true, key: key, label: label, count: len(entries), open: open})
 		if !open {
 			return
@@ -206,30 +203,26 @@ func orderMagpieRoutingGroups(entries []protocol.ModelEntry) []protocol.ModelEnt
 	return append(groups, others...)
 }
 
-// pickOpen is whether a group's models are showing. A provider starts open when
-// it holds the chat's model or the default one — the two answers people open
-// the panel to check — and folded otherwise; folding one by hand is remembered
-// for as long as the panel is open.
-func (a *App) pickOpen(key string) bool {
-	if closed, ok := a.panels.pick.closed[key]; ok {
+// groupOpen reports whether a provider group's models are expanded.
+func (p *modelPick) groupOpen(key string, activeRef, defaultRef *protocol.ModelRef) bool {
+	if closed, ok := p.closed[key]; ok {
 		return !closed
 	}
 	if key == pickGroupKey {
 		return true
 	}
-	if a.modelRef() != nil && a.modelRef().Provider == key {
+	if activeRef != nil && activeRef.Provider == key {
 		return true
 	}
-	return a.workspace.defaultModel != nil && a.workspace.defaultModel.Provider == key
+	return defaultRef != nil && defaultRef.Provider == key
 }
 
-// togglePick folds a provider's models away, or brings them back.
-func (a *App) togglePick(key string) {
-	if a.panels.pick.closed == nil {
-		a.panels.pick.closed = map[string]bool{}
+// toggleGroup folds a provider's models away, or brings them back.
+func (p *modelPick) toggleGroup(key string, activeRef, defaultRef *protocol.ModelRef) {
+	if p.closed == nil {
+		p.closed = map[string]bool{}
 	}
-	a.panels.pick.closed[key] = a.pickOpen(key)
-	a.invalidateModal()
+	p.closed[key] = p.groupOpen(key, activeRef, defaultRef)
 }
 
 // providerLabel is the name a provider goes by in the panel.
@@ -240,9 +233,9 @@ func providerLabel(entry protocol.ModelEntry) string {
 	return entry.Provider
 }
 
-// pickRowOf is the row a model is drawn on, -1 when it is folded away.
-func (a *App) pickRowOf(key string) int {
-	for i, row := range a.pickRows() {
+// rowOf returns the row index a model is drawn on, or -1 when folded away.
+func (p *modelPick) rowOf(key string, activeRef, defaultRef *protocol.ModelRef, recent []string) int {
+	for i, row := range p.rows(activeRef, defaultRef, recent) {
 		if !row.header && row.key == key {
 			return i
 		}
@@ -255,13 +248,13 @@ func modelKey(entry protocol.ModelEntry) string {
 	return entry.Provider + "/" + entry.ID
 }
 
-// modelEntryByKey is the catalog's row for a remembered key.
-func (a *App) modelEntryByKey(key string) *protocol.ModelEntry {
+// entryByKey returns the catalog's row for a remembered provider/id key.
+func (p *modelPick) entryByKey(key string) *protocol.ModelEntry {
 	provider, id, ok := strings.Cut(key, "/")
 	if !ok {
 		return nil
 	}
-	return a.modelEntry(&protocol.ModelRef{Provider: provider, ModelID: id})
+	return p.entry(&protocol.ModelRef{Provider: provider, ModelID: id})
 }
 
 // rememberModel puts a chosen model at the head of the panel's recent list.
@@ -277,14 +270,14 @@ func (a *App) rememberModel(entry protocol.ModelEntry) {
 	savePrefs(a.prefs)
 }
 
-// modelEntry is the catalog's row for a reference, nil when it is not there.
-func (a *App) modelEntry(ref *protocol.ModelRef) *protocol.ModelEntry {
+// entry returns the catalog's row for a reference, nil when absent.
+func (p *modelPick) entry(ref *protocol.ModelRef) *protocol.ModelEntry {
 	if ref == nil {
 		return nil
 	}
-	for i, entry := range a.panels.pick.catalog {
+	for i, entry := range p.catalog {
 		if entry.Provider == ref.Provider && entry.ID == ref.ModelID {
-			return &a.panels.pick.catalog[i]
+			return &p.catalog[i]
 		}
 	}
 	return nil
@@ -297,7 +290,7 @@ func (a *App) modelName() string {
 	if ref == nil {
 		ref = a.workspace.defaultModel
 	}
-	if entry := a.modelEntry(ref); entry != nil && entry.Name != "" {
+	if entry := a.panels.pick.entry(ref); entry != nil && entry.Name != "" {
 		return entry.Name
 	}
 	if ref == nil {
@@ -332,7 +325,7 @@ func (a *App) openModelPicker() {
 	a.panels.pick.seen = ""
 	a.panels.pick.sel = 0
 	a.panels.pick.closed = map[string]bool{}
-	for i, entry := range a.modelMatches() {
+	for i, entry := range a.panels.pick.matches(a.modelRef(), a.workspace.defaultModel, a.prefs.Recent) {
 		if a.modelRef() != nil && entry.Provider == a.modelRef().Provider && entry.ID == a.modelRef().ModelID {
 			a.panels.pick.sel = i
 		}
@@ -349,12 +342,11 @@ func (a *App) openModelPicker() {
 	}()
 }
 
-// levelFor picks the chat's current thinking level when the new model supports
-// it, otherwise leaves the level empty.
-func (a *App) levelFor(entry protocol.ModelEntry) string {
+// supportedLevel returns currentLevel when entry supports it, else empty.
+func supportedLevel(entry protocol.ModelEntry, currentLevel string) string {
 	level := ""
 	for _, l := range entry.ThinkingLevels {
-		if l == a.thinkingLevel() {
+		if l == currentLevel {
 			level = l
 		}
 	}
@@ -364,7 +356,7 @@ func (a *App) levelFor(entry protocol.ModelEntry) string {
 // chooseModel points the chat at a model and closes the panel. The level the
 // chat already had is kept only when the new model takes that level.
 func (a *App) chooseModel(entry protocol.ModelEntry) {
-	level := a.levelFor(entry)
+	level := supportedLevel(entry, a.thinkingLevel())
 	a.rememberModel(entry)
 	a.setModelRef(&protocol.ModelRef{Provider: entry.Provider, ModelID: entry.ID})
 	a.setThinking(level)
@@ -375,7 +367,7 @@ func (a *App) chooseModel(entry protocol.ModelEntry) {
 
 // setDefaultModel makes the selected model the one new chats start on.
 func (a *App) setDefaultModel(entry protocol.ModelEntry) {
-	a.writeModel(entry, a.levelFor(entry), false, "default")
+	a.writeModel(entry, supportedLevel(entry, a.thinkingLevel()), false, "default")
 }
 
 // forceModelSwitch retries the refused write with force set, bypassing probe.
@@ -456,7 +448,7 @@ func (a *App) setModel(provider, id, level string) {
 // movePick walks the list, wrapping at both ends so holding down does not park
 // on the edge.
 func (a *App) movePick(delta int) {
-	n := len(a.modelMatches())
+	n := len(a.panels.pick.matches(a.modelRef(), a.workspace.defaultModel, a.prefs.Recent))
 	if n == 0 {
 		return
 	}
@@ -468,7 +460,7 @@ func (a *App) movePick(delta int) {
 // revealPick makes sure the highlighted model is on screen: its provider is
 // unfolded if it was folded, and the list scrolls to the line it landed on.
 func (a *App) revealPick() {
-	matches := a.modelMatches()
+	matches := a.panels.pick.matches(a.modelRef(), a.workspace.defaultModel, a.prefs.Recent)
 	if len(matches) == 0 {
 		return
 	}
@@ -476,17 +468,17 @@ func (a *App) revealPick() {
 		a.panels.pick.sel = len(matches) - 1
 	}
 	key := modelKey(matches[a.panels.pick.sel])
-	if row := a.pickRowOf(key); row >= 0 {
+	if row := a.panels.pick.rowOf(key, a.modelRef(), a.workspace.defaultModel, a.prefs.Recent); row >= 0 {
 		return
 	}
 	delete(a.panels.pick.closed, matches[a.panels.pick.sel].Provider)
-	if row := a.pickRowOf(key); row >= 0 {
+	if row := a.panels.pick.rowOf(key, a.modelRef(), a.workspace.defaultModel, a.prefs.Recent); row >= 0 {
 	}
 }
 
 // choosePick takes the highlighted row; Enter and a click both land here.
 func (a *App) choosePick() {
-	matches := a.modelMatches()
+	matches := a.panels.pick.matches(a.modelRef(), a.workspace.defaultModel, a.prefs.Recent)
 	if len(matches) == 0 {
 		return
 	}
@@ -578,7 +570,7 @@ func (a *App) modelDialog(t theme.Tokens) {
 				ui.Text(i18n.T("loading")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.MutedFg), s.Padding(4, 0))
 				return
 			}
-			matches := a.modelMatches()
+			matches := a.panels.pick.matches(a.modelRef(), a.workspace.defaultModel, a.prefs.Recent)
 			if len(matches) == 0 {
 				ui.Text(i18n.T("noResults")).Style(s.FontSize(theme.TextSmall), s.TextColor(t.MutedFg), s.Padding(4, 0))
 				return
@@ -588,7 +580,7 @@ func (a *App) modelDialog(t theme.Tokens) {
 			}
 			// As tall as its rows, up to where the wheel takes over: a panel for
 			// four models should not be a 244pt hole under them.
-			rows := a.pickRows()
+			rows := a.panels.pick.rows(a.modelRef(), a.workspace.defaultModel, a.prefs.Recent)
 			height := float32(modelPanelHeight)
 			if want := float32(len(rows) * modelRowSpan); want < height {
 				height = want
@@ -648,7 +640,10 @@ func (a *App) modelRow(t theme.Tokens, entry protocol.ModelEntry, selected, show
 func (a *App) pickHeaderRow(t theme.Tokens, row pickRow) {
 	key := row.key
 	ui.ButtonBase().Style(s.Width(s.Fill), s.Height(26), s.Radius(theme.RadiusChip), s.Padding(0, 8), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer)).
-		OnClick(func() { a.togglePick(key) }).Children(func() {
+		OnClick(func() {
+			a.panels.pick.toggleGroup(key, a.modelRef(), a.workspace.defaultModel)
+			a.invalidateModal()
+		}).Children(func() {
 		icon := icons.ChevronRight
 		if row.open {
 			icon = icons.ChevronDown
@@ -694,7 +689,7 @@ func unitPrice(v float64) string {
 // per level the model takes, because the levels are ordered (off is less than
 // low is less than high) and a slider says so where a row of chips does not.
 func (a *App) levelSlider(t theme.Tokens) {
-	entry := a.modelEntry(a.modelRef())
+	entry := a.panels.pick.entry(a.modelRef())
 	if entry == nil || len(entry.ThinkingLevels) < 2 {
 		return
 	}

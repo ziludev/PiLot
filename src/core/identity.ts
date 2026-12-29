@@ -28,6 +28,9 @@ export function cleanName(raw: string): string {
 }
 
 export async function agentName(harness: Harness, context: Context): Promise<string | undefined> {
-  const doc = await harness.snapshot(IdentityDoc, context).catch(() => undefined);
+  const doc = await harness.snapshot(IdentityDoc, context).catch((error: unknown) => {
+    console.error("[identity] could not snapshot identity", error);
+    return undefined;
+  });
   return doc?.name !== undefined && doc.name.length > 0 ? doc.name : undefined;
 }

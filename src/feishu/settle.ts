@@ -1,5 +1,5 @@
 import { composeAnswer, type AnswerBlock } from "../core/answer.ts";
-import { markCardDelivered } from "../core/cards.ts";
+import { attachSubmission, claimForDelivery, markCardDelivered } from "../core/cards.ts";
 import { type markTree, touchedSince } from "../git/changes.ts";
 import { rememberClarifyCard, type takeClarify } from "../extensions/clarify.ts";
 import { CLARIFY_INPUT, clarifyButtons } from "./clarify-card.ts";
@@ -93,6 +93,86 @@ export type FeishuSettlerRuntime = Pick<
 export interface FeishuSettlerDeps {
   runtime: FeishuSettlerRuntime;
   delivery: FeishuDelivery;
+}
+
+export type SubmissionRunResult = {
+  settled: Awaited<ReturnType<Awaited<ReturnType<Conversation["submit"]>>["wait"]>>;
+  answerEntry: Awaited<ReturnType<Awaited<ReturnType<Conversation["submit"]>>["wait"]>>["entry"];
+  autoContinued: boolean;
+  claimed: boolean;
+  ownsPending: boolean;
+  claimFound?: Awaited<ReturnType<typeof claimForDelivery>>["found"];
+};
+
+/**
+ * Shared submit -> attachSubmission -> wait -> single turn_limit auto-continue -> claimForDelivery
+ * pipeline used by both inbound turns and card-button continuations.
+ */
+export async function runSubmissionWithAutoContinue(params: {
+  harness: AgentRuntime["harness"];
+  conversation: Conversation;
+  submitPayload: Parameters<Conversation["submit"]>[0];
+  requestId: string;
+  continueRequestId: string;
+  bootId: string;
+  logLabel: string;
+  beforeWait?: () => Promise<void>;
+  onSettled?: (settled: SubmissionRunResult["settled"]) => void;
+}): Promise<SubmissionRunResult> {
+  const {
+    harness,
+    conversation,
+    submitPayload,
+    requestId,
+    continueRequestId,
+    bootId,
+    logLabel,
+    beforeWait,
+    onSettled,
+  } = params;
+  const submission = await conversation.submit(submitPayload, context);
+  await attachSubmission(harness, context, requestId, idNumber(submission.id)).catch((error: unknown) =>
+    logError("feishu", `could not attach ${logLabel} submission`, error),
+  );
+  if (beforeWait !== undefined) await beforeWait();
+  let settled = await submission.wait(context);
+  const firstEntry = settled.entry;
+  onSettled?.(settled);
+  let autoContinued = false;
+  if (settled.reason === "turn_limit") {
+    log("feishu", "turn limit reached, continuing once", { requestId, logLabel });
+    const continued = await conversation
+      .submit({ type: "continue", requestId: continueRequestId }, context)
+      .catch((error: unknown) => {
+        logError("feishu", `could not continue ${logLabel} after turn limit`, error);
+        return undefined;
+      });
+    if (continued !== undefined) {
+      await attachSubmission(harness, context, requestId, idNumber(continued.id)).catch((error: unknown) =>
+        logError("feishu", `could not attach continued ${logLabel} submission`, error),
+      );
+      const rest = await continued.wait(context).catch((error: unknown) => {
+        logError("feishu", `continued ${logLabel} wait failed`, error);
+        return undefined;
+      });
+      if (rest !== undefined) {
+        settled = rest;
+        autoContinued = true;
+      }
+    }
+  }
+  const answerEntry = autoContinued ? firstEntry : settled.entry;
+  const claimed = await claimForDelivery(harness, context, requestId, bootId).catch((error: unknown) => {
+    logError("feishu", `could not claim ${logLabel} card for delivery`, error);
+    return undefined;
+  });
+  if (claimed !== undefined && !claimed.claimed) {
+    return { settled, answerEntry, autoContinued, claimed: false, ownsPending: false, claimFound: claimed.found };
+  }
+  if (claimed === undefined) {
+    return { settled, answerEntry, autoContinued, claimed: false, ownsPending: true };
+  }
+  return { settled, answerEntry, autoContinued, claimed: true, ownsPending: true };
 }
 
 /**

@@ -103,7 +103,7 @@ export function createThreadServices({ harness, agentChangeNow, ensureCheckout, 
           // A fork made before topics were named takes one from its next message, once.
           if (options.title !== undefined && known.title === undefined) {
             await recordThread(harness, context, threadKey, known.conversationId, undefined, surfaceId, options.title).catch(
-              () => undefined,
+              (error: unknown) => logError("harness", "could not backfill thread title", error),
             );
           }
           return existing;
@@ -114,15 +114,21 @@ export function createThreadServices({ harness, agentChangeNow, ensureCheckout, 
         options.parentMessageId === undefined
           ? undefined
           : await lookupMessage(harness, context, options.parentMessageId);
+      const defaults = await agentChangeNow();
       if (anchor !== undefined) {
         const parent = await harness.conversation(
           toConversationId(anchor.conversationId),
           context,
         );
         if (parent !== undefined) {
-          // Empty change: the fork inherits the parent's agent at the fork entry,
-          // which keeps it in the same worktree as the chat it branched from.
-          const forked = await forkAt(parent, anchor.entryId, {}, context);
+          // Keep the parent's history/worktree while applying the latest default model so a newly
+          // opened topic picks up changes made via "set default" instead of the parent's old model.
+          const forked = await forkAt(
+            parent,
+            anchor.entryId,
+            { model: defaults.model, thinkingLevel: defaults.thinkingLevel },
+            context,
+          );
           await recordThread(
             harness,
             context,
@@ -137,6 +143,28 @@ export function createThreadServices({ harness, agentChangeNow, ensureCheckout, 
           return forked;
         }
       }
+      // Standalone new topic with no indexed parent entry: create a fresh conversation under the
+      // same surface/project/cwd with the latest default model instead of reusing the group chat.
+      const parent = await conversationFor(surfaceId);
+      const parentId = idNumber(parent.id);
+      const projectId = await projectOf(harness, context, parentId).catch((error: unknown) => {
+        logError("harness", "could not read project for new topic", error);
+        return undefined;
+      });
+      const cwd = await cwdOf(parentId).catch((error: unknown) => {
+        logError("harness", "could not resolve cwd for new topic", error);
+        return undefined;
+      });
+      const created = await harness.createConversation(
+        { ownership: { kind: "ownerless" }, agent: cwd === undefined ? defaults : { ...defaults, cwd } },
+        context,
+      );
+      const nextId = idNumber(created.id);
+      if (projectId !== undefined) await bindProject(harness, context, nextId, projectId);
+      await recordThread(harness, context, threadKey, nextId, parentId, surfaceId, options.title);
+      rememberSurface(nextId, surfaceId);
+      log("agent", "created standalone topic conversation", { conversationId: nextId, parentId, surfaceId, model: defaults.model });
+      return created;
     }
     return conversationFor(surfaceId);
   }

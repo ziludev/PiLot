@@ -3,12 +3,14 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"hash/fnv"
 	"reflect"
 	"strconv"
 	"sync"
 	"time"
 
+	"pilot/internal/api"
 	"pilot/internal/i18n"
 	"pilot/internal/protocol"
 )
@@ -57,18 +59,27 @@ type tailResult struct {
 	at     time.Time
 }
 
-// reconcileLoop is the five-second safety net: it re-reads the rail's snapshot
-// whether or not the socket is healthy, and reloads the open chat while the
-// socket is not carrying it.
+// reconcileLoop checks every 5s while active or disconnected, and backs off to
+// 15s when idle with a healthy WebSocket so quiet windows stop hammering the bridge.
 func (a *App) reconcileLoop() {
 	a.requestRefresh()
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
+	idleTicks := 0
 	for {
 		select {
 		case <-a.sync.ctx.Done():
 			return
 		case <-ticker.C:
+			active := a.sync.isRunning.Load() || a.sync.flowActive.Load()
+			if !active {
+				idleTicks++
+				if idleTicks%3 != 0 {
+					continue
+				}
+			} else {
+				idleTicks = 0
+			}
 			a.requestRefresh()
 		}
 	}
@@ -93,7 +104,8 @@ func (a *App) elapsedLoop() {
 	}
 }
 
-// requestRefresh reads the snapshot in parallel, one round at a time.
+// requestRefresh reads the bridge snapshot in one round-trip, falling back to
+// the six legacy endpoints when connected to an older bridge or minimal mock server.
 func (a *App) requestRefresh() {
 	if !a.sync.refreshBusy.CompareAndSwap(false, true) {
 		return
@@ -103,6 +115,43 @@ func (a *App) requestRefresh() {
 		ctx, cancel := context.WithTimeout(a.sync.ctx, 8*time.Second)
 		defer cancel()
 		result := &snapshotResult{}
+		parseHealth := func(health *protocol.Health) {
+			queued := make(map[int]int, len(health.Queued))
+			for id, count := range health.Queued {
+				if conversation, err := strconv.Atoi(id); err == nil && conversation > 0 {
+					queued[conversation] = count
+				}
+			}
+			result.queued = queued
+			running := make(map[int]bool, len(health.RunningNow))
+			for id, on := range health.RunningNow {
+				if conversation, err := strconv.Atoi(id); err == nil && conversation > 0 && on {
+					running[conversation] = true
+				}
+			}
+			result.running = running
+		}
+		snap, err := a.api.Snapshot(ctx)
+		if err == nil && snap != nil && snap.State != nil {
+			result.state, result.ok = snap.State, true
+			result.tasks, result.tasksOK = snap.Tasks, true
+			result.pending, result.pendingOK = snap.Approvals, true
+			result.activeTools, result.toolsOK = snap.ActiveTools, true
+			if snap.Health != nil {
+				parseHealth(snap.Health)
+			}
+			if snap.Outbox != nil {
+				result.outbox, result.outboxOK = snap.Outbox, true
+			}
+			a.postBackground(snapshotEvent{snapshot: result})
+			return
+		}
+		var se *api.StatusError
+		if err != nil && (!errors.As(err, &se) || se.Code != 404) {
+			result.err = err
+			a.postBackground(snapshotEvent{snapshot: result})
+			return
+		}
 		var wg sync.WaitGroup
 		wg.Add(6)
 		go func() {
@@ -139,20 +188,7 @@ func (a *App) requestRefresh() {
 			defer wg.Done()
 			health, err := a.api.Health(ctx)
 			if err == nil {
-				queued := make(map[int]int, len(health.Queued))
-				for id, count := range health.Queued {
-					if conversation, err := strconv.Atoi(id); err == nil && conversation > 0 {
-						queued[conversation] = count
-					}
-				}
-				result.queued = queued
-				running := make(map[int]bool, len(health.RunningNow))
-				for id, on := range health.RunningNow {
-					if conversation, err := strconv.Atoi(id); err == nil && conversation > 0 && on {
-						running[conversation] = true
-					}
-				}
-				result.running = running
+				parseHealth(health)
 			}
 		}()
 		go func() {

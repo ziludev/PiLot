@@ -99,9 +99,11 @@ func (a *App) taskDetailDialog(t theme.Tokens) {
 				// float in the middle of the row, which read as a third option rather
 				// than an action on the task.
 				ui.Row().Style(style.Width(style.Fill), style.Justify(style.End), style.Gap(8)).Children(func() {
-					if a.canReschedule() {
+					if a.panels.detail.canReschedule() {
 						a.dialogButton(t, i18n.T("taskReschedule"), false, func() {
-							a.startReschedule()
+							if a.panels.detail.startReschedule(a.workspace.now) {
+								a.invalidate()
+							}
 						})
 					}
 					if a.canStop() {

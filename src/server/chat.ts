@@ -2,8 +2,12 @@
 import { ChatsToken } from "../runtime-types.ts";
 import { getFeishuStatus, stopConversation } from "../feishu/bridge.ts";
 import { startTurn } from "../core/channel.ts";
+import { listApprovals } from "../core/approvals.ts";
+import { activeToolCalls } from "../toolbox/client.ts";
 import { log, logError } from "../log.ts";
 import { config } from "../config.ts";
+import { healthReport } from "./health.ts";
+import { buildOutboxPayload, buildTasksPayload } from "./tasks.ts";
 
 import { lastStops } from "../core/turn-status.ts";
 
@@ -46,20 +50,49 @@ function stateOf(value: unknown): Record<string, unknown> {
 }
 
 
-export async function handleChatRoutes(c: ServerRouteContext): Promise<boolean> {
-  const { runtime, context, req, res, url, path, resolveConversation, countTurns, usageOf, latestAsk } = c;
-if (req.method === "GET" && path === "/api/state") {
+/** A conversation's first user message never changes, so its derived fallback title is cacheable. */
+const MAX_FIRST_TITLES = 500;
+const firstUserTitles = new Map<number, string>();
+
+function rememberFirstTitle(conversationId: number, title: string): void {
+  if (title.length === 0) return;
+  if (firstUserTitles.size >= MAX_FIRST_TITLES) {
+    const oldest = firstUserTitles.keys().next().value;
+    if (oldest !== undefined) firstUserTitles.delete(oldest);
+  }
+  firstUserTitles.delete(conversationId);
+  firstUserTitles.set(conversationId, title);
+}
+
+export async function buildStatePayload(
+  c: ServerRouteContext,
+  shared?: {
+    inspection?: Awaited<ReturnType<ServerRouteContext["runtime"]["harness"]["inspect"]>>;
+    chats?: { chats: Record<string, number> };
+  },
+) {
+  const { runtime, context, usageOf, latestAsk } = c;
   const [inspection, usage, projects, chatsDoc, metaDoc, threadsDoc, projectDoc] = await Promise.all([
-    runtime.harness.inspect(context),
+    shared?.inspection ?? runtime.harness.inspect(context),
     runtime.harness.usage(context),
     runtime.projects(),
-    runtime.harness.snapshot(ChatsToken, context).catch((error: unknown) => { logError("http", "chat token snapshot lookup failed", error); return undefined; }),
-    surfaceMeta(runtime.harness, context).catch((error: unknown) => { logError("http", "could not read surface meta for state", error); return {}; }),
+    shared?.chats ??
+      runtime.harness.snapshot(ChatsToken, context).catch((error: unknown) => {
+        logError("http", "chat token snapshot lookup failed", error);
+        return undefined;
+      }),
+    surfaceMeta(runtime.harness, context).catch((error: unknown) => {
+      logError("http", "could not read surface meta for state", error);
+      return {};
+    }),
     runtime.threads().catch((error: unknown) => {
       logError("server", "could not read thread index", error);
       return {} as Record<string, ThreadInfo>;
     }),
-    runtime.harness.snapshot(ConversationProjectDoc, context).catch((error: unknown) => { logError("http", "conversation project snapshot lookup failed", error); return undefined; }),
+    runtime.harness.snapshot(ConversationProjectDoc, context).catch((error: unknown) => {
+      logError("http", "conversation project snapshot lookup failed", error);
+      return undefined;
+    }),
   ]);
   const chats = chatsDoc as { chats: Record<string, number> } | undefined;
   const meta: Record<
@@ -79,21 +112,40 @@ if (req.method === "GET" && path === "/api/state") {
   const surfaces = await Promise.all(
     entries.map(async ([surfaceId, conversationId]) => {
       const kind = surfaceId.startsWith("oc_") ? "feishu" : surfaceId.startsWith("client:") ? "client" : "other";
-      const conversation = await runtime.harness
-        .conversation(toConversationId(conversationId), context)
-        .catch((error: unknown) => { logError("http", "surface conversation lookup failed", error); return undefined; });
-      const title =
-        conversation === undefined
-          ? ""
-          : await conversation
+      const own = meta[surfaceId];
+      const ownTitle = own?.title;
+      const convId = idNumber(conversationId);
+      let title = ownTitle ?? "";
+      if (title.length === 0) {
+        const cached = firstUserTitles.get(convId);
+        if (cached !== undefined) {
+          title = cached;
+        } else {
+          const conversation = await runtime.harness
+            .conversation(toConversationId(conversationId), context)
+            .catch((error: unknown) => {
+              logError("http", "surface conversation lookup failed", error);
+              return undefined;
+            });
+          if (conversation !== undefined) {
+            title = await conversation
               .entries({ order: "ascending" }, 12, undefined, context)
               .then((page) => {
                 const first = page.items.find((entry) => entry.kind === "pi.user");
                 return first === undefined ? "" : topicTitle(entryText(first.model));
               })
-              .catch((error: unknown) => { logError("http", "could not read first user entry for title", error); return ""; });
-      const own = meta[surfaceId];
-      const spend = await usageOf(conversationId).catch((error: unknown) => { logError("http", "could not read surface usage", error); return { cost: 0, tokens: 0 }; });
+              .catch((error: unknown) => {
+                logError("http", "could not read first user entry for title", error);
+                return "";
+              });
+            rememberFirstTitle(convId, title);
+          }
+        }
+      }
+      const spend = await usageOf(conversationId).catch((error: unknown) => {
+        logError("http", "could not read surface usage", error);
+        return { cost: 0, tokens: 0 };
+      });
       const thread = threads[String(conversationId)];
       return buildSurface({
         surfaceId,
@@ -104,36 +156,38 @@ if (req.method === "GET" && path === "/api/state") {
         threadParent: thread?.parent,
         cost: spend.cost,
         tokens: spend.tokens,
-        title: own?.title ?? title,
+        title,
         archived: own?.archived === true,
         // What the rail files this chat under: 群聊, 话题, 私聊, or 其他 when the
         // bridge has never heard from the chat and so never asked Feishu what it is.
         chatType: own?.chatType,
         topic: own?.topic === true,
         projectId: projectByConv[String(conversationId)],
-        lastStop: stops.get(idNumber(conversationId)),
+        lastStop: stops.get(convId),
       });
     }),
   );
   // A topic fork shares its parent's surface, so the chat map only ever names the
-  // parent. List the forks too, or the client cannot read what the bot said in a
-  // topic at all.
+  // parent. List the forks too, in parallel, or the client cannot read what the bot said.
   const listed = new Set(surfaces.map((surface) => surface.conversationId));
-  for (const [id, info] of Object.entries(threads)) {
-    const conversationId = Number(id);
-    if (listed.has(conversationId) || info.surfaceId === undefined) continue;
-    const conversation = await runtime.harness
-      .conversation(toConversationId(conversationId), context)
-      .catch((error: unknown) => { logError("http", "topic fork conversation lookup failed", error); return undefined; });
-    if (conversation === undefined) continue;
-    // A topic is named by the message that opened it, recorded when it forked. Forks made
-    // before that fall back to their latest ask: a topic inherits its chat's history, so
-    // its first user message would be the parent's question, not this topic's.
-    const title = info.title ?? (await latestAsk(conversationId, conversation));
-    const spend = await usageOf(conversationId).catch((error: unknown) => { logError("http", "could not read topic fork usage", error); return { cost: 0, tokens: 0 }; });
-    const own = meta[info.surfaceId];
-    surfaces.push(
-      buildSurface({
+  const forkSurfaces = await Promise.all(
+    Object.entries(threads).map(async ([id, info]) => {
+      const conversationId = Number(id);
+      if (listed.has(conversationId) || info.surfaceId === undefined) return undefined;
+      const conversation = await runtime.harness
+        .conversation(toConversationId(conversationId), context)
+        .catch((error: unknown) => {
+          logError("http", "topic fork conversation lookup failed", error);
+          return undefined;
+        });
+      if (conversation === undefined) return undefined;
+      const title = info.title ?? (await latestAsk(conversationId, conversation));
+      const spend = await usageOf(conversationId).catch((error: unknown) => {
+        logError("http", "could not read topic fork usage", error);
+        return { cost: 0, tokens: 0 };
+      });
+      const own = meta[info.surfaceId];
+      return buildSurface({
         surfaceId: info.surfaceId,
         conversationId,
         kind: "feishu",
@@ -147,11 +201,14 @@ if (req.method === "GET" && path === "/api/state") {
         topic: true,
         projectId: projectByConv[String(conversationId)],
         lastStop: stops.get(conversationId),
-      }),
-    );
+      });
+    }),
+  );
+  for (const fork of forkSurfaces) {
+    if (fork !== undefined) surfaces.push(fork);
   }
 
-  return reply(res, 200, {
+  return {
     feishu: getFeishuStatus(),
     projects: projects.map(buildProject),
     surfaces,
@@ -168,7 +225,38 @@ if (req.method === "GET" && path === "/api/state") {
     // Derived, because the ledger keeps uncached and cached prompt tokens apart.
     cache: cacheSummary(usage),
     usage,
+  };
+}
+
+export async function handleChatRoutes(c: ServerRouteContext): Promise<boolean> {
+  const { runtime, context, req, res, url, path, startedAt, resolveConversation, countTurns, usageOf, latestAsk } = c;
+if (req.method === "GET" && path === "/api/snapshot") {
+  // Single round-trip replacement for the desktop client's 6-endpoint refresh, sharing one inspect().
+  const [inspection, chatsDoc] = await Promise.all([
+    runtime.harness.inspect(context),
+    runtime.harness.snapshot(ChatsToken, context).catch((error: unknown) => {
+      logError("http", "chat token snapshot lookup failed for snapshot", error);
+      return undefined;
+    }),
+  ]);
+  const chats = chatsDoc as { chats: Record<string, number> } | undefined;
+  const [state, tasks, health, outbox] = await Promise.all([
+    buildStatePayload(c, { inspection, chats }),
+    buildTasksPayload(runtime, context, inspection),
+    healthReport(runtime, context, startedAt, Date.now(), { inspection, chats }),
+    buildOutboxPayload(runtime, context),
+  ]);
+  return reply(res, 200, {
+    state,
+    tasks: tasks.tasks,
+    approvals: listApprovals(),
+    activeTools: activeToolCalls(),
+    health,
+    outbox,
   });
+}
+if (req.method === "GET" && path === "/api/state") {
+  return reply(res, 200, await buildStatePayload(c));
 }
 if (req.method === "POST" && path === "/api/conversations") {
   const body = await readJson(req);

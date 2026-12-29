@@ -178,6 +178,47 @@ export function liveQuietMs(bytes: number, options: LiveWatchOptions = {}): numb
 }
 
 /**
+ * O(1) change key and approximate serialized byte count for a live snapshot.
+ * Avoids `JSON.stringify` over tens of kilobytes of streamed text/thinking on every delta.
+ */
+export function liveFingerprint(snapshot: LiveSnapshot): { key: string; bytes: number } {
+  const text = snapshot.text;
+  const thinking = snapshot.thinking ?? "";
+  const activeTool = snapshot.activeTool ?? "";
+  const activity = snapshot.activity ?? "";
+  const tools = snapshot.tools.join(",");
+  const callIds = snapshot.callIds?.join(",") ?? "";
+  const textHead = text.length <= 32 ? text : text.slice(0, 32);
+  const textTail = text.length <= 32 ? "" : text.slice(-32);
+  const thinkHead = thinking.length <= 32 ? thinking : thinking.slice(0, 32);
+  const thinkTail = thinking.length <= 32 ? "" : thinking.slice(-32);
+  // UTF-8 byte estimate avoids scanning the full string while tracking large frames accurately.
+  const bytes =
+    64 +
+    text.length +
+    thinking.length +
+    activeTool.length +
+    activity.length +
+    tools.length +
+    callIds.length;
+  const key = [
+    snapshot.busy ? "1" : "0",
+    snapshot.turns ?? "",
+    text.length,
+    textHead,
+    textTail,
+    thinking.length,
+    thinkHead,
+    thinkTail,
+    activeTool,
+    activity,
+    tools,
+    callIds,
+  ].join("\0");
+  return { key, bytes };
+}
+
+/**
  * Follows a conversation and reports the live snapshot on change.
  *
  * Two things are deliberately not pushed: a snapshot identical to the last one (the end of a run,
@@ -210,29 +251,29 @@ export async function watchLive(
   // push that no longer fits the floor is booked again rather than spent.
   const flush = () => {
     timer = undefined;
-    const frame = JSON.stringify(latest);
-    if (frame === lastFrame) return;
-    const wait = quietFor(frame.length) - (Date.now() - lastPush);
+    const fp = liveFingerprint(latest);
+    if (fp.key === lastFrame) return;
+    const wait = quietFor(fp.bytes) - (Date.now() - lastPush);
     if (wait > 0) {
       timer = setTimeout(flush, wait);
       return;
     }
-    push(frame);
+    push(fp.key);
   };
 
-  push(JSON.stringify(latest));
+  push(liveFingerprint(latest).key);
   watch.start(async (call) => {
     if (call.kind !== "value") return;
     latest = readLive(call.value);
-    const frame = JSON.stringify(latest);
-    if (frame === lastFrame) return;
-    const wait = quietFor(frame.length) - (Date.now() - lastPush);
+    const fp = liveFingerprint(latest);
+    if (fp.key === lastFrame) return;
+    const wait = quietFor(fp.bytes) - (Date.now() - lastPush);
     if (wait <= 0) {
       if (timer !== undefined) {
         clearTimeout(timer);
         timer = undefined;
       }
-      push(frame);
+      push(fp.key);
       return;
     }
     if (timer !== undefined) return;

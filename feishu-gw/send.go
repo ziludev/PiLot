@@ -363,6 +363,110 @@ func (s *sender) botIdentity(ctx context.Context) (openID, name string, err erro
 	return openID, name, err
 }
 
+// cardCreate creates a CardKit 2.0 card entity and returns its card_id.
+func (s *sender) cardCreate(ctx context.Context, cardJSON string) (string, error) {
+	var cardID string
+	err := s.guard("cardkit create", func(client *lark.Client) error {
+		response, err := client.Post(ctx, "/open-apis/cardkit/v1/cards", map[string]any{
+			"type": "card_json",
+			"data": cardJSON,
+		}, larkcore.AccessTokenTypeTenant)
+		if err != nil {
+			return err
+		}
+		var body struct {
+			Code int    `json:"code"`
+			Msg  string `json:"msg"`
+			Data struct {
+				CardID string `json:"card_id"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(response.RawBody, &body); err != nil {
+			return err
+		}
+		if body.Code != 0 {
+			return &feishuError{code: body.Code, msg: body.Msg}
+		}
+		if body.Data.CardID == "" {
+			return fmt.Errorf("feishu returned no card_id")
+		}
+		cardID = body.Data.CardID
+		return nil
+	})
+	return cardID, err
+}
+
+func checkCardKitResp(response *larkcore.ApiResp) error {
+	var body struct {
+		Code int    `json:"code"`
+		Msg  string `json:"msg"`
+	}
+	if err := json.Unmarshal(response.RawBody, &body); err != nil {
+		return err
+	}
+	if body.Code != 0 {
+		return &feishuError{code: body.Code, msg: body.Msg}
+	}
+	return nil
+}
+
+// cardStreamContent streams incremental text to one markdown element of a CardKit 2.0 card.
+func (s *sender) cardStreamContent(ctx context.Context, cardID, elementID, content string, sequence int, uuid string) error {
+	return s.guard("cardkit stream", func(client *lark.Client) error {
+		payload := map[string]any{
+			"content":  content,
+			"sequence": sequence,
+		}
+		if uuid != "" {
+			payload["uuid"] = uuid
+		}
+		response, err := client.Put(ctx, fmt.Sprintf("/open-apis/cardkit/v1/cards/%s/elements/%s/content", cardID, elementID), payload, larkcore.AccessTokenTypeTenant)
+		if err != nil {
+			return err
+		}
+		return checkCardKitResp(response)
+	})
+}
+
+// cardUpdate replaces an entire CardKit 2.0 card entity (used to settle streaming cards).
+func (s *sender) cardUpdate(ctx context.Context, cardID, cardJSON string, sequence int, uuid string) error {
+	return s.guard("cardkit update", func(client *lark.Client) error {
+		payload := map[string]any{
+			"card": map[string]any{
+				"type": "card_json",
+				"data": cardJSON,
+			},
+			"sequence": sequence,
+		}
+		if uuid != "" {
+			payload["uuid"] = uuid
+		}
+		response, err := client.Put(ctx, fmt.Sprintf("/open-apis/cardkit/v1/cards/%s", cardID), payload, larkcore.AccessTokenTypeTenant)
+		if err != nil {
+			return err
+		}
+		return checkCardKitResp(response)
+	})
+}
+
+// cardSettings updates CardKit 2.0 card config settings (e.g., closing streaming_mode).
+func (s *sender) cardSettings(ctx context.Context, cardID, settingsJSON string, sequence int, uuid string) error {
+	return s.guard("cardkit settings", func(client *lark.Client) error {
+		payload := map[string]any{
+			"settings": settingsJSON,
+			"sequence": sequence,
+		}
+		if uuid != "" {
+			payload["uuid"] = uuid
+		}
+		response, err := client.Patch(ctx, fmt.Sprintf("/open-apis/cardkit/v1/cards/%s/settings", cardID), payload, larkcore.AccessTokenTypeTenant)
+		if err != nil {
+			return err
+		}
+		return checkCardKitResp(response)
+	})
+}
+
 func pointerValue(pointer *string) string {
 	if pointer == nil {
 		return ""

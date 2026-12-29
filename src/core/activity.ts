@@ -9,7 +9,7 @@
  * Read-only, one connection per call: the bridge never writes here, and a stale read only costs a
  * slightly old step count.
  */
-import { parseJsonSafe, withReadOnlyDb, type ReadOnlyDb as DatabaseSync } from "./store-read.ts";
+import { cachedReadOnlyQuery, parseJsonSafe, type ReadOnlyDb as DatabaseSync } from "./store-read.ts";
 
 export interface SubAgentActivity {
   conversationId: number;
@@ -161,12 +161,19 @@ function describe(db: DatabaseSync, children: Array<{ id: number }>): SubAgentAc
  * an ordinary chat task looks like.
  */
 export function subAgentActivity(dbPath: string, taskId: number): SubAgentActivity[] {
-  return withReadOnlyDb(dbPath, "activity", [], (db) => {
-    const children = db
-      .prepare(`select id from conversations where owner_task_id = ? order by id`)
-      .all(taskId) as Array<{ id: number }>;
-    return describe(db, children);
-  });
+  return cachedReadOnlyQuery(
+    dbPath,
+    "activity",
+    `sub:${taskId}`,
+    [],
+    (db) => {
+      const children = db
+        .prepare(`select id from conversations where owner_task_id = ? order by id`)
+        .all(taskId) as Array<{ id: number }>;
+      return describe(db, children);
+    },
+    (rows) => rows.map((row) => ({ ...row })),
+  );
 }
 
 /**
@@ -182,19 +189,26 @@ export function subAgentStagesSince(
   conversationId: number,
   since: number,
 ): SubAgentActivity[] {
-  return withReadOnlyDb(dbPath, "activity", [], (db) => {
-    const children = db
-      .prepare(
-        `select distinct c.id as id
-           from conversations c
-           join tasks t on t.id = c.owner_task_id
-          where t.conversation_id = ?
-            and coalesce(json_extract(t.record, '$.startedAt'), 0) >= ?
-          order by c.id`,
-      )
-      .all(conversationId, since) as Array<{ id: number }>;
-    return describe(db, children);
-  });
+  return cachedReadOnlyQuery(
+    dbPath,
+    "activity",
+    `stages:${conversationId}:${since}`,
+    [],
+    (db) => {
+      const children = db
+        .prepare(
+          `select distinct c.id as id
+             from conversations c
+             join tasks t on t.id = c.owner_task_id
+            where t.conversation_id = ?
+              and coalesce(json_extract(t.record, '$.startedAt'), 0) >= ?
+            order by c.id`,
+        )
+        .all(conversationId, since) as Array<{ id: number }>;
+      return describe(db, children);
+    },
+    (rows) => rows.map((row) => ({ ...row })),
+  );
 }
 
 /**
@@ -311,43 +325,51 @@ export function argumentLabel(args: unknown): string {
 const HINT_WINDOW = 200;
 
 export function callHints(dbPath: string, conversationId: number, callIds: string[]): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (callIds.length === 0) return out;
-  return withReadOnlyDb(dbPath, "activity", out, (db) => {
-    // The window is the point. A bare `like` over the conversation is a full scan of every row:
-    // the main chat here is 32k entries and 120 MB, measured at 90 ms per call id, so a twenty-call
-    // round paid almost two seconds to re-read text it had already written moments earlier. A call
-    // id is always from this turn, so only the tail of the transcript can hold it.
-    const find = db.prepare(
-      `select record from (
-         select id, record from entries
-          where conversation_id = ?
-          order by id desc
-          limit ${HINT_WINDOW}
-       ) where record like ?
-       order by id desc
-       limit 5`,
-    );
-    for (const callId of callIds) {
-      const rows = find.all(conversationId, `%"${callId}"%`) as { record: string }[];
-      for (const row of rows) {
-        const record = parseJsonSafe<{ model?: { role?: string; content?: Block[] }[] }>(
-          row.record,
-          "activity",
-          "invalid entry record JSON in callHints",
-        );
-        if (record === undefined) continue;
-        const block = (record.model ?? [])
-          .flatMap((message) => (Array.isArray(message.content) ? message.content : []))
-          .find((part) => part.type === "toolCall" && part.id === callId);
-        if (block === undefined) continue;
-        const hint = argumentLabel(block.arguments);
-        if (hint.length > 0) out[callId] = hint;
-        break;
+  if (callIds.length === 0) return {};
+  const cacheKey = `hints:${conversationId}:${[...callIds].sort().join(",")}`;
+  return cachedReadOnlyQuery(
+    dbPath,
+    "activity",
+    cacheKey,
+    {},
+    (db) => {
+      const out: Record<string, string> = {};
+      // The window is the point. A bare `like` over the conversation is a full scan of every row:
+      // the main chat here is 32k entries and 120 MB, measured at 90 ms per call id, so a twenty-call
+      // round paid almost two seconds to re-read text it had already written moments earlier. A call
+      // id is always from this turn, so only the tail of the transcript can hold it.
+      const find = db.prepare(
+        `select record from (
+           select id, record from entries
+            where conversation_id = ?
+            order by id desc
+            limit ${HINT_WINDOW}
+         ) where record like ?
+         order by id desc
+         limit 5`,
+      );
+      for (const callId of callIds) {
+        const rows = find.all(conversationId, `%"${callId}"%`) as { record: string }[];
+        for (const row of rows) {
+          const record = parseJsonSafe<{ model?: { role?: string; content?: Block[] }[] }>(
+            row.record,
+            "activity",
+            "invalid entry record JSON in callHints",
+          );
+          if (record === undefined) continue;
+          const block = (record.model ?? [])
+            .flatMap((message) => (Array.isArray(message.content) ? message.content : []))
+            .find((part) => part.type === "toolCall" && part.id === callId);
+          if (block === undefined) continue;
+          const hint = argumentLabel(block.arguments);
+          if (hint.length > 0) out[callId] = hint;
+          break;
+        }
       }
-    }
-    return out;
-  });
+      return out;
+    },
+    (value) => ({ ...value }),
+  );
 }
 
 interface Block {
@@ -559,24 +581,31 @@ function stageSteps(
  * the work is.
  */
 export function taskLog(dbPath: string, taskId: number, conversationId: number | null): TaskLogStage[] {
-  return withReadOnlyDb(dbPath, "activity", [], (db) => {
-    const stages: TaskLogStage[] = [];
-    const started = startStage(db, taskId);
-    if (started !== null) stages.push(started);
-    const children = db
-      .prepare(`select id from conversations where owner_task_id = ? order by id`)
-      .all(taskId) as Array<{ id: number }>;
-    for (const child of children) {
-      const { steps, more } = stageSteps(db, child.id, "any");
-      if (steps.length === 0) continue;
-      stages.push({ conversationId: child.id, parent: false, role: systemRole(db, child.id), steps, more });
-    }
-    if (stages.length === 0 && conversationId !== null) {
-      const { steps, more } = stageSteps(db, conversationId, taskId);
-      if (steps.length > 0) {
-        stages.push({ conversationId, parent: true, role: null, steps, more });
+  return cachedReadOnlyQuery(
+    dbPath,
+    "activity",
+    `log:${taskId}:${conversationId ?? "null"}`,
+    [],
+    (db) => {
+      const stages: TaskLogStage[] = [];
+      const started = startStage(db, taskId);
+      if (started !== null) stages.push(started);
+      const children = db
+        .prepare(`select id from conversations where owner_task_id = ? order by id`)
+        .all(taskId) as Array<{ id: number }>;
+      for (const child of children) {
+        const { steps, more } = stageSteps(db, child.id, "any");
+        if (steps.length === 0) continue;
+        stages.push({ conversationId: child.id, parent: false, role: systemRole(db, child.id), steps, more });
       }
-    }
-    return stages;
-  });
+      if (stages.length === 0 && conversationId !== null) {
+        const { steps, more } = stageSteps(db, conversationId, taskId);
+        if (steps.length > 0) {
+          stages.push({ conversationId, parent: true, role: null, steps, more });
+        }
+      }
+      return stages;
+    },
+    (stages) => stages.map((stage) => ({ ...stage, steps: stage.steps.map((step) => ({ ...step })) })),
+  );
 }

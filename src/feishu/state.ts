@@ -92,6 +92,15 @@ export type LiveCardEntry = {
  * pending chat cards, guaranteed lock release on `runOnce`, and once-per-chat unknown-thread logs)
  * in one testable module instead of scattering raw Maps and Sets through `Feishu*Deps`.
  */
+/** CardKit 2.0 streaming entity metadata associated with a sent Feishu message id. */
+export type StreamingCardEntry = {
+  cardId: string;
+  sequence: number;
+};
+
+const MAX_STREAMING_CARDS = 200;
+const CARDKIT_BACKOFF_MS = 60 * 60 * 1000;
+
 export function createFeishuBridgeState(options: { pendingChatCardLimit?: number } = {}) {
   const pendingChatCardLimit = options.pendingChatCardLimit ?? 64;
   const activeLiveCards = new Map<number, LiveCardEntry>();
@@ -99,6 +108,8 @@ export function createFeishuBridgeState(options: { pendingChatCardLimit?: number
   const unknownThreadLogged = new Set<string>();
   const continuing = new Set<string>();
   const pendingChatCards = new Map<string, string>();
+  const streamingCards = new Map<string, StreamingCardEntry>();
+  let cardkitBackoffUntil = 0;
 
   return {
     setActiveLiveCard(conversationId: number, entry: LiveCardEntry): void {
@@ -144,6 +155,34 @@ export function createFeishuBridgeState(options: { pendingChatCardLimit?: number
     },
     getPendingChatCard(messageId: string): string | undefined {
       return pendingChatCards.get(messageId);
+    },
+    setStreamingCard(messageId: string, cardId: string, sequence = 1): void {
+      if (messageId.length === 0 || cardId.length === 0) return;
+      streamingCards.delete(messageId);
+      streamingCards.set(messageId, { cardId, sequence });
+      while (streamingCards.size > MAX_STREAMING_CARDS) {
+        const oldest = streamingCards.keys().next().value;
+        if (oldest === undefined) break;
+        streamingCards.delete(oldest);
+      }
+    },
+    getStreamingCard(messageId: string): StreamingCardEntry | undefined {
+      return streamingCards.get(messageId);
+    },
+    nextStreamingSequence(messageId: string): { cardId: string; sequence: number } | undefined {
+      const entry = streamingCards.get(messageId);
+      if (entry === undefined) return undefined;
+      entry.sequence += 1;
+      return { cardId: entry.cardId, sequence: entry.sequence };
+    },
+    clearStreamingCard(messageId: string): void {
+      streamingCards.delete(messageId);
+    },
+    cardkitAvailable(now = Date.now()): boolean {
+      return now >= cardkitBackoffUntil;
+    },
+    markCardkitUnavailable(now = Date.now(), durationMs = CARDKIT_BACKOFF_MS): void {
+      cardkitBackoffUntil = now + durationMs;
     },
   };
 }

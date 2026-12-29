@@ -352,7 +352,8 @@ export async function runCommands({
           {
             thread: await threadFor(message),
             mention: mentionFor(event, message),
-            buttons: view.buttons,
+            header: view.header,
+            extras: { select: view.select },
           },
         );
         return true;

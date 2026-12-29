@@ -1,5 +1,5 @@
 {
-  "quietCatch": 45,
+  "quietCatch": 39,
   "quietCatchFallback": 0,
-  "quietTryCatch": 67
+  "quietTryCatch": 49
 }

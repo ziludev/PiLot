@@ -37,7 +37,9 @@ async function mergedInto(cwd: string, branch: string, into: string): Promise<bo
   try {
     await run("git", ["merge-base", "--is-ancestor", branch, into], { cwd });
     return true;
-  } catch {
+  } catch (error: unknown) {
+    // Non-ancestor is the expected negative case for merge-base --is-ancestor.
+    void error;
     return false;
   }
 }
@@ -48,7 +50,8 @@ async function distance(cwd: string, base: string, branch: string): Promise<{ ah
     const out = await git(cwd, ["rev-list", "--left-right", "--count", `${base}...${branch}`]);
     const [behind, ahead] = out.trim().split(/\s+/).map((n) => Number(n));
     return { ahead: ahead ?? 0, behind: behind ?? 0 };
-  } catch {
+  } catch (error: unknown) {
+    logError("stages", "could not compute branch distance", error);
     return { ahead: 0, behind: 0 };
   }
 }
@@ -101,7 +104,8 @@ async function reviewRounds(projectPath: string, iid: number): Promise<{ rounds:
   let rows: RawDiscussion[];
   try {
     rows = JSON.parse(result.stdout) as RawDiscussion[];
-  } catch {
+  } catch (error: unknown) {
+    logError("stages", "invalid discussions JSON from glab", error);
     return { rounds: 0, reviewers: [] };
   }
   return countRounds(rows);
@@ -115,7 +119,8 @@ async function openRequest(projectPath: string, branch: string, target: string):
   let rows: Array<{ iid?: number; target_branch?: string; source_branch?: string }>;
   try {
     rows = JSON.parse(result.stdout) as Array<{ iid?: number; target_branch?: string; source_branch?: string }>;
-  } catch {
+  } catch (error: unknown) {
+    logError("stages", "invalid merge_requests JSON from glab", error);
     return undefined;
   }
   // One source branch can feed several targets: this team asks base for test and
@@ -147,7 +152,8 @@ async function mergedIntoRequest(projectPath: string, branch: string, target: st
   try {
     const rows = JSON.parse(result.stdout) as Array<{ target_branch?: string }>;
     return rows.some((row) => row.target_branch === target);
-  } catch {
+  } catch (error: unknown) {
+    logError("stages", "invalid merged MRs JSON from glab", error);
     return false;
   }
 }

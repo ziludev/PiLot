@@ -11,7 +11,11 @@ export async function contractHashes(cwd: string, paths: readonly string[]): Pro
     const file = isAbsolute(path) ? path : join(cwd, path);
     try {
       out[path] = createHash("sha256").update(await readFile(file)).digest("hex").slice(0, 16);
-    } catch {
+    } catch (error: unknown) {
+      // Missing contract file is reported as null rather than thrown.
+      if ((error as { code?: string } | null)?.code !== "ENOENT") {
+        console.error("[contract-hash] could not read file", path, error);
+      }
       out[path] = null;
     }
   }

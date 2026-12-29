@@ -48,6 +48,12 @@ export type FeishuIm = {
     }): Promise<ImResponse>;
     delete(input: { path: { message_id: string; reaction_id: string } }): Promise<ImResponse>;
   };
+  cardkit?: {
+    create(cardJson: string): Promise<string>;
+    streamContent(cardId: string, elementId: string, content: string, sequence: number, uuid?: string): Promise<void>;
+    update(cardId: string, cardJson: string, sequence: number, uuid?: string): Promise<void>;
+    settings(cardId: string, settingsJson: string, sequence: number, uuid?: string): Promise<void>;
+  };
   botOpenId(): Promise<string | undefined>;
 };
 
@@ -179,8 +185,9 @@ export function gatewayClient(endpoint: { url: string; token: string } = gateway
         let parsed: { error?: Envelope } = {};
         try {
           parsed = JSON.parse(text) as { error?: Envelope };
-        } catch {
+        } catch (error: unknown) {
           // non-JSON error body: fall through with an empty envelope
+          void error;
         }
         // A 401 means the two sides disagree about FEISHU_GW_TOKEN, which no retry fixes.
         throw new GatewayError(response.status, parsed.error ?? {});
@@ -284,6 +291,37 @@ export function gatewayClient(endpoint: { url: string; token: string } = gateway
           `/v1/message/${encodeURIComponent(input.path.message_id)}/reaction/${encodeURIComponent(input.path.reaction_id)}`,
         );
         return { code: 0, msg: "success" };
+      },
+    },
+    cardkit: {
+      async create(cardJson) {
+        const response = await call("POST", "/v1/cardkit/cards", { cardJson });
+        const body = (await response.json()) as { cardId?: string };
+        if (typeof body.cardId !== "string" || body.cardId.length === 0) {
+          throw new Error("gateway returned no cardId");
+        }
+        return body.cardId;
+      },
+      async streamContent(cardId, elementId, content, sequence, uuid) {
+        await call("PUT", `/v1/cardkit/cards/${encodeURIComponent(cardId)}/elements/${encodeURIComponent(elementId)}/content`, {
+          content,
+          sequence,
+          ...(uuid === undefined ? {} : { uuid }),
+        });
+      },
+      async update(cardId, cardJson, sequence, uuid) {
+        await call("PUT", `/v1/cardkit/cards/${encodeURIComponent(cardId)}`, {
+          cardJson,
+          sequence,
+          ...(uuid === undefined ? {} : { uuid }),
+        });
+      },
+      async settings(cardId, settingsJson, sequence, uuid) {
+        await call("PATCH", `/v1/cardkit/cards/${encodeURIComponent(cardId)}/settings`, {
+          settingsJson,
+          sequence,
+          ...(uuid === undefined ? {} : { uuid }),
+        });
       },
     },
     async botOpenId() {

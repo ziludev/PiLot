@@ -1,5 +1,6 @@
 import { defineDoc, type Harness, type Tx } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
+import { logError } from "../log.ts";
 
 /**
  * One state decides who may use a Feishu chat and at what level.
@@ -64,7 +65,10 @@ export async function record(writer: DocWriter, context: Context, event: Omit<Au
 }
 
 export async function recent(harness: Harness, context: Context, limit = 30): Promise<AuditEvent[]> {
-  const doc = await harness.snapshot(AuditDoc, context).catch(() => undefined);
+  const doc = await harness.snapshot(AuditDoc, context).catch((error: unknown) => {
+    logError("audit", "could not snapshot audit log", error);
+    return undefined;
+  });
   const events = doc?.events ?? [];
   return events.slice(Math.max(0, events.length - limit));
 }

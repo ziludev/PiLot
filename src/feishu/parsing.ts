@@ -1,4 +1,4 @@
-import { type CardButton, type CardExtras } from "./card-types.ts";
+import { type CardButton, type CardExtras, type CardHeader, type CardSelect } from "./card-types.ts";
 import { GROUP_MEMO_INPUT } from "./card-builder.ts";
 import { config } from "../config.ts";
 import { log, logError } from "../log.ts";
@@ -31,6 +31,8 @@ export type CardAction = {
      * reliably: `value` there is the form's fields, not the button's own value.
      */
     name?: string;
+    /** Selected option value from a Card 2.0 `select_static` dropdown. */
+    option?: string;
     /** What was typed into a form on the card; only form submits carry it. */
     form_value?: Record<string, unknown>;
   };
@@ -109,7 +111,8 @@ export function parseContent(message: NonNullable<IncomingMessage["message"]>): 
   let body: unknown;
   try {
     body = JSON.parse(message.content ?? "{}");
-  } catch {
+  } catch (error: unknown) {
+    logError("feishu", "could not parse inbound message JSON", error);
     return { text: "", imageKeys: [] };
   }
 
@@ -230,7 +233,19 @@ export function pickModelChoices<T extends ModelCatalogEntry>(
   return picks.slice(0, 5);
 }
 
-/** Builds the `/model` picker card so the initial reply and post-click patch render identically. */
+/** Encodes `provider` and `modelId` into one Card 2.0 `select_static` option value. */
+export function encodeModelOption(provider: string, modelId: string): string {
+  return `${provider}::${modelId}`;
+}
+
+/** Decodes a Card 2.0 `select_static` model option value back into provider + modelId. */
+export function decodeModelOption(raw: string): { provider: string; modelId: string } | undefined {
+  const sep = raw.indexOf("::");
+  if (sep <= 0 || sep + 2 >= raw.length) return undefined;
+  return { provider: raw.slice(0, sep), modelId: raw.slice(sep + 2) };
+}
+
+/** Builds the `/model` picker card with both Card 2.0 `select_static` dropdown and legacy button list. */
 export function buildModelCard(input: {
   catalog: readonly ModelCatalogEntry[];
   conversationId: number;
@@ -238,7 +253,7 @@ export function buildModelCard(input: {
   modelId: string;
   thinking: string;
   defaultModelId?: string;
-}): { markdown: string; meta: string; buttons: CardButton[] } {
+}): { markdown: string; meta: string; buttons: CardButton[]; select: CardSelect; header: CardHeader } {
   const { catalog, conversationId, provider, modelId, thinking, defaultModelId } = input;
   // Five buttons fit a card; the rest is `/model <id>`.
   const picks = pickModelChoices(catalog, provider, modelId, defaultModelId);
@@ -246,11 +261,41 @@ export function buildModelCard(input: {
     `当前：\`${provider}/${modelId}\` · thinking **${thinking}**`,
     defaultModelId === undefined || defaultModelId.length === 0 ? "" : `默认：\`${defaultModelId}\`（新会话用它）`,
     "",
-    "点一个换本会话，或 `/model <id>`、`/model thinking high`、`/model default <id>`",
+    "从下拉框选择即可切换本会话，或发 `/model <id>`、`/model thinking high`、`/model default <id>`",
   ].filter((line) => line.length > 0);
+  const seen = new Set<string>();
+  const dropdownModels: Array<{ provider: string; id: string }> = [];
+  const pushOption = (entry: { provider: string; id: string }) => {
+    const key = encodeModelOption(entry.provider, entry.id);
+    if (seen.has(key) || dropdownModels.length >= 25) return;
+    seen.add(key);
+    dropdownModels.push(entry);
+  };
+  const currentInCatalog = catalog.find((entry) => entry.provider === provider && entry.id === modelId);
+  pushOption(currentInCatalog ?? { provider, id: modelId });
+  for (const entry of picks) pushOption(entry);
+  for (const entry of catalog) pushOption(entry);
+  const shortModel = modelId.includes("/") ? modelId.slice(modelId.lastIndexOf("/") + 1) : modelId;
   return {
     markdown: lines.join("\n"),
     meta: "🤖 模型",
+    header: {
+      template: "blue",
+      title: "切换模型",
+      subtitle: `${provider}/${modelId}`,
+      icon: { token: "setting_outlined", color: "blue" },
+      tags: [{ text: shortModel.slice(0, 18), color: "blue" }],
+    },
+    select: {
+      name: "model_select",
+      placeholder: "选择要切换的模型（下一轮生效）",
+      initialOption: encodeModelOption(provider, modelId),
+      options: dropdownModels.map((entry) => ({
+        label: entry.provider === provider ? entry.id : `${entry.provider}/${entry.id}`,
+        value: encodeModelOption(entry.provider, entry.id),
+      })),
+      value: { kind: "set-model", conversationId },
+    },
     buttons: picks.map((entry) => ({
       // The gateway routes by prefix (auto/, sitin-deepseek/, sitin-glm/) and the same model
       // name exists under several of them, so the whole id goes on the button.
@@ -307,7 +352,8 @@ export function titleOf(content: string): string {
   try {
     const body = JSON.parse(content) as { title?: unknown };
     return typeof body.title === "string" ? body.title.trim().slice(0, 120) : "";
-  } catch {
+  } catch (error: unknown) {
+    logError("feishu", "could not parse forward title JSON", error);
     return "";
   }
 }
@@ -337,7 +383,8 @@ export function cardText(content: string): string {
   };
   try {
     walk(JSON.parse(content), 0);
-  } catch {
+  } catch (error: unknown) {
+    logError("feishu", "could not parse card JSON text", error);
     return "";
   }
   return parts.join(" ");

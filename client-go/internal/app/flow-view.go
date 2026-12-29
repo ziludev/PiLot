@@ -105,7 +105,7 @@ func (a *App) flowActiveNode(f *protocol.TaskFlow) *protocol.FlowNode {
 	if blocked != nil {
 		return blocked
 	}
-	return a.selectedFlowNode(f)
+	return a.panels.flow.selectedNode(f)
 }
 
 // flowFileTotals counts distinct paths read and written across the graph.
@@ -453,7 +453,7 @@ func (a *App) flowNodeCard(t theme.Tokens, node protocol.FlowNode) {
 func (a *App) flowFooter(t theme.Tokens, f *protocol.TaskFlow) {
 	ui.Row().Style(style.Width(style.Fill), style.Height(220), style.Padding(12, gutter), style.Gap(16), style.Background(t.Inset), style.BorderWidth(1), style.BorderColor(t.LineSoft)).Children(func() {
 		ui.Column().Style(style.Grow(2), style.Height(style.Fill), style.Gap(8)).Children(func() {
-			node := a.selectedFlowNode(f)
+			node := a.panels.flow.selectedNode(f)
 			if node == nil {
 				return
 			}

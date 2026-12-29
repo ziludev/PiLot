@@ -23,7 +23,7 @@ import { doneVerdict, takeDone } from "../extensions/done.ts";
 import { turnEnded, turnStarted } from "../extensions/turn-lifecycle.ts";
 import { proactiveOf, type ProactiveMode } from "../core/access.ts";
 import { sniff } from "./metadata.ts";
-import { card, inQuietHours, shouldPingDone, noticeHeader } from "./card-builder.ts";
+import { card, inQuietHours, shouldPingDone, noticeHeader, LIVE_BODY_ELEMENT_ID, streamingCard } from "./card-builder.ts";
 import { type CardButton, type CardHeaderTag, type CardHeader, type CardExtras } from "./card-types.ts";
 import { shortModelLabel, stripInlineCode, splitAnswerForCards } from "./card-markdown.ts";
 import { WORKING_HEADER, verdictHeader, REACTION_WORKING, REACTION_DONE, stopReason } from "./card-status.ts";
@@ -126,10 +126,59 @@ export function createFeishuDelivery({ bridgeState, im, runtime, threadForChat }
     if (typeof sentId === "string") void rememberCardText(runtime.harness, context, sentId, markdown);
   }
 
+  function shouldDisableCardkit(error: unknown): boolean {
+    const code = (error as { code?: unknown } | undefined)?.code;
+    const status = (error as { status?: unknown } | undefined)?.status;
+    if (status === 404 || code === 99991672 || code === 200621 || code === 300309) return true;
+    const msg = error instanceof Error ? error.message : String(error ?? "");
+    return /\b(99991672|200621|300309|no permission|not found)\b/i.test(msg);
+  }
+
+  /**
+   * Streams updated markdown into a CardKit 2.0 card's `live_body` element.
+   * Returns `true` when streamed via CardKit, `false` when caller should fall back to `patchCard`.
+   */
+  async function streamLiveBody(messageId: string, markdown: string): Promise<boolean> {
+    if (im.cardkit === undefined || !bridgeState.cardkitAvailable()) return false;
+    const next = bridgeState.nextStreamingSequence(messageId);
+    if (next === undefined) return false;
+    try {
+      await serializePatch(messageId, () =>
+        im.cardkit!.streamContent(next.cardId, LIVE_BODY_ELEMENT_ID, markdown, next.sequence),
+      );
+      return true;
+    } catch (error: unknown) {
+      if (shouldDisableCardkit(error)) {
+        bridgeState.markCardkitUnavailable();
+        bridgeState.clearStreamingCard(messageId);
+        log("feishu", "cardkit unavailable, falling back to im/v1 patch", { error: error instanceof Error ? error.message : String(error) });
+      } else {
+        logError("feishu", "cardkit stream failed, falling back to patch", error);
+      }
+      return false;
+    }
+  }
+
   /** Patch a card to content the caller built itself (a settled approval card keeps its request
    *  body; rebuilding it from markdown would lose the tool block and the frozen buttons). */
-  async function patchCardContent(messageId: string, content: string, text: string): Promise<void> {
+  async function patchCardContent(messageId: string, content: string, text: string, settleStreaming = true): Promise<void> {
     if (text.length > 0) void rememberCardText(runtime.harness, context, messageId, text);
+    const streamEntry = im.cardkit !== undefined && bridgeState.cardkitAvailable()
+      ? bridgeState.nextStreamingSequence(messageId)
+      : undefined;
+    if (streamEntry !== undefined) {
+      try {
+        await serializePatch(messageId, () =>
+          im.cardkit!.update(streamEntry.cardId, content, streamEntry.sequence),
+        );
+        if (settleStreaming) bridgeState.clearStreamingCard(messageId);
+        return;
+      } catch (error: unknown) {
+        if (shouldDisableCardkit(error)) bridgeState.markCardkitUnavailable();
+        bridgeState.clearStreamingCard(messageId);
+        logError("feishu", "cardkit update failed, falling back to im/v1 patch", error);
+      }
+    }
     const response = await serializePatch<{ code?: number; msg?: string }>(messageId, () =>
       im.message.patch({ path: { message_id: messageId }, data: { content } }),
     );
@@ -152,7 +201,7 @@ header?: CardHeader,
     const content = JSON.stringify(card(markdown, meta, buttons, header, details, extras));
     // Streaming frames pass `keepText: false`: they are shown for seconds and a doc write per
     // frame is not worth it — the final patch is the one a quote would hit.
-    await patchCardContent(messageId, content, keepText ? markdown : "");
+    await patchCardContent(messageId, content, keepText ? markdown : "", keepText);
   }
 
   const { downloadResource, downloadImage, noticeIsRich, sendNotice, noticeMode, sendNoticeNow, turnContextLabel, turnModelInfo, withUuid } = createNoticeSupport({ im, runtime, sendText });
@@ -321,9 +370,48 @@ header?: CardHeader,
     messageId: string,
     markdown: string,
     meta?: string,
-    options: { thread?: boolean; mention?: string; buttons?: CardButton[]; header?: CardHeader; extras?: CardExtras } = {},
+    options: {
+      thread?: boolean;
+      mention?: string;
+      buttons?: CardButton[];
+      header?: CardHeader;
+      extras?: CardExtras;
+      streaming?: boolean;
+    } = {},
   ): Promise<string | undefined> {
     const body = options.mention === undefined ? markdown : `<at id=${options.mention}></at> ${markdown}`;
+    if (options.streaming === true && im.cardkit !== undefined && bridgeState.cardkitAvailable()) {
+      try {
+        const cardJson = JSON.stringify(
+          streamingCard(body, {
+            header: options.header,
+            prompt: options.extras?.prompt,
+            buttons: options.buttons,
+          }),
+        );
+        const cardKitId = await im.cardkit.create(cardJson);
+        const response = await retryTransient<{ data?: { message_id?: string } }>(() =>
+          im.message.reply({
+            path: { message_id: messageId },
+            data: {
+              msg_type: "interactive",
+              content: JSON.stringify({ type: "card", data: { card_id: cardKitId } }),
+              ...(options.thread === true ? { reply_in_thread: true } : {}),
+            },
+          }),
+        );
+        const sentId = response?.data?.message_id;
+        if (typeof sentId === "string" && sentId.length > 0) {
+          bridgeState.setStreamingCard(sentId, cardKitId, 1);
+          return sentId;
+        }
+      } catch (error: unknown) {
+        if (shouldDisableCardkit(error)) bridgeState.markCardkitUnavailable();
+        log("feishu", "cardkit reply failed, falling back to interactive card json", {
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
     const response = await retryTransient<{ data?: { message_id?: string } }>(() =>
       im.message.reply({
         path: { message_id: messageId },
@@ -647,9 +735,9 @@ header?: CardHeader,
     startedAt: number,
     subtitle?: string,
   ) {
-    return createLiveCard(runtime, bridgeState, patchCard, conversation, cardId, prompt, startedAt, subtitle);
+    return createLiveCard(runtime, bridgeState, patchCard, conversation, cardId, prompt, startedAt, subtitle, streamLiveBody);
   }
 
-  return { sendText, sendTextDirect, sendMarkdown, replyOrSend, patchCardContent, patchCard, pingDone, deliverAnswer, replyCard, replyText, markWorking, settleMark, downloadResource, downloadImage, noticeIsRich, sendNotice, noticeMode, sendNoticeNow, turnContextLabel, turnModelInfo, runRoutineTurn, withUuid, sendHeld, liveCard };
+  return { sendText, sendTextDirect, sendMarkdown, replyOrSend, patchCardContent, patchCard, streamLiveBody, pingDone, deliverAnswer, replyCard, replyText, markWorking, settleMark, downloadResource, downloadImage, noticeIsRich, sendNotice, noticeMode, sendNoticeNow, turnContextLabel, turnModelInfo, runRoutineTurn, withUuid, sendHeld, liveCard };
 }
 

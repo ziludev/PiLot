@@ -40,14 +40,62 @@ import { pendingPages } from "../extensions/pages.ts";
 import { buildTaskFlow } from "../core/task-flow.ts";
 
 
+export async function buildOutboxPayload(
+  runtime: ServerRouteContext["runtime"],
+  context: ServerRouteContext["context"],
+) {
+  const [waiting, dead] = await Promise.all([
+    pendingOutbox(runtime.harness, context).catch((error: unknown) => {
+      logError("http", "could not read pending outbox", error);
+      return [];
+    }),
+    deadLetters(runtime.harness, context).catch((error: unknown) => {
+      logError("http", "could not read dead outbox letters", error);
+      return [];
+    }),
+  ]);
+  return { pending: waiting, dead };
+}
+
+export async function buildTasksPayload(
+  runtime: ServerRouteContext["runtime"],
+  context: ServerRouteContext["context"],
+  sharedInspection?: Awaited<ReturnType<ServerRouteContext["runtime"]["harness"]["inspect"]>>,
+) {
+  const [inspection, spendDoc] = await Promise.all([
+    sharedInspection ?? runtime.harness.inspect(context),
+    runtime.harness.snapshot(TaskSpend, context).catch((error: unknown) => {
+      logError("http", "could not read task spend snapshot", error);
+      return undefined;
+    }),
+  ]);
+  const spend = spendDoc?.tasks ?? {};
+  return {
+    tasks: inspection.tasks.map((task) =>
+      buildTask({
+        id: task.record.id,
+        kind: task.record.kind,
+        conversationId: task.record.conversationId,
+        owner: task.record.owner,
+        background: task.record.background === true,
+        state: typeof stateOf(task.state)["kind"] === "string" ? String(stateOf(task.state)["kind"]) : "?",
+        // Sleeping tasks know when they wake; reminders carry their own text.
+        until: typeof stateOf(task.state)["until"] === "number" ? Number(stateOf(task.state)["until"]) : undefined,
+        title: taskTitle(task.record.kind, task.record.input),
+        // When the harness took the work, so the window can time the turn it
+        // is watching instead of guessing from the last commit.
+        startedAt: isRecord(task.record) && typeof task.record["startedAt"] === "number" ? task.record["startedAt"] : undefined,
+        // What the task's last run cost, for the rows nobody watches go by.
+        spend: spend[String(task.record.id)],
+      }),
+    ),
+  };
+}
+
 export async function handleTasksRoutes(c: ServerRouteContext): Promise<boolean> {
   const { runtime, context, req, res, url, path, dirFor } = c;
 if (req.method === "GET" && path === "/api/outbox") {
-  const [waiting, dead] = await Promise.all([
-    pendingOutbox(runtime.harness, context).catch((error: unknown) => { logError("http", "could not read pending outbox", error); return []; }),
-    deadLetters(runtime.harness, context).catch((error: unknown) => { logError("http", "could not read dead outbox letters", error); return []; }),
-  ]);
-  return reply(res, 200, { pending: waiting, dead });
+  return reply(res, 200, await buildOutboxPayload(runtime, context));
 }
 if (req.method === "POST" && (path === "/api/outbox/retry" || path === "/api/outbox/drop")) {
   const body = await readJson(req);
@@ -83,28 +131,7 @@ if (req.method === "POST" && path === "/api/approvals") {
   return reply(res, handled ? 200 : 404, { ok: handled });
 }
 if (req.method === "GET" && path === "/api/tasks") {
-  const inspection = await runtime.harness.inspect(context);
-  const spend = (await runtime.harness.snapshot(TaskSpend, context).catch((error: unknown) => { logError("http", "could not read task spend snapshot", error); return undefined; }))?.tasks ?? {};
-  return reply(res, 200, {
-    tasks: inspection.tasks.map((task) =>
-      buildTask({
-        id: task.record.id,
-        kind: task.record.kind,
-        conversationId: task.record.conversationId,
-        owner: task.record.owner,
-        background: task.record.background === true,
-        state: typeof stateOf(task.state)["kind"] === "string" ? String(stateOf(task.state)["kind"]) : "?",
-        // Sleeping tasks know when they wake; reminders carry their own text.
-        until: typeof stateOf(task.state)["until"] === "number" ? Number(stateOf(task.state)["until"]) : undefined,
-        title: taskTitle(task.record.kind, task.record.input),
-        // When the harness took the work, so the window can time the turn it
-        // is watching instead of guessing from the last commit.
-        startedAt: isRecord(task.record) && typeof task.record["startedAt"] === "number" ? task.record["startedAt"] : undefined,
-        // What the task's last run cost, for the rows nobody watches go by.
-        spend: spend[String(task.record.id)],
-      }),
-    ),
-  });
+  return reply(res, 200, await buildTasksPayload(runtime, context));
 }
 if (req.method === "GET" && path === "/api/task/flow") {
   const rawId = url.searchParams.get("id");

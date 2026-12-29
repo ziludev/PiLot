@@ -21,8 +21,9 @@ export function turnStarted(conversationId: number): void {
   for (const hookFn of startHooks) {
     try {
       hookFn(conversationId);
-    } catch {
+    } catch (error: unknown) {
       // A cleanup hook must not prevent a turn from starting.
+      console.error("[turn-lifecycle] start hook failed", error);
     }
   }
 }
@@ -31,8 +32,9 @@ export function turnEnded(conversationId: number): void {
   for (const hookFn of finallyHooks) {
     try {
       hookFn(conversationId);
-    } catch {
+    } catch (error: unknown) {
       // A cleanup hook must not prevent a turn from settling.
+      console.error("[turn-lifecycle] finally hook failed", error);
     }
   }
 }

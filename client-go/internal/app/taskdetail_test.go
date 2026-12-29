@@ -512,7 +512,7 @@ func TestRescheduleIsOnlyForASleepingRoutine(t *testing.T) {
 	for _, c := range cases {
 		a.panels.detail = taskDetailPanel{id: 1, task: &api.TaskDetail{Kind: c.kind, Status: c.status}}
 		a.openModal(modalTaskDetail)
-		if got := a.canReschedule(); got != c.want {
+		if got := a.panels.detail.canReschedule(); got != c.want {
 			t.Errorf("%s/%s: canReschedule = %v", c.kind, c.status, got)
 		}
 	}

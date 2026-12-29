@@ -9,11 +9,18 @@
  * `undefined` means the store could not be read. That is not the same as "no conversations": every
  * row being unknown is the one answer that must not turn into deleting everything.
  */
-import { withReadOnlyDb } from "./store-read.ts";
+import { cachedReadOnlyQuery } from "./store-read.ts";
 
 export function liveConversationIds(dbPath: string): Set<number> | undefined {
-  return withReadOnlyDb<Set<number> | undefined>(dbPath, "conversations", undefined, (db) => {
-    const rows = db.prepare("select id from conversations").all() as Array<{ id: number }>;
-    return new Set(rows.map((row) => Number(row.id)));
-  });
+  return cachedReadOnlyQuery<Set<number> | undefined>(
+    dbPath,
+    "conversations",
+    "liveIds",
+    undefined,
+    (db) => {
+      const rows = db.prepare("select id from conversations").all() as Array<{ id: number }>;
+      return new Set(rows.map((row) => Number(row.id)));
+    },
+    (value) => (value === undefined ? undefined : new Set(value)),
+  );
 }

@@ -184,12 +184,11 @@ func (a *App) applyTaskStop(id, seq int, closing bool, err error) {
 // content the dialog is trying to shrink.
 const taskDialogMaxHeight = 700
 
-// canReschedule is whether this task has a clock to move: only a routine keeps
-// one, and only while it is asleep. A round in flight is already deciding what
-// it says, so its schedule waits for the next sleep.
-func (a *App) canReschedule() bool {
-	task := a.panels.detail.task
-	if task == nil || task.Kind != "app.routine" || a.panels.detail.saving {
+// canReschedule reports whether this task has a clock to move: only a routine
+// keeps one, and only while it is asleep.
+func (d *taskDetailPanel) canReschedule() bool {
+	task := d.task
+	if task == nil || task.Kind != "app.routine" || d.saving {
 		return false
 	}
 	switch task.Status {
@@ -303,16 +302,16 @@ func (a *App) scheduleLine() string {
 }
 
 // startReschedule opens the picker on the schedule that is running now.
-func (a *App) startReschedule() {
-	task := a.panels.detail.task
+func (d *taskDetailPanel) startReschedule(now time.Time) bool {
+	task := d.task
 	if task == nil {
-		return
+		return false
 	}
-	fields := readSchedule(task.Input, a.workspace.now)
-	a.panels.detail.editing = true
-	a.panels.detail.freq, a.panels.detail.at, a.panels.detail.every = fields.freq, fields.at, fields.every
-	a.panels.detail.saveErr = ""
-	a.invalidate()
+	fields := readSchedule(task.Input, now)
+	d.editing = true
+	d.freq, d.at, d.every = fields.freq, fields.at, fields.every
+	d.saveErr = ""
+	return true
 }
 
 // submitReschedule hands the picked line to the bridge, which replaces the

@@ -10,7 +10,7 @@
  * Read-only, one connection per call: the bridge never writes here, and a stale read only costs a
  * row that keeps its old mark.
  */
-import { parseJsonSafe, withReadOnlyDb } from "./store-read.ts";
+import { cachedReadOnlyQuery, parseJsonSafe } from "./store-read.ts";
 
 /** The stop reasons worth showing on a row: the turn ended without an answer. */
 export type LastStop = "error" | "aborted";
@@ -38,37 +38,45 @@ function stopOf(model: unknown): string | null {
  * finished answer, a turn still calling tools, no reply at all — is absent from the map.
  */
 export function lastStops(dbPath: string, conversationIds: readonly number[]): Map<number, LastStop> {
-  const stops = new Map<number, LastStop>();
-  if (conversationIds.length === 0) return stops;
-  return withReadOnlyDb(dbPath, "turn-status", stops, (db) => {
-    const placeholders = conversationIds.map(() => "?").join(",");
-    const rows = db
-      .prepare(
-        `select e.conversation_id as conversationId,
-                json_extract(e.record, '$.kind') as kind,
-                json_extract(e.record, '$.model') as model
-           from entries e
-          where e.conversation_id in (${placeholders})
-            and e.id in (select x.id from entries x
-                          where x.conversation_id = e.conversation_id
-                          order by x.id desc
-                          limit ${TAIL})
-          order by e.conversation_id, e.id desc`,
-      )
-      .all(...conversationIds) as Array<{ conversationId: number; kind?: string; model?: string }>;
+  if (conversationIds.length === 0) return new Map<number, LastStop>();
+  const sortedIds = [...new Set(conversationIds)].sort((a, b) => a - b);
+  return cachedReadOnlyQuery(
+    dbPath,
+    "turn-status",
+    `stops:${sortedIds.join(",")}`,
+    new Map<number, LastStop>(),
+    (db) => {
+      const stops = new Map<number, LastStop>();
+      const placeholders = sortedIds.map(() => "?").join(",");
+      const rows = db
+        .prepare(
+          `select e.conversation_id as conversationId,
+                  json_extract(e.record, '$.kind') as kind,
+                  json_extract(e.record, '$.model') as model
+             from entries e
+            where e.conversation_id in (${placeholders})
+              and e.id in (select x.id from entries x
+                            where x.conversation_id = e.conversation_id
+                            order by x.id desc
+                            limit ${TAIL})
+            order by e.conversation_id, e.id desc`,
+        )
+        .all(...sortedIds) as Array<{ conversationId: number; kind?: string; model?: string }>;
 
-    // Newest first per conversation, so the first assistant entry met is the one that ended the turn.
-    const seen = new Set<number>();
-    for (const row of rows) {
-      if (row.kind !== "pi.assistant" || seen.has(row.conversationId)) continue;
-      seen.add(row.conversationId);
-      const model =
-        row.model === undefined
-          ? undefined
-          : parseJsonSafe<unknown>(row.model, "turn-status", "invalid model JSON in lastStops");
-      const reason = stopOf(model);
-      if (reason === "error" || reason === "aborted") stops.set(row.conversationId, reason);
-    }
-    return stops;
-  });
+      // Newest first per conversation, so the first assistant entry met is the one that ended the turn.
+      const seen = new Set<number>();
+      for (const row of rows) {
+        if (row.kind !== "pi.assistant" || seen.has(row.conversationId)) continue;
+        seen.add(row.conversationId);
+        const model =
+          row.model === undefined
+            ? undefined
+            : parseJsonSafe<unknown>(row.model, "turn-status", "invalid model JSON in lastStops");
+        const reason = stopOf(model);
+        if (reason === "error" || reason === "aborted") stops.set(row.conversationId, reason);
+      }
+      return stops;
+    },
+    (value) => new Map(value),
+  );
 }

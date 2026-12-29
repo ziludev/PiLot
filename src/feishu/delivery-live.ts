@@ -34,6 +34,7 @@ export function createLiveCard(
   prompt: string,
   startedAt: number,
   subtitle?: string,
+  streamLiveBody?: (messageId: string, markdown: string) => Promise<boolean>,
 ) {
     // The card's clock: seconds since the turn started, the same number /status would show.
     const age = (): string => `${Math.round((Date.now() - startedAt) / 1000)}s`;
@@ -61,6 +62,7 @@ export function createLiveCard(
     // connection per token.
     let stages: string[] = [];
     let progressTag: string | undefined;
+    let progressBarText: string | undefined;
     let stagesAt = 0;
     let stagesLoading = false;
     // `bash` five times in a row is what a turn here actually looks like, and the live document
@@ -75,8 +77,9 @@ export function createLiveCard(
         let found: Record<string, string> = {};
         try {
           found = callHints(config.dbPath, idNumber(conversation.id), missing);
-        } catch {
+        } catch (error: unknown) {
           // A card that cannot read the arguments is still a card; it just says `bash`.
+          logError("feishu", "could not read call hints for live card", error);
         }
         for (const id of missing) {
           // Remember the miss too: a call id whose arguments are not in the transcript yet must
@@ -96,7 +99,7 @@ export function createLiveCard(
       stagesAt = now;
       stagesLoading = true;
       void collectStageProgress(config.dbPath, idNumber(conversation.id), startedAt, now, () => runtime.harness.snapshot(LedgerDoc, context)).then(
-        (next) => { stages = next.lines; progressTag = next.progressTag; stagesLoading = false; paint(); },
+        (next) => { stages = next.lines; progressTag = next.progressTag; progressBarText = next.progressBar; stagesLoading = false; paint(); },
         () => { stagesLoading = false; },
       );
     };
@@ -106,7 +109,11 @@ export function createLiveCard(
     };
     // How far the turn got, in the header badge: "第 3 步 · 2m18s" beats a bare clock.
     const workingTag = (): string => {
-      if (progressTag !== undefined) return `${progressTag} · ${age()}`;
+      if (progressTag !== undefined) {
+        return progressBarText !== undefined && progressBarText.length > 0
+          ? `${progressBarText} ${progressTag} · ${age()}`
+          : `${progressTag} · ${age()}`;
+      }
       const { done, running } = stepCount(trail);
       if (running) return `第 ${done + 1} 步 · ${age()}`;
       if (done === 0) return age();
@@ -129,19 +136,43 @@ export function createLiveCard(
     // Stopping used to mean finding the input box and typing /stop, on a phone, while the run kept
     // going. The card is where the progress lives, so the way to stop lives there too.
     const stopButtons = (): CardButton[] => [
-      { label: "停止", value: { kind: "stop", conversationId: idNumber(conversation.id) }, type: "danger" },
+      {
+        label: "停止",
+        value: { kind: "stop", conversationId: idNumber(conversation.id) },
+        type: "danger",
+        icon: { token: "stop_outlined" },
+      },
     ];
-    // Feishu redraws the whole card on every patch and a token is not a frame: a fast model used to
-    // re-upload the card several times a second, which is where the `2200` stream errors came from.
-    // One frame per 300ms looks the same to a reader, and the frame that is queued is always the
-    // newest one — the last thing said still ends up on the card.
+    // CardKit streaming pushes only the mutable markdown element so it can run faster (~100ms),
+    // while im/v1 full-card patches stay gated at 300ms to respect Feishu's 230020 rate limit.
     const PAINT_MIN_MS = 300;
+    const STREAM_MIN_MS = 100;
     let paintedAt = 0;
     // Raised by a rejected patch (230020): the next paint waits out the window instead of feeding
     // the rate limiter that is already refusing us.
     let quietUntil = 0;
     let lastFrame = "";
     let pendingFrame: ReturnType<typeof setTimeout> | undefined;
+    const onPatchSuccess = (): void => {
+      if (streamErrorSuppressed === 0) return;
+      log("feishu", "stream patch recovered", {
+        failures: streamErrors,
+        suppressed: streamErrorSuppressed,
+        quietSeconds: Math.round(quietTotal / 1000),
+      });
+      streamErrorSuppressed = 0;
+      quietTotal = 0;
+    };
+    const onPatchError = (error: unknown): void => {
+      const backoff = patchBackoffMs(error);
+      if (backoff > 0) {
+        quietUntil = Date.now() + backoff;
+        quietTotal += backoff;
+      }
+      streamErrors += 1;
+      if (streamErrors <= 3) logError("feishu", "stream patch failed", error);
+      else streamErrorSuppressed += 1;
+    };
     const flushFrame = (): void => {
       pendingFrame = undefined;
       if (phase !== "live") return;
@@ -155,32 +186,27 @@ export function createLiveCard(
       lastFrame = frame;
       paintedAt = Date.now();
       const liveExtras = prompt.trim().length > 0 ? { prompt } : undefined;
-      void patchCard(cardId, text, "", stopButtons(), liveHeader(), undefined, false, liveExtras).then(
-        () => {
-          if (streamErrorSuppressed === 0) return;
-          log("feishu", "stream patch recovered", {
-            failures: streamErrors,
-            suppressed: streamErrorSuppressed,
-            quietSeconds: Math.round(quietTotal / 1000),
-          });
-          streamErrorSuppressed = 0;
-          quietTotal = 0;
-        },
-        (error: unknown) => {
-          const backoff = patchBackoffMs(error);
-          if (backoff > 0) {
-            quietUntil = Date.now() + backoff;
-            quietTotal += backoff;
-          }
-          streamErrors += 1;
-          if (streamErrors <= 3) logError("feishu", "stream patch failed", error);
-          else streamErrorSuppressed += 1;
-        },
-      );
+      const fallbackPatch = () =>
+        void patchCard(cardId, text, "", stopButtons(), liveHeader(), undefined, false, liveExtras).then(
+          onPatchSuccess,
+          onPatchError,
+        );
+      if (streamLiveBody !== undefined && bridgeState.getStreamingCard(cardId) !== undefined && bridgeState.cardkitAvailable()) {
+        void streamLiveBody(cardId, text).then((streamed) => {
+          if (streamed) onPatchSuccess();
+          else fallbackPatch();
+        }, fallbackPatch);
+        return;
+      }
+      fallbackPatch();
     };
     const paint = (): void => {
       if (phase !== "live") return;
-      const wait = Math.max(PAINT_MIN_MS - (Date.now() - paintedAt), quietUntil - Date.now());
+      const minInterval =
+        streamLiveBody !== undefined && bridgeState.getStreamingCard(cardId) !== undefined && bridgeState.cardkitAvailable()
+          ? STREAM_MIN_MS
+          : PAINT_MIN_MS;
+      const wait = Math.max(minInterval - (Date.now() - paintedAt), quietUntil - Date.now());
       if (wait <= 0) {
         flushFrame();
         return;

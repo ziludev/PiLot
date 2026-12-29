@@ -3,7 +3,8 @@ import { context, type AgentRuntime } from "../runtime-types.ts";
 import { composeAnswer, type AnswerBlock } from "../core/answer.ts";
 import { log, logError } from "../log.ts";
 import { record } from "../core/audit.ts";
-import { attachSubmission, claimForDelivery, clearCardPending, markCardPending } from "../core/cards.ts";
+import { clearCardPending, markCardPending } from "../core/cards.ts";
+import { runSubmissionWithAutoContinue } from "./settle.ts";
 import { lookupMessage } from "../core/threads.ts";
 import { readTurnDetails } from "../core/details.ts";
 import { turnEnded, turnStarted } from "../extensions/turn-lifecycle.ts";
@@ -13,7 +14,7 @@ import { sessionGrantKeys } from "../core/grants.ts";
 import { addChatNote } from "../extensions/memory.ts";
 import { continueButton, formMemo, card, shouldPingDone, renderDetails } from "./card-builder.ts";
 import { verdictHeader } from "./card-status.ts";
-import { type CardAction, settledModelCard, getBotOpenId, isOwnerOperator } from "./parsing.ts";
+import { type CardAction, decodeModelOption, settledModelCard, getBotOpenId, isOwnerOperator } from "./parsing.ts";
 import { enqueueTurn } from "./turn-queue.ts";
 import { forgetPendingClarify, takeClarifyCard } from "../extensions/clarify.ts";
 import { CLARIFY_INPUT, settledClarifyCard } from "./clarify-card.ts";
@@ -156,46 +157,23 @@ export function createFeishuCardActions({
       card.stall(300_000);
       await card.start();
       turnStarted(idNumber(conversation.id));
-      const submission = await conversation.submit(
-        { type: "continue", requestId },
-        context,
-      );
-      await attachSubmission(runtime.harness, context, requestId, idNumber(submission.id)).catch(
-        (error: unknown) => logError("feishu", "could not attach continue submission", error),
-      );
-      let settled = await submission.wait(context);
-      const firstEntry = settled.entry;
-      let autoContinued = false;
-      if (settled.reason === "turn_limit") {
-        const continued = await conversation
-          .submit({ type: "continue", requestId: `${requestId}:continue` }, context)
-          .catch((error: unknown) => {
-            logError("feishu", "could not continue card after turn limit", error);
-            return undefined;
-          });
-        if (continued !== undefined) {
-          await attachSubmission(runtime.harness, context, requestId, idNumber(continued.id)).catch(
-            (error: unknown) => logError("feishu", "could not attach continued card submission", error),
-          );
-          const rest = await continued.wait(context).catch((error: unknown) => { logError("feishu", "continued card wait failed", error); return undefined; });
-          if (rest !== undefined) {
-            settled = rest;
-            autoContinued = true;
-          }
-        }
-      }
-      const answerEntry = autoContinued ? firstEntry : settled.entry;
-      const claimed = await claimForDelivery(runtime.harness, context, requestId, BOOT_ID).catch((error: unknown) => {
-        logError("feishu", "could not claim continue card", error);
-        return undefined;
+      const run = await runSubmissionWithAutoContinue({
+        harness: runtime.harness,
+        conversation,
+        submitPayload: { type: "continue", requestId },
+        requestId,
+        continueRequestId: `${requestId}:continue`,
+        bootId: BOOT_ID,
+        logLabel: "card continue",
       });
-      if (claimed !== undefined && !claimed.claimed) {
-        ownsPending = false;
-        log("feishu", "continue card already claimed", { requestId, found: claimed.found });
-        return;
-      }
-      if (claimed === undefined) {
-        log("feishu", "could not claim continue card", { requestId });
+      const { settled, answerEntry, autoContinued } = run;
+      if (!run.claimed) {
+        ownsPending = run.ownsPending;
+        if (run.claimFound !== undefined) {
+          log("feishu", "continue card already claimed", { requestId, found: run.claimFound });
+        } else {
+          log("feishu", "could not claim continue card", { requestId });
+        }
         return;
       }
       await card.finish();
@@ -285,8 +263,9 @@ export function createFeishuCardActions({
       const operator = payload.operator?.open_id ?? "";
       if (!isOwnerOperator(operator)) return { toast: { type: "warning", content: `只有 ${ownerName} 能换模型` } };
       const target = Number(value["conversationId"]);
-      const provider = typeof value["provider"] === "string" ? value["provider"] : config.model.provider;
-      const modelId = typeof value["modelId"] === "string" ? value["modelId"] : "";
+      const selected = typeof payload.action?.option === "string" ? decodeModelOption(payload.action.option) : undefined;
+      const provider = selected?.provider ?? (typeof value["provider"] === "string" ? value["provider"] : config.model.provider);
+      const modelId = selected?.modelId ?? (typeof value["modelId"] === "string" ? value["modelId"] : "");
       if (!Number.isFinite(target) || modelId.length === 0) return { toast: { type: "error", content: "缺少模型或会话" } };
       const conversation = await runtime.harness
         .conversation(toConversationId(target), context)
@@ -307,7 +286,16 @@ export function createFeishuCardActions({
           thinking: agent?.thinkingLevel ?? config.thinkingLevel,
           defaultModelId: defaultModel?.modelId,
         });
-        void patchCard(messageId, settled.markdown, settled.meta).catch((error: unknown) => logError("feishu", "could not patch model card", error));
+        void patchCard(
+          messageId,
+          settled.markdown,
+          settled.meta,
+          undefined,
+          verdictHeader(
+            { template: "green", title: "模型已切换" },
+            { subtitle: `${provider}/${modelId}`, icon: { token: "yes_outlined", color: "green" } },
+          ),
+        ).catch((error: unknown) => logError("feishu", "could not patch model card", error));
       }
       return { toast: { type: "success", content: `已切到 ${modelId}（下一轮生效）` } };
     }

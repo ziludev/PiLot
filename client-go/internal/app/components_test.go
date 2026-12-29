@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -204,5 +205,75 @@ func TestProjectsPanelStandalone(t *testing.T) {
 	p.busyID = "p1"
 	if p.applyRemove("failed", true) || p.busyID != "" || !p.bad {
 		t.Fatalf("expected failed applyRemove to clear busyID and not request reload, got %+v", p)
+	}
+}
+
+func TestModelPickStandalone(t *testing.T) {
+	p := modelPick{
+		catalog: []protocol.ModelEntry{
+			{Provider: "openai", ProviderName: "OpenAI", ID: "gpt-5", Name: "GPT-5", ThinkingLevels: []string{"low", "high"}},
+			{Provider: "anthropic", ProviderName: "Anthropic", ID: "claude", Name: "Claude"},
+			{Provider: "magpie", ProviderName: "Magpie", ID: "m1", Name: "M1"},
+			{Provider: "magpie", ProviderName: "Magpie", ID: "group/fast", Name: "Fast Group"},
+		},
+	}
+	active := &protocol.ModelRef{Provider: "anthropic", ModelID: "claude"}
+	rows := p.rows(active, nil, []string{"openai/gpt-5"})
+	if len(rows) == 0 || !rows[0].header || rows[0].key != pickGroupKey || !rows[0].open {
+		t.Fatalf("expected recent group open first, got %+v", rows)
+	}
+	if !p.groupOpen("anthropic", active, nil) {
+		t.Fatal("expected active provider group open by default")
+	}
+	p.toggleGroup("anthropic", active, nil)
+	if p.groupOpen("anthropic", active, nil) {
+		t.Fatal("expected toggled provider group to close")
+	}
+	p.filter = "fast"
+	filtered := p.matches(active, nil, nil)
+	if len(filtered) != 1 || filtered[0].ID != "group/fast" {
+		t.Fatalf("unexpected filtered matches: %+v", filtered)
+	}
+	if got := supportedLevel(p.catalog[0], "high"); got != "high" {
+		t.Fatalf("expected supported level high, got %q", got)
+	}
+	if got := supportedLevel(p.catalog[0], "xhigh"); got != "" {
+		t.Fatalf("expected unsupported level empty, got %q", got)
+	}
+}
+
+func TestFlowStateStandalone(t *testing.T) {
+	var f flowState
+	flow := &protocol.TaskFlow{
+		Nodes: []protocol.FlowNode{
+			{ID: "n1", State: "done"},
+			{ID: "n2", State: "running"},
+			{ID: "n3", State: "blocked"},
+		},
+	}
+	f.ensureSelection(flow)
+	if node := f.selectedNode(flow); node == nil || node.ID != "n2" {
+		t.Fatalf("expected running node n2 selected, got %+v", node)
+	}
+	f.picked = true
+	f.selected = "n3"
+	f.ensureSelection(flow)
+	if f.selected != "n3" {
+		t.Fatalf("expected explicit pick n3 preserved, got %q", f.selected)
+	}
+}
+
+func TestTaskDetailPanelStandalone(t *testing.T) {
+	d := taskDetailPanel{task: &api.TaskDetail{Kind: "app.routine", Status: "sleeping"}}
+	if !d.canReschedule() {
+		t.Fatal("expected sleeping routine to allow reschedule")
+	}
+	d.saving = true
+	if d.canReschedule() {
+		t.Fatal("expected saving routine to disallow reschedule")
+	}
+	d.saving = false
+	if !d.startReschedule(time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)) || !d.editing {
+		t.Fatalf("expected startReschedule to enter editing mode, got %+v", d)
 	}
 }

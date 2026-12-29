@@ -45,6 +45,111 @@ export function formMemo(formValue: Record<string, unknown> | undefined, field: 
 }
 const CALLOUT_MAX_CHARS = 800;
 
+/** Element ID targeted by CardKit 2.0 `PUT .../elements/{id}/content` typewriter streaming. */
+export const LIVE_BODY_ELEMENT_ID = "live_body";
+
+/** High-risk grant classes that trigger a native Card 2.0 `confirm` modal before executing. */
+const HIGH_RISK_GRANT_KEYS = new Set([
+  "rm",
+  "force-push",
+  "reset-hard",
+  "branch-delete",
+  "git-clean",
+  "sudo",
+  "disk",
+  "raw-device",
+  "chmod-777",
+  "pipe-to-shell",
+  "npm-publish",
+  "gh-write",
+  "power",
+]);
+
+/** Builds a CardKit 2.0 streaming card envelope with a mutable `live_body` markdown element. */
+export function streamingCard(
+  initialMarkdown: string,
+  options: {
+    header?: CardHeader;
+    prompt?: string;
+    buttons?: CardButton[];
+  } = {},
+): Record<string, unknown> {
+  const clean = demoteImages(initialMarkdown);
+  const summary = cardSummary(clean, options.header);
+  const elements: Array<Record<string, unknown>> = [];
+  const excerpt = options.prompt !== undefined ? demoteImages(promptExcerpt(options.prompt)) : "";
+  if (excerpt.length > 0) {
+    elements.push({ tag: "markdown", content: `💬 ${excerpt}`, text_size: "notation" });
+  }
+  elements.push({
+    tag: "markdown",
+    element_id: LIVE_BODY_ELEMENT_ID,
+    content: clean.length > 0 ? clean : "处理中…",
+  });
+  if (options.buttons !== undefined && options.buttons.length > 0) {
+    elements.push({ tag: "hr" });
+    elements.push({
+      tag: "column_set",
+      flex_mode: "flow",
+      horizontal_spacing: "8px",
+      columns: options.buttons.map((button) => ({
+        tag: "column",
+        width: "auto",
+        elements: [renderButtonElement(button)],
+      })),
+    });
+  }
+  return {
+    schema: "2.0",
+    config: {
+      streaming_mode: true,
+      streaming_config: {
+        print_frequency_ms: { default: 50 },
+        print_step: { default: 2 },
+        print_strategy: "fast",
+      },
+      update_multi: true,
+      width_mode: "fill",
+      ...(summary.length === 0 ? {} : { summary: { content: summary } }),
+    },
+    ...(options.header === undefined ? {} : { header: buildHeader(options.header) }),
+    body: cardBody(elements),
+  };
+}
+
+function renderButtonElement(
+  button: CardButton,
+  options: { fill?: boolean; formName?: string } = {},
+): Record<string, unknown> {
+  return {
+    tag: "button",
+    text: { tag: "plain_text", content: button.label },
+    type: button.type ?? "default",
+    ...(options.fill ? { width: "fill" } : {}),
+    ...(button.disabled ? { disabled: true } : {}),
+    ...(button.icon === undefined
+      ? {}
+      : {
+          icon: {
+            tag: "standard_icon",
+            token: button.icon.token,
+            ...(button.icon.color === undefined ? {} : { color: button.icon.color }),
+          },
+        }),
+    ...(button.confirm === undefined || button.disabled
+      ? {}
+      : {
+          confirm: {
+            title: { tag: "plain_text", content: button.confirm.title },
+            text: { tag: "plain_text", content: button.confirm.text },
+          },
+        }),
+    hover_tips: { tag: "plain_text", content: button.label },
+    value: button.value,
+    ...(options.formName === undefined ? {} : { name: options.formName, form_action_type: "submit" }),
+  };
+}
+
 function buildHeader(header: CardHeader): Record<string, unknown> {
   return {
     template: header.template,
@@ -132,23 +237,31 @@ export function card(
     if (meta !== undefined && meta.trim().length > 0) {
       footerElements.push({ tag: "markdown", content: demoteImages(meta), text_size: "notation" });
     }
+    if (cardExtras?.select !== undefined && cardExtras.select.options.length > 0) {
+      const select = cardExtras.select;
+      footerElements.push({
+        tag: "select_static",
+        name: select.name,
+        width: "fill",
+        placeholder: { tag: "plain_text", content: select.placeholder },
+        ...(select.initialOption === undefined ? {} : { initial_option: select.initialOption }),
+        options: select.options.map((option) => ({
+          text: { tag: "plain_text", content: option.label },
+          value: option.value,
+        })),
+        value: select.value,
+      });
+    }
     if (buttons !== undefined && buttons.length > 0) {
       const inForm = cardExtras?.memo !== undefined;
       // Short action buttons (e.g. 允许 / 拒绝 / 继续) sit on one row; longer option labels
       // (such as ask_clarify choices) stack full-width so Feishu never truncates them to `...`.
       const stackVertically = !inForm && buttons.some((button) => button.label.length > 8);
-      const makeButton = (button: CardButton, index: number, fill: boolean): Record<string, unknown> => ({
-        tag: "button",
-        text: { tag: "plain_text", content: button.label },
-        type: button.type ?? "default",
-        ...(fill ? { width: "fill" } : {}),
-        ...(button.disabled ? { disabled: true } : {}),
-        hover_tips: { tag: "plain_text", content: button.label },
-        value: button.value,
-        // A form refuses to render without a submit button, and only a submit carries the
-        // typed text back — so both buttons in a note-box card submit; the value says which.
-        ...(inForm ? { name: `${formKind(button.value)}_${index}`, form_action_type: "submit" } : {}),
-      });
+      const makeButton = (button: CardButton, index: number, fill: boolean): Record<string, unknown> =>
+        renderButtonElement(button, {
+          fill,
+          ...(inForm ? { formName: `${formKind(button.value)}_${index}` } : {}),
+        });
       if (stackVertically) {
         for (const [index, button] of buttons.entries()) {
           footerElements.push(makeButton(button, index, true));
@@ -369,7 +482,7 @@ type ApprovalAnswer = {
   pick: "allow" | "session" | "all" | "deny";
   label: string;
   type: "primary" | "default" | "danger";
-  value: Record<string, unknown>;
+  value: JsonObject;
 };
 
 function approvalAnswers(request: ApprovalRequest): ApprovalAnswer[] {
@@ -433,15 +546,39 @@ export function approvalCard(request: ApprovalRequest, outcome?: ApprovalOutcome
   // shown as the answer that was used.
   const nobodyAnswered = settled && (outcome.by === "timeout" || outcome.by === "shutdown");
   const picked = settled && !nobodyAnswered ? (outcome.pick ?? (outcome.ok ? "allow" : "deny")) : undefined;
-  const buttons = approvalAnswers(request).map((answer) => ({
-    tag: "button",
-    text: { tag: "plain_text", content: answer.label },
-    // Every button is frozen once answered; the one that was used keeps its colour, so the settled
-    // card still reads as 「this is what I picked」 instead of four identical grey rectangles.
-    type: settled ? (answer.pick === picked ? answer.type : "default") : answer.type,
-    ...(settled ? { disabled: true } : {}),
-    value: answer.value,
-  }));
+  const highRisk = request.grantKey !== undefined && HIGH_RISK_GRANT_KEYS.has(request.grantKey);
+  const buttons = approvalAnswers(request).map((answer) => {
+    const icon: CardHeaderIcon =
+      answer.pick === "deny"
+        ? { token: "close_outlined" }
+        : answer.pick === "allow"
+          ? { token: "yes_outlined" }
+          : { token: "lock_outlined" };
+    const confirm =
+      settled
+        ? undefined
+        : answer.pick === "all"
+          ? {
+              title: "确认开启本会话全部允许？",
+              text: "开启后，本会话中除高危销毁操作外将跳过审批提示，确认继续？",
+            }
+          : highRisk && (answer.pick === "allow" || answer.pick === "session")
+            ? {
+                title: "确认执行高危操作？",
+                text: `${request.tool}：${request.reason}`,
+              }
+            : undefined;
+    return renderButtonElement({
+      label: answer.label,
+      // Every button is frozen once answered; the one that was used keeps its colour, so the settled
+      // card still reads as 「this is what I picked」 instead of four identical grey rectangles.
+      type: settled ? (answer.pick === picked ? answer.type : "default") : answer.type,
+      disabled: settled,
+      icon,
+      confirm,
+      value: answer.value,
+    });
+  });
   const sourceText =
     request.chatTitle !== undefined && request.chatTitle.trim().length > 0
       ? request.chatTitle.trim()
@@ -477,6 +614,15 @@ export function approvalCard(request: ApprovalRequest, outcome?: ApprovalOutcome
     body: cardBody([
       calloutBox(calloutTint, [
         { tag: "markdown", content: `${toolIcon(request.tool)} **${request.tool}** — ${request.reason}` },
+        ...(request.grantKey === undefined
+          ? []
+          : [
+              {
+                tag: "markdown",
+                content: `风险分类：\`${request.grantKey}\`${highRisk ? " · 高危（需二次确认）" : ""}`,
+                text_size: "notation",
+              },
+            ]),
         { tag: "markdown", content: "```\n" + request.summary.slice(0, 1200) + "\n```" },
       ]),
       { tag: "hr" },

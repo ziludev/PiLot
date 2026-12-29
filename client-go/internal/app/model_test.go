@@ -135,26 +135,26 @@ func TestModelMatches(t *testing.T) {
 	a := pickerApp(t, b)
 
 	// Nothing typed: the chat's own model leads, the rest keep the catalog order.
-	got := a.modelMatches()
+	got := a.panels.pick.matches(a.modelRef(), a.workspace.defaultModel, a.prefs.Recent)
 	if len(got) != 4 || got[0].ID != "claude-sonnet-4.5" || got[1].ID != "claude-haiku-4.5" {
 		t.Fatalf("unfiltered = %v", ids(got))
 	}
 	// The current model is first even when it is last in the catalog.
 	a.setModelRef(&protocol.ModelRef{Provider: "deepseek", ModelID: "deepseek-chat"})
-	if got := a.modelMatches(); got[0].ID != "deepseek-chat" {
+	if got := a.panels.pick.matches(a.modelRef(), a.workspace.defaultModel, a.prefs.Recent); got[0].ID != "deepseek-chat" {
 		t.Fatalf("current model not first: %v", ids(got))
 	}
 	// The filter reads the name, the id and the provider.
 	a.panels.pick.filter = "gem"
-	if got := a.modelMatches(); len(got) != 1 || got[0].ID != "gemini-2.5-pro" {
+	if got := a.panels.pick.matches(a.modelRef(), a.workspace.defaultModel, a.prefs.Recent); len(got) != 1 || got[0].ID != "gemini-2.5-pro" {
 		t.Fatalf("filter gem = %v", ids(got))
 	}
 	a.panels.pick.filter = "ANTHROPIC"
-	if got := a.modelMatches(); len(got) != 2 {
+	if got := a.panels.pick.matches(a.modelRef(), a.workspace.defaultModel, a.prefs.Recent); len(got) != 2 {
 		t.Fatalf("filter is case-insensitive: %v", ids(got))
 	}
 	a.panels.pick.filter = "nothing here"
-	if got := a.modelMatches(); len(got) != 0 {
+	if got := a.panels.pick.matches(a.modelRef(), a.workspace.defaultModel, a.prefs.Recent); len(got) != 0 {
 		t.Fatalf("filter that matches nothing = %v", ids(got))
 	}
 }
@@ -318,17 +318,17 @@ func TestModelRecentsLeadThePanel(t *testing.T) {
 	a := pickerApp(t, b)
 	a.openModelPicker()
 	a.panels.pick.filter = "gemini"
-	a.chooseModel(a.modelMatches()[0])
+	a.chooseModel(a.panels.pick.matches(a.modelRef(), a.workspace.defaultModel, a.prefs.Recent)[0])
 	waitFor(t, func() bool { return a.modelRef() != nil && a.modelRef().ModelID == "gemini-2.5-pro" })
 
 	a.openModelPicker()
-	got := ids(a.modelMatches())
+	got := ids(a.panels.pick.matches(a.modelRef(), a.workspace.defaultModel, a.prefs.Recent))
 	if got[0] != "gemini-2.5-pro" {
 		t.Fatalf("current model first: %v", got)
 	}
 	// The model just picked is remembered even when another chat opens the panel.
 	a.setModelRef(&protocol.ModelRef{Provider: "deepseek", ModelID: "deepseek-chat"})
-	got = ids(a.modelMatches())
+	got = ids(a.panels.pick.matches(a.modelRef(), a.workspace.defaultModel, a.prefs.Recent))
 	if got[0] != "deepseek-chat" || got[1] != "gemini-2.5-pro" {
 		t.Fatalf("recent model second, behind the current one: %v", got)
 	}
@@ -497,7 +497,7 @@ func TestModelPickerOrdersMagpieRoutingGroupsFirst(t *testing.T) {
 	}
 
 	var got []string
-	for _, row := range a.pickRows() {
+	for _, row := range a.panels.pick.rows(a.modelRef(), a.workspace.defaultModel, a.prefs.Recent) {
 		if row.header {
 			continue
 		}

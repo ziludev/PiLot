@@ -122,7 +122,7 @@ test("runtime-ref.ts stays retired with zero importers", () => {
  * Go *App method-count ratchet: keep new sub-domains on their own types instead of growing the
  * God object. Ceiling only moves down (was 493 before extracting findState/mentionState/usagePanel).
  */
-const MAX_APP_METHODS = 471;
+const MAX_APP_METHODS = 458;
 
 test("client-go *App method count stays within the ratchet", () => {
   const dir = join(REPO, "client-go/internal/app");
@@ -249,20 +249,29 @@ test("no runtime import cycles in src/", () => {
  * Strict layered DAG gate: zero cross-layer inversions allowed.
  */
 const FORBIDDEN_LAYER_EDGES = new Set([
+  "core->assembly",
   "core->extensions",
   "core->feishu",
   "core->runtime",
   "core->server",
+  "extensions->assembly",
   "extensions->feishu",
   "extensions->server",
+  "feishu->assembly",
+  "runtime->assembly",
   "runtime->extensions",
   "runtime->feishu",
   "runtime->server",
+  "server->assembly",
 ]);
 
 function layerOf(relPath: string): string {
   const slash = relPath.indexOf("/");
-  return slash === -1 ? "" : relPath.slice(0, slash);
+  if (slash !== -1) return relPath.slice(0, slash);
+  if (relPath === "harness.ts" || relPath === "harness-projects.ts" || relPath === "harness-threads.ts") {
+    return "assembly";
+  }
+  return "";
 }
 
 test("layer import directions stay strictly acyclic and downward", () => {

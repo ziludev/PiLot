@@ -122,6 +122,26 @@ func (c *Client) post(ctx context.Context, path string, body, out any) error {
 	return c.do(ctx, http.MethodPost, path, body, out)
 }
 
+// SnapshotResponse bundles the six periodic poll payloads into one round-trip.
+type SnapshotResponse struct {
+	State       *protocol.State           `json:"state"`
+	Tasks       []protocol.Task           `json:"tasks"`
+	Approvals   []protocol.PendingApproval `json:"approvals"`
+	ActiveTools []protocol.ActiveTool     `json:"activeTools"`
+	Health      *protocol.Health          `json:"health"`
+	Outbox      *protocol.Outbox          `json:"outbox"`
+}
+
+// Snapshot reads state, tasks, approvals, active tools, health, and outbox in
+// one HTTP request so the bridge only runs harness.inspect once.
+func (c *Client) Snapshot(ctx context.Context) (*SnapshotResponse, error) {
+	var snap SnapshotResponse
+	if err := c.get(ctx, "/api/snapshot", &snap); err != nil {
+		return nil, err
+	}
+	return &snap, nil
+}
+
 // State is the rail's snapshot: conversations, and what the agent is doing.
 func (c *Client) State(ctx context.Context) (*protocol.State, error) {
 	var state protocol.State

@@ -34,6 +34,10 @@ func newServer(conf config, build func() *lark.Client, state *stats, out *loggin
 	s.mux.HandleFunc("GET /v1/message/{id}/resource", s.guarded(s.resource))
 	s.mux.HandleFunc("POST /v1/message/{id}/reaction", s.guarded(s.reaction))
 	s.mux.HandleFunc("DELETE /v1/message/{id}/reaction/{reactionId}", s.guarded(s.reactionRemove))
+	s.mux.HandleFunc("POST /v1/cardkit/cards", s.guarded(s.cardkitCreate))
+	s.mux.HandleFunc("PUT /v1/cardkit/cards/{cardId}/elements/{elementId}/content", s.guarded(s.cardkitStreamContent))
+	s.mux.HandleFunc("PUT /v1/cardkit/cards/{cardId}", s.guarded(s.cardkitUpdate))
+	s.mux.HandleFunc("PATCH /v1/cardkit/cards/{cardId}/settings", s.guarded(s.cardkitSettings))
 	return s
 }
 
@@ -230,6 +234,85 @@ func (s *server) resource(writer http.ResponseWriter, request *http.Request) {
 
 // fail keeps Feishu's own words: "400" alone never explained anything, and the bridge logs this
 // string verbatim.
+func (s *server) cardkitCreate(writer http.ResponseWriter, request *http.Request) {
+	body := struct {
+		CardJSON string `json:"cardJson"`
+	}{}
+	if !decode(writer, request, &body) {
+		return
+	}
+	if body.CardJSON == "" {
+		writeError(writer, http.StatusBadRequest, "bad_request", "cardJson is required", nil)
+		return
+	}
+	cardID, err := s.send.cardCreate(request.Context(), body.CardJSON)
+	if err != nil {
+		s.fail(writer, "cardkit create failed", err)
+		return
+	}
+	writeJSON(writer, http.StatusOK, map[string]any{"cardId": cardID})
+}
+
+func (s *server) cardkitStreamContent(writer http.ResponseWriter, request *http.Request) {
+	body := struct {
+		Content  string `json:"content"`
+		Sequence int    `json:"sequence"`
+		Uuid     string `json:"uuid,omitempty"`
+	}{}
+	if !decode(writer, request, &body) {
+		return
+	}
+	if body.Sequence <= 0 {
+		writeError(writer, http.StatusBadRequest, "bad_request", "sequence must be > 0", nil)
+		return
+	}
+	if err := s.send.cardStreamContent(request.Context(), request.PathValue("cardId"), request.PathValue("elementId"), body.Content, body.Sequence, body.Uuid); err != nil {
+		s.fail(writer, "cardkit stream failed", err)
+		return
+	}
+	writeJSON(writer, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *server) cardkitUpdate(writer http.ResponseWriter, request *http.Request) {
+	body := struct {
+		CardJSON string `json:"cardJson"`
+		Sequence int    `json:"sequence"`
+		Uuid     string `json:"uuid,omitempty"`
+	}{}
+	if !decode(writer, request, &body) {
+		return
+	}
+	if body.CardJSON == "" || body.Sequence <= 0 {
+		writeError(writer, http.StatusBadRequest, "bad_request", "cardJson and positive sequence are required", nil)
+		return
+	}
+	if err := s.send.cardUpdate(request.Context(), request.PathValue("cardId"), body.CardJSON, body.Sequence, body.Uuid); err != nil {
+		s.fail(writer, "cardkit update failed", err)
+		return
+	}
+	writeJSON(writer, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *server) cardkitSettings(writer http.ResponseWriter, request *http.Request) {
+	body := struct {
+		SettingsJSON string `json:"settingsJson"`
+		Sequence     int    `json:"sequence"`
+		Uuid         string `json:"uuid,omitempty"`
+	}{}
+	if !decode(writer, request, &body) {
+		return
+	}
+	if body.SettingsJSON == "" || body.Sequence <= 0 {
+		writeError(writer, http.StatusBadRequest, "bad_request", "settingsJson and positive sequence are required", nil)
+		return
+	}
+	if err := s.send.cardSettings(request.Context(), request.PathValue("cardId"), body.SettingsJSON, body.Sequence, body.Uuid); err != nil {
+		s.fail(writer, "cardkit settings failed", err)
+		return
+	}
+	writeJSON(writer, http.StatusOK, map[string]any{"ok": true})
+}
+
 func (s *server) fail(writer http.ResponseWriter, what string, err error) {
 	detail := map[string]any{}
 	var feishu *feishuError

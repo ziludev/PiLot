@@ -60,7 +60,8 @@ export function createFeishuContent(deps: FeishuContentDeps) {
         | { id?: string; open_bot_id?: string; sender_type?: string }
         | undefined;
       ours = writtenByApp(sender, config.feishu.appId, getBotOpenId());
-    } catch {
+    } catch (error: unknown) {
+      logError("feishu", "could not check quoted message sender", error);
       return false;
     }
     if (quotedFromUs.size > 200) quotedFromUs.clear();

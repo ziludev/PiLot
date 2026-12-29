@@ -1,5 +1,6 @@
 import { defineDoc, type Harness, type Tx } from "@earendil-works/pi-durable";
 import type { Context } from "@earendil-works/chord/context";
+import { logError } from "../log.ts";
 
 /**
  * What the model claimed about each finished turn, kept so a morning can be read back.
@@ -51,6 +52,9 @@ export async function recordVerdict(writer: DocWriter, context: Context, verdict
 }
 
 export async function recentVerdicts(harness: Harness, context: Context, sinceMs: number): Promise<Verdict[]> {
-  const doc = await harness.snapshot(VerdictDoc, context).catch(() => undefined);
+  const doc = await harness.snapshot(VerdictDoc, context).catch((error: unknown) => {
+    logError("verdicts", "could not snapshot verdicts", error);
+    return undefined;
+  });
   return (doc?.verdicts ?? []).filter((verdict) => verdict.at >= sinceMs);
 }
