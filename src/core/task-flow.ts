@@ -1,4 +1,5 @@
 import type { SubAgentActivity, TaskLogStage, TaskLogStep } from "./activity.ts";
+import { surfaceKindLabel } from "./surface-id.ts";
 import type { ActiveToolCall } from "../toolbox/client.ts";
 
 export type FlowNodeKind = "trigger" | "turn" | "stage" | "agent" | "tool" | "gate" | "output";
@@ -184,8 +185,7 @@ function terminal(task: FlowTask): boolean {
 }
 
 function triggerTitle(task: FlowTask): string {
-  if (task.surfaceKind === "feishu") return "飞书消息";
-  if (task.surfaceKind === "client") return "桌面会话";
+  if (task.surfaceKind !== null && task.surfaceKind !== undefined) return surfaceKindLabel(task.surfaceKind);
   if (task.kind === "app.routine") return "定时任务";
   if (task.kind === "app.reminder") return "提醒";
   if (task.kind === "app.feature") return "功能任务";

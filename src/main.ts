@@ -4,6 +4,7 @@ import { startFeishuBridge } from "./feishu/bridge.ts";
 import { drainGateway } from "./feishu/gw.ts";
 import { drainHandlers } from "./feishu/handlers.ts";
 import { startAgentServer } from "./server/index.ts";
+import { createChannelManager } from "./channels/manager.ts";
 import { bootNews, clearBoot, hasRestartNote, markBoot } from "./runtime/restart.ts";
 import { startHeartbeat } from "./runtime/heartbeat.ts";
 import { onTurnFinally } from "./extensions/turn-lifecycle.ts";
@@ -58,7 +59,11 @@ await runtime
   });
 
 // Local client bridge: the desktop app is just another watcher on the same storage.
-const server = await startAgentServer(runtime);
+const channelManager = createChannelManager({ runtime });
+await channelManager.start().catch((error: unknown) => {
+  console.error("[channels] not started", error);
+});
+const server = await startAgentServer(runtime, channelManager.handleHttp);
 
 // A misconfigured Feishu side must not cost the surfaces that do work: the bridge is the only
 // part that needs the app credentials and an owner, so a refusal there leaves the client and the
@@ -78,6 +83,11 @@ try {
   console.error(`[feishu] not started: ${(error as Error).message}`);
   console.error("[feishu] 桌面客户端和 CLI 仍然可用；修好配置后重启进程。");
 }
+if (bootMessage !== undefined) {
+  await channelManager.notifyOwners(bootMessage).catch((error: unknown) => {
+    console.error("[channels] could not announce the restart", error);
+  });
+}
 
 // A storage error closes the harness for good; nothing works afterwards. Exit so
 // launchd restarts a clean process instead of leaving a zombie serving errors.
@@ -87,6 +97,7 @@ void runtime.harness.closed.then((end) => {
   console.error(`[agent] harness closed: ${end.kind}`);
   clearBoot(stateDir);
   bridge.stop();
+  void channelManager.stop().catch((error: unknown) => { console.error("[channels] stop failed", error); });
   void server.close().catch((error: unknown) => { console.error("[agent] server close failed", error); });
   // A shutdown in progress already decided the code this process owes launchd.
   process.exit(end.kind === "failed" ? 1 : 0);
@@ -108,6 +119,7 @@ async function shutdown(signal: string): Promise<void> {
   console.log(`[agent] ${signal}, closing`);
   clearBoot(stateDir);
   bridge.stop();
+  await channelManager.stop().catch((error: unknown) => { console.error("[channels] stop failed", error); });
   await server.close().catch((error: unknown) => { console.error("[agent] server close failed", error); });
   try {
     // A submission settles (and `restart-later` sees "idle") before its answer is on the card, so

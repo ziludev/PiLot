@@ -136,6 +136,56 @@ export const config = {
   },
   /** auto = one git worktree per conversation; off = everyone shares the workspace. */
   worktree: (process.env.AGENT_WORKTREE ?? "auto") as "auto" | "off",
+  /** Channel adapters beyond Feishu. Empty token/secret disables that channel. */
+  channels: {
+    webhook: {
+      secret: process.env.WEBHOOK_CHANNEL_SECRET ?? "",
+      callbackUrl: (process.env.WEBHOOK_CHANNEL_CALLBACK_URL ?? "").trim(),
+      allowedSenders: list("WEBHOOK_CHANNEL_ALLOWED_SENDERS"),
+      maxSkewSeconds: (() => {
+        const raw = process.env.WEBHOOK_CHANNEL_MAX_SKEW_SECONDS;
+        if (raw === undefined || raw.trim() === "") return 300;
+        const n = Number(raw);
+        return Number.isFinite(n) && n >= 0 ? n : 300;
+      })(),
+    },
+    telegram: {
+      token: process.env.TELEGRAM_BOT_TOKEN ?? "",
+      apiBase: (process.env.TELEGRAM_API_BASE ?? "https://api.telegram.org").trim(),
+      allowedSenders: list("TELEGRAM_ALLOWED_SENDER_IDS"),
+      allowedChats: list("TELEGRAM_ALLOWED_CHAT_IDS"),
+      mentionsOnly: bool("TELEGRAM_MENTIONS_ONLY", true),
+    },
+    slack: {
+      botToken: process.env.SLACK_BOT_TOKEN ?? "",
+      appToken: process.env.SLACK_APP_TOKEN ?? "",
+      allowedSenders: list("SLACK_ALLOWED_SENDER_IDS"),
+      allowedChats: list("SLACK_ALLOWED_CHAT_IDS"),
+      mentionsOnly: bool("SLACK_MENTIONS_ONLY", true),
+    },
+    discord: {
+      token: process.env.DISCORD_BOT_TOKEN ?? "",
+      allowedSenders: list("DISCORD_ALLOWED_SENDER_IDS"),
+      allowedChats: list("DISCORD_ALLOWED_CHAT_IDS"),
+      mentionsOnly: bool("DISCORD_MENTIONS_ONLY", true),
+    },
+    dingtalk: {
+      clientId: process.env.DINGTALK_CLIENT_ID ?? "",
+      clientSecret: process.env.DINGTALK_CLIENT_SECRET ?? "",
+      robotCode: (process.env.DINGTALK_ROBOT_CODE ?? "").trim(),
+      allowedSenders: list("DINGTALK_ALLOWED_SENDER_IDS"),
+      allowedChats: list("DINGTALK_ALLOWED_CHAT_IDS"),
+    },
+    wecom: {
+      corpId: process.env.WECOM_CORP_ID ?? "",
+      agentId: (process.env.WECOM_AGENT_ID ?? "").trim(),
+      secret: process.env.WECOM_SECRET ?? "",
+      token: process.env.WECOM_TOKEN ?? "",
+      encodingAesKey: process.env.WECOM_ENCODING_AES_KEY ?? "",
+      allowedSenders: list("WECOM_ALLOWED_SENDER_IDS"),
+      allowedChats: list("WECOM_ALLOWED_CHAT_IDS"),
+    },
+  },
   /** Days of inactivity after which a clean, unmerged-free worktree is reclaimed; 0 disables. */
   worktreeIdleDays: (() => {
     const raw = process.env.AGENT_WORKTREE_IDLE_DAYS;
@@ -197,7 +247,20 @@ export function dropSecrets(env: Record<string, string | undefined>, names: read
  * Scrubbing here keeps the credentials working (config already holds them) while making the
  * process unable to print them back.
  */
-const CAPTURED_SECRETS = ["FEISHU_APP_SECRET", "MAGPIE_API_KEY", "AGENT_HTTP_TOKEN"] as const;
+const CAPTURED_SECRETS = [
+  "FEISHU_APP_SECRET",
+  "WEBHOOK_CHANNEL_SECRET",
+  "TELEGRAM_BOT_TOKEN",
+  "SLACK_BOT_TOKEN",
+  "SLACK_APP_TOKEN",
+  "DISCORD_BOT_TOKEN",
+  "DINGTALK_CLIENT_SECRET",
+  "WECOM_SECRET",
+  "WECOM_TOKEN",
+  "WECOM_ENCODING_AES_KEY",
+  "MAGPIE_API_KEY",
+  "AGENT_HTTP_TOKEN",
+] as const;
 dropSecrets(process.env, CAPTURED_SECRETS);
 
 export function requireFeishuCredentials(): { appId: string; appSecret: string } {

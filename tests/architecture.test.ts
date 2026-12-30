@@ -250,19 +250,25 @@ test("no runtime import cycles in src/", () => {
  */
 const FORBIDDEN_LAYER_EDGES = new Set([
   "core->assembly",
+  "core->channels",
   "core->extensions",
   "core->feishu",
   "core->runtime",
   "core->server",
   "extensions->assembly",
+  "extensions->channels",
   "extensions->feishu",
   "extensions->server",
   "feishu->assembly",
+  "feishu->channels",
   "runtime->assembly",
+  "runtime->channels",
   "runtime->extensions",
   "runtime->feishu",
   "runtime->server",
   "server->assembly",
+  "channels->assembly",
+  "channels->feishu",
 ]);
 
 function layerOf(relPath: string): string {

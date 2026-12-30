@@ -33,6 +33,7 @@ import { pendingPages } from "../extensions/pages.ts";
 
 
 import { topicTitle, type ThreadInfo } from "../core/threads.ts";
+import { surfaceKind } from "../core/surface-id.ts";
 
 import { buildEntry, buildProject, buildSurface, cacheSummary } from "./wire.ts";
 import { taskTitle } from "../core/task-title.ts";
@@ -111,7 +112,7 @@ export async function buildStatePayload(
   ]);
   const surfaces = await Promise.all(
     entries.map(async ([surfaceId, conversationId]) => {
-      const kind = surfaceId.startsWith("oc_") ? "feishu" : surfaceId.startsWith("client:") ? "client" : "other";
+      const kind = surfaceKind(surfaceId);
       const own = meta[surfaceId];
       const ownTitle = own?.title;
       const convId = idNumber(conversationId);
@@ -190,7 +191,7 @@ export async function buildStatePayload(
       return buildSurface({
         surfaceId: info.surfaceId,
         conversationId,
-        kind: "feishu",
+        kind: surfaceKind(info.surfaceId),
         threadKey: info.key,
         threadParent: info.parent,
         cost: spend.cost,

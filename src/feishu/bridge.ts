@@ -5,7 +5,7 @@ import { join } from "node:path";
 import * as Lark from "@larksuiteoapi/node-sdk";
 import { adoptChatLevels, chatAccess, levelOf, ownerChatId, setChatLevel, setIsolatedPolicy, type ChatLevel } from "../core/access.ts";
 import { dropAllApprovals, registerApproval } from "../core/approvals.ts";
-import { setApprovalDecider, setNotifier, setTurnStarter, type ApprovalDecision, type ApprovalRequest } from "../core/channel.ts";
+import { registerChannel, setApprovalDecider, setNotifier, setTurnStarter, unregisterChannel, type ApprovalDecision, type ApprovalRequest } from "../core/channel.ts";
 import { config, requireFeishuCredentials, requireFeishuOwner } from "../config.ts";
 import { noteDecision } from "../core/decisions.ts";
 import { createFeishuCardActions } from "./card-actions.ts";
@@ -278,7 +278,7 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
   outboxTimer.unref?.();
 
   // The extensions reach back through these two hooks.
-  setNotifier(async (surfaceId, text) => {
+  const notifyFeishu = async (surfaceId: string, text: string): Promise<void> => {
     // Only a Feishu chat can receive a message here; other surfaces (cli, client) are
     // handled by their own notifier, and asking Feishu for one returns 230001.
     if (!surfaceId.startsWith("oc_") && !surfaceId.startsWith("on_")) {
@@ -286,12 +286,13 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
       return;
     }
     await sendNotice(surfaceId, text);
-  });
+  };
+  setNotifier(notifyFeishu);
   /** Active live cards keyed by conversationId so approvals can show waiting status on the main card. */
 
   // A routine knocks on the same door a message does; it just has no message behind it.
   setTurnStarter(runRoutineTurn);
-  setApprovalDecider(async (request) => {
+  const decideFeishu = async (request: ApprovalRequest): Promise<ApprovalDecision> => {
     // Include the source chat/group title on the DM card so parallel chats are easy to tell apart.
     const surfaceInfo =
       request.chatTitle ??
@@ -408,7 +409,9 @@ export async function startFeishuBridge(runtime: AgentRuntime): Promise<FeishuBr
         resolve: (decision: ApprovalDecision) => resolve(decision),
       });
     });
-  });
+  };
+  setApprovalDecider(decideFeishu);
+  registerChannel({ kind: "feishu", notify: notifyFeishu, startTurn: runRoutineTurn, requestApproval: decideFeishu, status: () => ({ kind: "feishu", enabled: activeBridge.started, ready: activeBridge.status.ready, since: activeBridge.status.ready ? activeBridge.status.connectedAt : activeBridge.status.downSince, flaps: activeBridge.status.flaps }) });
 
   /** The second button on every "do you want to open this chat" card: nothing happens, on purpose. */
   const ignoreButton: CardButton = { label: "忽略", value: { kind: "ignore" }, type: "default" };
@@ -764,6 +767,7 @@ async function chatInfo(
       clearInterval(outboxTimer);
       activeBridge.started = false;
       activeBridge.gatewayIngress = undefined;
+      unregisterChannel("feishu");
       setNotifier(undefined);
       setTurnStarter(undefined);
       setApprovalDecider(undefined);

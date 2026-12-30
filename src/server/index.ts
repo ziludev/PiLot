@@ -1,4 +1,4 @@
-import { createServer } from "node:http";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 import { UsageDoc, type Conversation, type Cursor } from "@earendil-works/pi-durable";
 import { context, type AgentRuntime } from "../runtime-types.ts";
@@ -78,7 +78,10 @@ type AgentServer = { port: number; close(): Promise<void> };
 /** When this bridge started answering: what an uptime is measured from. */
 const BRIDGE_STARTED_AT = Date.now();
 
-export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServer> {
+export async function startAgentServer(
+  runtime: AgentRuntime,
+  channelHttp?: (req: IncomingMessage, res: ServerResponse, url: URL, path: string) => Promise<boolean>,
+): Promise<AgentServer> {
   const { port, host } = config.http;
   if (port <= 0) {
     return { port: 0, close: async () => {} };
@@ -248,6 +251,7 @@ export async function startAgentServer(runtime: AgentRuntime): Promise<AgentServ
       if (isBlockedCrossSite(req.headers, req.method)) {
         return send(res, 403, { error: "cross-site request blocked" });
       }
+      if (channelHttp !== undefined && (await channelHttp(req, res, url, path))) return;
       if (!tokenMatches(bearer(req))) return send(res, 401, { error: "unauthorized" });
 
       // One Feishu event, forwarded by feishu-gw when it owns the long connection. The answer is

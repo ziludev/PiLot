@@ -68,6 +68,7 @@ function serves(routes: Endpoint[], path: string): boolean {
 const NON_CLIENT_ROUTES = [
   "/api/access", // src/cli/main.ts
   "/api/audit", // src/cli/main.ts
+  "/api/channels", // ops / CLI / external monitoring multi-channel status
   "/api/hook", // external webhook entry
   "/api/hook/", // external webhook prefix entry
   "/api/worktrees", // src/cli/main.ts

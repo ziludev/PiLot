@@ -1,0 +1,101 @@
+/**
+ * Channel-agnostic turn queue: turns in one conversation share a working tree and a context
+ * window, so two at once would edit the same files blind. Each turn waits for its predecessor.
+ * Feishu adds its burst-batching on top; every other channel uses this directly.
+ */
+
+/** What a channel hands the model: one string, or text/image parts. */
+export type UserContent =
+  | string
+  | Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }>;
+
+/**
+ * Mark every message of a burst: two unrelated questions run together read as one rambling
+ * request, and the answer then only covers the last one.
+ */
+export function mergeUserContent(items: UserContent[]): UserContent {
+  if (items.length === 1) return items[0]!;
+  const out: Exclude<UserContent, string> = [];
+  items.forEach((item, index) => {
+    out.push({ type: "text", text: `【第 ${index + 1} 条】` });
+    if (typeof item === "string") out.push({ type: "text", text: item });
+    else out.push(...item);
+  });
+  return out;
+}
+
+export type QueueWaiter = { cancelled: boolean };
+export const turnQueues = new Map<number, { tail: Promise<void>; waiting: QueueWaiter[] }>();
+
+export type TurnSlot = {
+  queued: boolean;
+  wait: Promise<void>;
+  done: () => void;
+  /** True once the owner took this turn back out of the line before it started. */
+  cancelled: () => boolean;
+  /** Waits for the turn ahead and returns whether this slot may run or was cancelled in line. */
+  acquire: () => Promise<{ status: "acquired" } | { status: "cancelled" }>;
+};
+
+export function enqueueTurn(conversationId: number): TurnSlot {
+  const queue = turnQueues.get(conversationId);
+  const previous = queue?.tail;
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const tail = (previous ?? Promise.resolve()).then(() => current);
+  const own: QueueWaiter = { cancelled: false };
+  const waiting = queue?.waiting ?? [];
+  if (queue === undefined) turnQueues.set(conversationId, { tail, waiting });
+  else queue.tail = tail;
+  // Only a turn that sits behind someone can be taken out of the line; the running one is stopped
+  // the other way (the conversation's abort).
+  if (previous !== undefined) waiting.push(own);
+  void tail.then(() => {
+    const index = waiting.indexOf(own);
+    if (index >= 0) waiting.splice(index, 1);
+    const live = turnQueues.get(conversationId);
+    if (live !== undefined && live.tail === tail) turnQueues.delete(conversationId);
+  });
+  const wait = previous ?? Promise.resolve();
+  // `done` must run even when the turn throws, or every later message in this chat waits forever.
+  return {
+    queued: previous !== undefined,
+    wait,
+    done: release,
+    cancelled: () => own.cancelled,
+    acquire: async () => {
+      await wait;
+      return own.cancelled ? { status: "cancelled" } : { status: "acquired" };
+    },
+  };
+}
+
+/** Snapshot of in-memory turn-queue counts for diagnostics and tests. */
+export function pendingQueueStats(): { conversations: number; waiting: number } {
+  let waiting = 0;
+  for (const queue of turnQueues.values()) waiting += queue.waiting.length;
+  return { conversations: turnQueues.size, waiting };
+}
+
+/** Tests-only helper to clear in-memory queue maps. */
+export function resetTurnQueues(): void {
+  turnQueues.clear();
+}
+
+/**
+ * Takes every turn still waiting in this conversation out of the line, and leaves the running one
+ * alone: a stop pressed while a message waits means "not this one", not "not the work".
+ */
+export function cancelQueuedTurns(conversationId: number): number {
+  const queue = turnQueues.get(conversationId);
+  if (queue === undefined) return 0;
+  let cancelled = 0;
+  for (const waiter of queue.waiting) {
+    if (waiter.cancelled) continue;
+    waiter.cancelled = true;
+    cancelled += 1;
+  }
+  return cancelled;
+}

@@ -20,6 +20,7 @@ import { TaskSpend } from "../core/spend.ts";
 import { Routine, parseSchedule } from "../extensions/routines.ts";
 import { buildTask } from "./wire.ts";
 import { taskTitle } from "../core/task-title.ts";
+import { surfaceKind } from "../core/surface-id.ts";
 import { readJson, reply } from "./http-util.ts";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -189,14 +190,12 @@ if (req.method === "GET" && path === "/api/task/flow") {
         })
       : Promise.resolve(undefined),
   ]);
-  const surfaceKind =
+  const kindOfSurface =
     surfaceId === undefined
       ? null
-      : surfaceId.startsWith("oc_")
-        ? "feishu"
-        : surfaceId.startsWith("client:")
-          ? "client"
-          : null;
+      : surfaceKind(surfaceId) === "other"
+        ? null
+        : surfaceKind(surfaceId);
   // Read the same live kernel sources as /api/conversation and /api/task, never inferred state.
   const flow = buildTaskFlow({
     task: {
@@ -206,7 +205,7 @@ if (req.method === "GET" && path === "/api/task/flow") {
       status: state?.status ?? state?.kind ?? "?",
       phase: state?.phase ?? null,
       conversationId,
-      surfaceKind,
+      surfaceKind: kindOfSurface,
       startedAt: typeof record.startedAt === "number" ? record.startedAt : null,
       endedAt: typeof record.endedAt === "number" ? record.endedAt : null,
       outcome: state?.outcome === undefined ? null : { status: typeof state.outcome === "object" && state.outcome !== null ? String((state.outcome as { status?: unknown }).status ?? "") : undefined },

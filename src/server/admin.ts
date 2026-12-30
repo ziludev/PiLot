@@ -8,6 +8,7 @@ import { config } from "../config.ts";
 
 
 
+import { listChannelStatuses } from "../core/channel.ts";
 import { surfaceMeta, updateSurfaceMeta } from "../core/surface-meta.ts";
 import { ChatPolicy, chatAccess, memoryOwnerOf, ownerChatId, setChatLevel, type ChatLevel } from "../core/access.ts";
 import { recent } from "../core/audit.ts";
@@ -50,6 +51,9 @@ if (req.method === "POST" && path === "/feishu/events") {
 if (req.method === "GET" && path === "/api/health") {
   // Never 5xx: the client reads a failed health check as "the agent is gone".
   return reply(res, 200, await healthReport(runtime, context, startedAt));
+}
+if (req.method === "GET" && path === "/api/channels") {
+  return reply(res, 200, { channels: listChannelStatuses() });
 }
 if (req.method === "GET" && path === "/api/projects") {
   return reply(res, 200, { projects: (await runtime.projects()).map(buildProject) });

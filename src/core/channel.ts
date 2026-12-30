@@ -1,30 +1,88 @@
 import { logError } from "../log.ts";
+import { surfaceKind, type ChannelKind } from "./surface-id.ts";
 
 /**
  * Outbound plumbing the extensions need but cannot own: sending a message to a surface
- * (Feishu chat) and asking a human to approve a tool call. The bridge installs both at
- * boot; the CLI installs a stdout/stdin version. Failures fail closed.
+ * (Feishu chat, webhook session, ...), asking a human to approve a tool call, and starting a
+ * turn. Channels register hooks here at boot; the CLI installs a stdout/stdin version.
+ * Failures fail closed.
  */
 type Notifier = (surfaceId: string, text: string) => Promise<void>;
 
 let notifier: Notifier | undefined;
+
+export type ChannelStatus = {
+  kind: ChannelKind;
+  enabled: boolean;
+  ready: boolean;
+  since: number;
+  flaps: number;
+  lastError?: string;
+  lastErrorAt?: number;
+  detail?: string;
+};
+
+export type ChannelHooks = {
+  kind: ChannelKind;
+  notify: Notifier;
+  startTurn: TurnStarter;
+  requestApproval: ApprovalDecider;
+  status?: () => ChannelStatus;
+  notifyOwner?: (text: string) => Promise<void>;
+};
+
+const channels = new Map<ChannelKind, ChannelHooks>();
+
+export function registerChannel(hooks: ChannelHooks): void {
+  channels.set(hooks.kind, hooks);
+}
+
+export function unregisterChannel(kind: ChannelKind): void {
+  channels.delete(kind);
+}
+
+export function getChannel(kind: ChannelKind): ChannelHooks | undefined {
+  return channels.get(kind);
+}
+
+export function listChannelStatuses(): ChannelStatus[] {
+  const statuses: ChannelStatus[] = [];
+  for (const hooks of channels.values()) {
+    if (hooks.status !== undefined) statuses.push(hooks.status());
+  }
+  return statuses.sort((left, right) => left.kind.localeCompare(right.kind));
+}
+
+export async function notifyAllOwners(text: string): Promise<void> {
+  for (const hooks of channels.values()) {
+    if (hooks.notifyOwner === undefined) continue;
+    await hooks.notifyOwner(text).catch((error: unknown) => {
+      logError("channel", `could not notify ${hooks.kind} owner`, error);
+    });
+  }
+}
 
 export function setNotifier(next: Notifier | undefined): void {
   notifier = next;
 }
 
 export async function notify(surfaceId: string, text: string): Promise<void> {
-  if (notifier === undefined) {
-    console.log(`[notify:${surfaceId}] ${text}`);
+  const kind = surfaceKind(surfaceId);
+  if (kind !== "other") {
+    const hooks = channels.get(kind);
+    if (hooks !== undefined) return hooks.notify(surfaceId, text);
+  }
+  if (notifier !== undefined) {
+    await notifier(surfaceId, text);
     return;
   }
-  await notifier(surfaceId, text);
+  console.log(`[notify:${surfaceId}] ${text}`);
 }
 
 /**
- * Starts a turn in a chat as if a message had arrived — the routine timer's way of knocking. The
- * bridge installs the Feishu version (card, queue slot, delivery); the CLI prints it, because a
- * routine firing on the command line has nobody to talk to.
+ * Starts a turn in a chat as if a message had arrived — the routine timer's way of knocking.
+ * `key` is the request id, and it must be stable across attempts so a retry dedupes instead of
+ * running twice.
  */
 type TurnStarter = (surfaceId: string, text: string, key: string) => Promise<boolean>;
 
@@ -35,10 +93,14 @@ export function setTurnStarter(next: TurnStarter | undefined): void {
 }
 
 /**
- * True when a turn was actually started; false when there was nowhere to run it. `key` is the
- * request id, and it must be stable across attempts so a retry dedupes instead of running twice.
+ * True when a turn was actually started; false when there was nowhere to run it.
  */
 export async function startTurn(surfaceId: string, text: string, key: string): Promise<boolean> {
+  const kind = surfaceKind(surfaceId);
+  if (kind !== "other") {
+    const hooks = channels.get(kind);
+    if (hooks !== undefined) return hooks.startTurn(surfaceId, text, key);
+  }
   if (turnStarter === undefined) {
     console.log(`[turn:${surfaceId}] ${text}`);
     return false;
@@ -79,6 +141,11 @@ export function setApprovalDecider(next: ApprovalDecider | undefined): void {
 }
 
 export async function requestApproval(request: ApprovalRequest): Promise<ApprovalDecision> {
+  const kind = surfaceKind(request.surfaceId);
+  if (kind !== "other") {
+    const hooks = channels.get(kind);
+    if (hooks !== undefined) return hooks.requestApproval(request);
+  }
   if (decider === undefined) {
     // No decider means no human to ask: deny rather than silently run a risky call.
     console.warn(`[approval] no decider configured, denying ${request.tool}`);
@@ -128,6 +195,7 @@ export function rememberSurface(conversationId: number, surfaceId: string): void
 
 /** Reset callbacks and in-memory surface caches (tests and orderly shutdown). */
 export function resetChannelState(): void {
+  channels.clear();
   notifier = undefined;
   turnStarter = undefined;
   decider = undefined;
@@ -168,3 +236,4 @@ export function prewarmSurfaces(entries: Iterable<[surfaceId: string, conversati
   const sorted = [...entries].sort((a, b) => a[1] - b[1]);
   for (const [surfaceId, conversationId] of sorted) rememberSurface(conversationId, surfaceId);
 }
+
